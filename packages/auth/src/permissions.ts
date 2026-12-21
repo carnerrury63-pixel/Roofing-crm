@@ -30,7 +30,9 @@ export type Permission =
   | "commissions.view_own"
   | "settings.manage" // branding, markets, tax, price lists, send switches
   | "users.manage" // invite, change roles, disable
-  | "crew.manage"; // invite crew members, set up crews
+  | "crew.manage" // invite crew members, set up crews
+  | "tracking.view" // live map, routes and time on site
+  | "visits.check_in"; // clock in, check in and out at jobs (project managers)
 
 const ALL: readonly Permission[] = [
   "jobs.view_all",
@@ -51,6 +53,8 @@ const ALL: readonly Permission[] = [
   "settings.manage",
   "users.manage",
   "crew.manage",
+  "tracking.view",
+  "visits.check_in",
 ];
 
 const MATRIX: Record<Role, readonly Permission[]> = {
@@ -66,6 +70,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "schedule.manage",
     "outbox.approve",
     "crew.manage",
+    "tracking.view",
+    "visits.check_in",
   ],
   office: [
     "jobs.view_all",
@@ -77,6 +83,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "outbox.approve",
     "books.view",
     "books.edit",
+    "tracking.view",
   ],
   // Crew never see prices, costs, other jobs or the back office.
   crew: ["jobs.view_own", "jobs.progress", "photos.add"],

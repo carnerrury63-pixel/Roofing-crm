@@ -20,3 +20,19 @@ export type { CrewInvite } from "./crew.js";
 export type { NewTenant } from "./onboarding.js";
 export { createLead, recordStageChange } from "./jobs.js";
 export type { NewLead } from "./jobs.js";
+export {
+  acceptTrackingPolicy,
+  checkIn,
+  checkOut,
+  clockIn,
+  clockOut,
+  distanceMeters,
+  livePositions,
+  recordLocation,
+  reportProblems,
+  sweepOldLocations,
+  DEFAULT_CHECK_IN_RADIUS_M,
+  POINT_RETENTION_DAYS,
+  TRACKING_POLICY_VERSION,
+} from "./visits.js";
+export type { DepartureReport, GeoPoint } from "./visits.js";
