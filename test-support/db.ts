@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { copyFile, mkdtemp, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -11,7 +13,9 @@ export const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.u
  * A fresh, migrated database for one test file, owned by a non-superuser login role
  * (as on Neon), so row-level security is tested the way it runs in production.
  */
-export async function freshDatabase(): Promise<{ db: Database; url: string; drop: () => Promise<void> }> {
+export async function freshDatabase(
+  options: { migrateThrough?: string } = {},
+): Promise<{ db: Database; url: string; drop: () => Promise<void> }> {
   const adminUrl = inject("pgAdminUrl");
   const suffix = randomBytes(4).toString("hex");
   const name = `t_${suffix}`;
@@ -36,7 +40,8 @@ export async function freshDatabase(): Promise<{ db: Database; url: string; drop
   url.password = password;
   url.pathname = `/${name}`;
   const db = createDatabase(url.toString(), { max: 10 });
-  await migrate(db.pool, MIGRATIONS_DIR);
+  // migrateThrough: stop after that file, to test upgrading a database that already has data.
+  await migrate(db.pool, options.migrateThrough ? await migrationsThrough(options.migrateThrough) : MIGRATIONS_DIR);
   return {
     db,
     url: url.toString(),
@@ -63,4 +68,14 @@ export async function twoTenants(db: Database) {
     owner: { email: "owner@summit.example", name: "Ben Owner" },
   });
   return { a, b };
+}
+
+/** A temp folder holding the migrations up to and including `last`. */
+export async function migrationsThrough(last: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "mig-through-"));
+  for (const file of (await readdir(MIGRATIONS_DIR)).sort()) {
+    if (file > last) break;
+    await copyFile(path.join(MIGRATIONS_DIR, file), path.join(dir, file));
+  }
+  return dir;
 }

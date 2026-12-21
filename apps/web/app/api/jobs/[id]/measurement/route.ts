@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { addMeasurement, parseMeasurementForm, type MeasurementFields } from "@reroof/db";
 import { mayOpenJob } from "@/lib/jobs";
-import { currentUser, db, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +23,8 @@ const KEYS: (keyof MeasurementFields)[] = [
 /** Saves a measurement typed in from a report. A new one replaces the old and needs its own check. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
-  const user = await currentUser();
-  if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
   if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
 
@@ -39,7 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     back.hash = "measurement";
     return NextResponse.redirect(back, 303);
   }
-  const saved = await db().withTenant(user.tenantId, async (tx) => {
+  const saved = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return false;
     await addMeasurement(tx, { jobId: id, measurement: parsed.measurement, actorUserId: user.userId });
     return true;

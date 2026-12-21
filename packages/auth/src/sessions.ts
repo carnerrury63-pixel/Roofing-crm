@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Database, PlatformTx } from "@reroof/db";
+import { isDivision, type Database, type Division, type PlatformTx } from "@reroof/db";
 import { isRole, type Role } from "./permissions.js";
 
 export type SignInMethod = "password" | "phone_code" | "platform_switch";
@@ -16,6 +16,15 @@ export type SessionUser = {
   locale: "en" | "es";
   isPlatformAdmin: boolean;
   expiresAt: Date;
+  /**
+   * The division this session works in. Null means the person has more than one and
+   * hasn't picked yet: screens send them to the division picker.
+   */
+  division: Division | null;
+  /** Divisions this person may open, in display order, with the company's names for them. */
+  divisions: { division: Division; label: string }[];
+  /** The unlocked search bar that finds customers in every division. */
+  canSearchAllDivisions: boolean;
 };
 
 export function hashToken(token: string): string {
@@ -77,8 +86,11 @@ export async function readSession(
       name: string;
       locale: "en" | "es";
       is_platform_admin: boolean;
+      division: string | null;
+      can_search_all_divisions: boolean | null;
     }>(
-      `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin
+      `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin,
+              s.division, m.can_search_all_divisions
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN tenants t ON t.id = s.tenant_id AND t.status = 'active'
@@ -90,6 +102,21 @@ export async function readSession(
     // Platform staff switched into a tenant have no membership there; they act as owner, audited.
     const role = row.role ?? (row.is_platform_admin ? "owner" : null);
     if (!isRole(role)) return null;
+    // Platform staff can open every division that's on; everyone else, the ones granted to them.
+    const divisions = await tx.query<{ division: string; label: string }>(
+      row.role === null
+        ? `SELECT division, label FROM tenant_divisions WHERE tenant_id = $1 AND active ORDER BY sort_order, division`
+        : `SELECT d.division, d.label FROM tenant_divisions d
+             JOIN membership_divisions md ON md.tenant_id = d.tenant_id AND md.division = d.division
+            WHERE d.tenant_id = $1 AND d.active AND md.user_id = $2
+            ORDER BY d.sort_order, d.division`,
+      row.role === null ? [row.tenant_id] : [row.tenant_id, row.user_id],
+    );
+    const allowed = divisions.filter((d): d is { division: Division; label: string } => isDivision(d.division));
+    // The picked division if still allowed; otherwise the only one they have; otherwise none (pick first).
+    const picked = allowed.find((d) => d.division === row.division);
+    const division: Division | null =
+      picked?.division ?? (allowed.length === 1 ? (allowed[0]?.division ?? null) : null);
     if (now.getTime() - new Date(row.last_seen_at).getTime() > 5 * 60_000) {
       await tx.query("UPDATE sessions SET last_seen_at = $2 WHERE id = $1", [row.id, now]);
     }
@@ -102,7 +129,31 @@ export async function readSession(
       locale: row.locale,
       isPlatformAdmin: row.is_platform_admin,
       expiresAt: new Date(row.expires_at),
+      division,
+      divisions: allowed,
+      canSearchAllDivisions: row.can_search_all_divisions === true || (row.role === null && row.is_platform_admin),
     };
+  });
+}
+
+/**
+ * Switches a session into a division. Refused unless the person has access to it and it's on.
+ * Every switch is written to the audit log.
+ */
+export async function setSessionDivision(db: Database, user: SessionUser, division: Division): Promise<void> {
+  if (!user.divisions.some((d) => d.division === division)) {
+    throw new Error("You don't have access to that division. Ask your owner.");
+  }
+  await db.platform(async (tx) => {
+    await tx.query("UPDATE sessions SET division = $2 WHERE id = $1 AND revoked_at IS NULL", [
+      user.sessionId,
+      division,
+    ]);
+    await tx.query(
+      `INSERT INTO audit_log (tenant_id, actor_user_id, action, entity, entity_id, data)
+       VALUES ($1, $2, 'session.division', 'user', $3, $4)`,
+      [user.tenantId, user.userId, user.userId, JSON.stringify({ division })],
+    );
   });
 }
 

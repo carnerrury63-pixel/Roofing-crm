@@ -1,4 +1,5 @@
-import type { Database } from "./tenant-db.js";
+import type { Database, Division } from "./tenant-db.js";
+import { DIVISION_LABELS } from "./tenant-db.js";
 
 export type NewTenant = {
   slug: string;
@@ -6,6 +7,8 @@ export type NewTenant = {
   owner: { email: string; name: string };
   isDemo?: boolean;
   createdBy?: string;
+  /** Divisions to turn on. Defaults to Roofing only. The owner gets access to each one. */
+  divisions?: Division[];
 };
 
 /**
@@ -31,10 +34,25 @@ export async function createTenant(db: Database, input: NewTenant): Promise<{ te
       [email, input.owner.name.trim()],
     );
     if (user === null) throw new Error("User insert returned nothing.");
-    await tx.query("INSERT INTO memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'owner', 'invited')", [
-      tenant.id,
-      user.id,
-    ]);
+    await tx.query(
+      `INSERT INTO memberships (tenant_id, user_id, role, status, can_search_all_divisions)
+       VALUES ($1, $2, 'owner', 'invited', true)`,
+      [tenant.id, user.id],
+    );
+    const divisions: Division[] = input.divisions?.length ? [...new Set(input.divisions)] : ["roofing"];
+    for (const [i, division] of divisions.entries()) {
+      await tx.query("INSERT INTO tenant_divisions (tenant_id, division, label, sort_order) VALUES ($1, $2, $3, $4)", [
+        tenant.id,
+        division,
+        DIVISION_LABELS[division],
+        i,
+      ]);
+      await tx.query("INSERT INTO membership_divisions (tenant_id, user_id, division) VALUES ($1, $2, $3)", [
+        tenant.id,
+        user.id,
+        division,
+      ]);
+    }
     await tx.query(
       `INSERT INTO audit_log (tenant_id, actor_user_id, action, entity, entity_id, data)
        VALUES ($1, $2, 'tenant.created', 'tenant', $3, $4)`,

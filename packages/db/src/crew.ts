@@ -32,10 +32,10 @@ export async function inviteCrewMember(db: Database, invite: CrewInvite): Promis
   if (name.length === 0) throw new Error("Enter the crew member's name.");
 
   return db.platform(async (tx) => {
-    const crew = await tx.one<{ id: string }>("SELECT id FROM crews WHERE id = $1 AND tenant_id = $2 AND active", [
-      invite.crewId,
-      invite.tenantId,
-    ]);
+    const crew = await tx.one<{ id: string; division: string }>(
+      "SELECT id, division FROM crews WHERE id = $1 AND tenant_id = $2 AND active",
+      [invite.crewId, invite.tenantId],
+    );
     if (crew === null) throw new Error("That crew was not found.");
 
     const user = await tx.one<{ id: string }>(
@@ -51,10 +51,16 @@ export async function inviteCrewMember(db: Database, invite: CrewInvite): Promis
        ON CONFLICT (tenant_id, user_id) DO NOTHING`,
       [invite.tenantId, user.id],
     );
+    // A crew belongs to one division; joining it gives access to that division only.
     await tx.query(
-      `INSERT INTO crew_members (tenant_id, crew_id, user_id, is_lead) VALUES ($1, $2, $3, $4)
+      `INSERT INTO membership_divisions (tenant_id, user_id, division) VALUES ($1, $2, $3)
+       ON CONFLICT DO NOTHING`,
+      [invite.tenantId, user.id, crew.division],
+    );
+    await tx.query(
+      `INSERT INTO crew_members (tenant_id, crew_id, user_id, is_lead, division) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (tenant_id, crew_id, user_id) DO UPDATE SET is_lead = EXCLUDED.is_lead`,
-      [invite.tenantId, invite.crewId, user.id, invite.isLead ?? false],
+      [invite.tenantId, invite.crewId, user.id, invite.isLead ?? false, crew.division],
     );
     await tx.query(
       `INSERT INTO audit_log (tenant_id, actor_user_id, action, entity, entity_id, data)

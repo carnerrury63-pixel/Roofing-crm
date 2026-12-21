@@ -13,7 +13,7 @@ export default async function NewLeadPage({ searchParams }: Props) {
   const user = await requireUser();
   if (!can(user.role, "jobs.edit")) redirect("/");
   const params = await searchParams;
-  const [branding, reps] = await Promise.all([tenantBranding(user.tenantId), salesPeople(user.tenantId)]);
+  const [branding, reps] = await Promise.all([tenantBranding(user.tenantId), salesPeople(user)]);
 
   // After a failed save the form comes back with what was typed and a message per field.
   let errors: Record<string, string> = {};

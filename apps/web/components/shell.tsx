@@ -2,11 +2,58 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing" | "outbox";
+type Section = "pipeline" | "new" | "pricing" | "outbox" | "search" | "more";
 
 const SOON = ["Install calendar", "Crews", "Company settings"];
 
-/** The frame every office screen sits in: sidebar, top bar, then the page. */
+const icon = {
+  pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M20 20l-4.2-4.2" />
+    </>
+  ),
+  swap: <path d="M7 7h11l-3-3M17 17H6l3 3" />,
+  inbox: <path d="M4 13l2.5-7h11L20 13v6H4zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" />,
+  more: (
+    <>
+      <circle cx="5.5" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="18.5" cy="12" r="1.4" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3 12V4h8l10 10-8 8z" />
+      <circle cx="7.5" cy="8.5" r="1.3" />
+    </>
+  ),
+};
+
+function Icon({ name }: { name: keyof typeof icon }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {icon[name]}
+    </svg>
+  );
+}
+
+/**
+ * The frame every working screen sits in. Desktop: sidebar. Phone: top bar and a bottom
+ * tab bar, like an app. Same links, same order, same actions on both.
+ */
 export function Shell({
   user,
   branding,
@@ -22,27 +69,56 @@ export function Shell({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const current = user.divisions.find((d) => d.division === user.division);
+  const canSwitch = user.divisions.length > 1;
+  const canAdd = can(user.role, "jobs.edit");
+  const canPrice = can(user.role, "settings.manage");
+  const canOutbox = can(user.role, "outbox.approve");
+
   return (
-    <div className="shell" style={brandStyle(branding)}>
+    <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
       <nav className="side" aria-label="Main">
         <a className="brand side-brand" href="/">
           <BrandMark />
           <span>{branding.companyName}</span>
         </a>
+        {current && (
+          <div className="division-box">
+            <span className="division-chip" data-division={current.division}>
+              {current.label}
+            </span>
+            {canSwitch && (
+              <a className="division-switch" href="/divisions">
+                Switch
+              </a>
+            )}
+          </div>
+        )}
+        {user.canSearchAllDivisions && (
+          <form className="side-search" role="search" action="/search">
+            <input
+              name="q"
+              type="search"
+              placeholder="Search all divisions"
+              aria-label="Search customers in all divisions"
+              maxLength={100}
+            />
+          </form>
+        )}
         <a href="/" aria-current={section === "pipeline" ? "page" : undefined}>
           Pipeline
         </a>
-        {can(user.role, "jobs.edit") && (
+        {canAdd && (
           <a href="/jobs/new" aria-current={section === "new" ? "page" : undefined}>
             New lead
           </a>
         )}
-        {can(user.role, "outbox.approve") && (
+        {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
             Outbox
           </a>
         )}
-        {can(user.role, "settings.manage") && (
+        {canPrice && (
           <a href="/settings/pricing" aria-current={section === "pricing" ? "page" : undefined}>
             Pricing
           </a>
@@ -65,6 +141,30 @@ export function Shell({
           </form>
         </div>
       </nav>
+
+      {/* Phone top bar */}
+      <header className="mobile-bar">
+        <a className="brand" href="/" aria-label={`${branding.companyName} home`}>
+          <BrandMark />
+        </a>
+        {current &&
+          (canSwitch ? (
+            <a className="division-chip division-chip-btn" data-division={current.division} href="/divisions">
+              {current.label}
+              <span aria-hidden="true">▾</span>
+            </a>
+          ) : (
+            <span className="division-chip" data-division={current.division}>
+              {current.label}
+            </span>
+          ))}
+        <form method="post" action="/api/auth/logout" className="mobile-out">
+          <button className="link-btn" type="submit">
+            Sign out
+          </button>
+        </form>
+      </header>
+
       <main className="main">
         <header className="topbar">
           <h1 className="page-title">{title}</h1>
@@ -72,6 +172,36 @@ export function Shell({
         </header>
         {children}
       </main>
+
+      {/* Phone tab bar: the same destinations as the sidebar; the rest are under More. */}
+      <nav className="tabbar" aria-label="Main">
+        <a href="/" aria-current={section === "pipeline" ? "page" : undefined}>
+          <Icon name="pipeline" />
+          Pipeline
+        </a>
+        {canAdd && (
+          <a href="/jobs/new" aria-current={section === "new" ? "page" : undefined}>
+            <Icon name="plus" />
+            New lead
+          </a>
+        )}
+        {canOutbox && (
+          <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
+            <Icon name="inbox" />
+            Outbox
+          </a>
+        )}
+        {user.canSearchAllDivisions && (
+          <a href="/search" aria-current={section === "search" ? "page" : undefined}>
+            <Icon name="search" />
+            Search all
+          </a>
+        )}
+        <a href="/more" aria-current={section === "more" || section === "pricing" ? "page" : undefined}>
+          <Icon name="more" />
+          More
+        </a>
+      </nav>
     </div>
   );
 }

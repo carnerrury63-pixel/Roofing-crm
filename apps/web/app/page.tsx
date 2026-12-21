@@ -11,7 +11,7 @@ import {
 } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { ageLabel } from "@/lib/jobs";
-import { db, requireUser, tenantBranding } from "@/lib/server";
+import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export default async function PipelinePage({ searchParams }: Props) {
 
   const [branding, jobs] = await Promise.all([
     tenantBranding(user.tenantId),
-    db().withTenant(user.tenantId, (tx) =>
+    inDivision(user, (tx) =>
       listPipeline(tx, {
         ...(seeAll ? {} : { onlyRepId: user.userId }),
         ...(search ? { search } : {}),

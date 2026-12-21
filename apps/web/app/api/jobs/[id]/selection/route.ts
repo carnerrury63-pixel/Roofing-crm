@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { COLOR_ROLES, saveSelection, type ColorRole } from "@reroof/db";
 import { mayOpenJob, todayIn } from "@/lib/jobs";
-import { currentUser, db, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
 /** Saves the homeowner's option, colors and signed date. Colors come as color_<option>_<role>. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
-  const user = await currentUser();
-  if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
   if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
   const form = await request.formData();
@@ -22,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const signedRaw = String(form.get("signed") ?? "").slice(0, 10);
 
-  const result = await db().withTenant(user.tenantId, async (tx) => {
+  const result = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
     const stage = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1", [id]);
     if (stage && !["lead", "needs_measurement", "measured", "presented"].includes(stage.stage)) {

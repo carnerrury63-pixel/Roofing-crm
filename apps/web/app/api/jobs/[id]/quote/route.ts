@@ -2,18 +2,18 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { buildQuote } from "@reroof/db";
 import { mayOpenJob, todayIn } from "@/lib/jobs";
-import { currentUser, db, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
 /** Prices every shingle option from the checked measurement and saves the quote. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
-  const user = await currentUser();
-  if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
   if (!can(user.role, "quotes.create")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
-  const result = await db().withTenant(user.tenantId, async (tx) => {
+  const result = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
     return buildQuote(tx, { jobId: id, today: todayIn(tz?.time_zone ?? "America/Chicago"), actorUserId: user.userId });

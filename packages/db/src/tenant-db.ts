@@ -7,9 +7,30 @@ export class TenantAccessError extends Error {
   override readonly name = "TenantAccessError";
 }
 
+/** The separate businesses inside one contractor. Each has its own customers, jobs, crews and prices. */
+export type Division = "roofing" | "restoration";
+export const DIVISIONS: readonly Division[] = ["roofing", "restoration"];
+export const DIVISION_LABELS: Record<Division, string> = { roofing: "Roofing", restoration: "Restoration" };
+
+export function isDivision(value: unknown): value is Division {
+  return typeof value === "string" && (DIVISIONS as readonly string[]).includes(value);
+}
+
+export type TenantOptions = {
+  /**
+   * Which division this request works in. Division-scoped tables (customers, jobs, crews,
+   * suppliers, price lists...) only show and accept rows from this division.
+   * Omitted: the contractor's first active division (Roofing for every existing contractor).
+   * App screens always pass the division from the signed-in session.
+   */
+  division?: Division;
+};
+
 /** The only handle app code gets for tenant data. Parameterised SQL only. */
 export type TenantTx = {
   readonly tenantId: string;
+  /** The division this transaction is limited to; null when the contractor has none active. */
+  readonly division: Division | null;
   query<R extends QueryResultRow = QueryResultRow>(text: string, params?: readonly unknown[]): Promise<R[]>;
   one<R extends QueryResultRow = QueryResultRow>(text: string, params?: readonly unknown[]): Promise<R | null>;
 };
@@ -25,7 +46,7 @@ export type Database = {
    * Runs fn in one transaction as app_user with app.tenant_id set, so row-level
    * security limits every statement to this tenant. Refuses unknown or suspended tenants.
    */
-  withTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
+  withTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>, options?: TenantOptions): Promise<T>;
   /** Runs fn in one transaction as the owner. Not for tenant feature code. */
   platform<T>(fn: (tx: PlatformTx) => Promise<T>): Promise<T>;
   close(): Promise<void>;
@@ -67,16 +88,32 @@ export function createDatabase(connectionString: string, options: { max?: number
 
   return {
     pool,
-    async withTenant(tenantId, fn) {
+    async withTenant(tenantId, fn, options = {}) {
       if (!UUID.test(tenantId)) throw new TenantAccessError("Invalid tenant id.");
+      if (options.division !== undefined && !isDivision(options.division)) {
+        throw new TenantAccessError("Unknown division.");
+      }
       return inTransaction(pool, async (client) => {
         const tenant = await client.query<{ status: string }>("SELECT status FROM tenants WHERE id = $1", [tenantId]);
         const status = tenant.rows[0]?.status;
         if (status === undefined) throw new TenantAccessError("Unknown tenant.");
         if (status !== "active") throw new TenantAccessError("This account is suspended.");
+        const divisions = await client.query<{ division: Division }>(
+          "SELECT division FROM tenant_divisions WHERE tenant_id = $1 AND active ORDER BY sort_order, division",
+          [tenantId],
+        );
+        const active = divisions.rows.map((r) => r.division);
+        let division: Division | null;
+        if (options.division !== undefined) {
+          if (!active.includes(options.division)) throw new TenantAccessError("That division isn't turned on.");
+          division = options.division;
+        } else {
+          division = active[0] ?? null;
+        }
         await client.query("SET LOCAL ROLE app_user");
         await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-        return fn({ tenantId, ...handle(client) });
+        await client.query("SELECT set_config('app.division', $1, true)", [division ?? ""]);
+        return fn({ tenantId, division, ...handle(client) });
       });
     },
     async platform(fn) {

@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { listOutbox } from "@reroof/db";
 import { OutboxList } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
-import { db, requireUser, tenantBranding } from "@/lib/server";
+import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function OutboxPage({ searchParams }: Props) {
   const query = await searchParams;
   const [branding, items] = await Promise.all([
     tenantBranding(user.tenantId),
-    db().withTenant(user.tenantId, (tx) => listOutbox(tx)),
+    inDivision(user, (tx) => listOutbox(tx)),
   ]);
   const open = items.filter((o) => ["waiting_approval", "ready", "needs_setup"].includes(o.status));
   const closed = items.filter((o) => !open.includes(o));

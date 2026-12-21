@@ -1,7 +1,15 @@
 export { hashPassword, verifyPassword, passwordProblem, MIN_PASSWORD_LENGTH } from "./password.js";
 export { can, isRole, permissionsFor, requirePermission, PermissionError, ROLES, ROLE_LABELS } from "./permissions.js";
 export type { Permission, Role } from "./permissions.js";
-export { createSession, readSession, revokeSession, revokeAllSessions, hashToken, SESSION_DAYS } from "./sessions.js";
+export {
+  createSession,
+  readSession,
+  revokeSession,
+  revokeAllSessions,
+  hashToken,
+  setSessionDivision,
+  SESSION_DAYS,
+} from "./sessions.js";
 export type { SessionUser, SignInMethod } from "./sessions.js";
 export { createPasswordSetupLink, usePasswordSetupLink, SETUP_LINK_HOURS } from "./setup.js";
 export type { SetupResult } from "./setup.js";
