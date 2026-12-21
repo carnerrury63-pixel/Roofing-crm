@@ -13,6 +13,10 @@ import {
   currentInvoice,
   jobStatus,
   listJobPhotos,
+  getClaim,
+  listCarriers,
+  currentCertificate,
+  certificateProblems,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -37,6 +41,7 @@ import {
   InvoicePanel,
   StatusPanel,
   PhotosPanel,
+  ClaimPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -110,6 +115,15 @@ export default async function JobPage({ params, searchParams }: Props) {
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
     const photos = await listJobPhotos(tx, id);
+    const insurance =
+      job.track === "insurance"
+        ? {
+            claim: await getClaim(tx, id),
+            carriers: await listCarriers(tx),
+            certificate: await currentCertificate(tx, id),
+            certificateProblems: await certificateProblems(tx, id),
+          }
+        : null;
     return {
       job,
       history,
@@ -127,6 +141,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       invoice,
       status,
       photos,
+      insurance,
       payments,
     };
   });
@@ -149,6 +164,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     invoice,
     status,
     photos,
+    insurance,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -428,6 +444,25 @@ export default async function JobPage({ params, searchParams }: Props) {
               <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
             )}
           </InstallPanel>
+        )}
+
+        {insurance !== null && (
+          <ClaimPanel
+            jobId={job.id}
+            claim={insurance.claim}
+            carriers={insurance.carriers}
+            certificate={insurance.certificate}
+            certificateProblems={insurance.certificateProblems}
+            canEdit={editable}
+            problems={parse<string[]>(query.cp_claim, [])}
+            saved={
+              query.m === "claim_saved"
+                ? "Claim saved."
+                : query.m === "coc_sent"
+                  ? "Certificate queued in the Outbox to the carrier."
+                  : null
+            }
+          />
         )}
 
         <PhotosPanel

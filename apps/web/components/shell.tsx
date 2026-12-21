@@ -8,6 +8,7 @@ type Section =
   | "pricing"
   | "statuses"
   | "photos"
+  | "carriers"
   | "outbox"
   | "calendar"
   | "crews"
@@ -161,6 +162,11 @@ export function Shell({
           </a>
         )}
         {canPrice && (
+          <a href="/settings/carriers" aria-current={section === "carriers" ? "page" : undefined}>
+            Insurance carriers
+          </a>
+        )}
+        {canPrice && (
           <a href="/onboarding" aria-current={section === "setup" ? "page" : undefined}>
             Company setup
           </a>
@@ -255,7 +261,8 @@ export function Shell({
             section === "calendar" ||
             section === "crews" ||
             section === "setup" ||
-            section === "statuses"
+            section === "statuses" ||
+            section === "carriers"
               ? "page"
               : undefined
           }

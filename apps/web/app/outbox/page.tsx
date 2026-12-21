@@ -107,4 +107,9 @@ const RULES = [
     label: "Final invoice to the homeowner",
     help: "The balance due and a link to the invoice, when the job moves to Invoiced.",
   },
+  {
+    key: "carrier_completion",
+    label: "Certificate of completion to the carrier",
+    help: "The signed certificate, to the carrier's claims email, when you tap Send on the job.",
+  },
 ] as const;

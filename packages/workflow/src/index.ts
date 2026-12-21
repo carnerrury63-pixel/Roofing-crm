@@ -172,6 +172,8 @@ export type JobSnapshot = {
   crewStepsDone?: number;
   /** Money received, not voided, in cents. */
   paidCents?: number;
+  /** Insurance: the carrier and claim number are entered. */
+  claimEntered?: boolean;
 };
 
 /** Install steps on the crew app: tear-off, dry-in, shingles, flashing, cleanup, final walk. */
@@ -273,6 +275,9 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
       if (!job.crewAssigned) problems.push("Assign a crew.");
       if (!job.supplierAssigned) problems.push("Assign a supplier.");
       if (job.installDate === null) problems.push("Set the install date.");
+      break;
+    case "claim_filed":
+      if (job.claimEntered === false) problems.push("Enter the carrier and claim number in the Claim section first.");
       break;
     case "complete": {
       // The office can finish a job the crew didn't check off on the app; it's flagged, not blocked.

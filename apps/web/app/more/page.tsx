@@ -46,6 +46,11 @@ export default async function MorePage() {
             <a href="/settings/statuses">Statuses and checklists</a>
           </li>
         )}
+        {can(user.role, "settings.manage") && (
+          <li>
+            <a href="/settings/carriers">Insurance carriers</a>
+          </li>
+        )}
       </ul>
       <div className="more-user">
         <span>

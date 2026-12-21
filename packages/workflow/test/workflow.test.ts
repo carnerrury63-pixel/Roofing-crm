@@ -224,6 +224,14 @@ describe("finishing a job", () => {
     expect(balanceCents({ priceCents: 1000, paidCents: 1500 })).toBe(0);
   });
 
+  it("insurance claims need the carrier and claim number before Claim filed", () => {
+    const sold = job({ track: "insurance", stage: "sold" });
+    expect(canMove({ ...sold, claimEntered: false }, "claim_filed", SETTINGS, TODAY).problems).toEqual([
+      "Enter the carrier and claim number in the Claim section first.",
+    ]);
+    expect(canMove({ ...sold, claimEntered: true }, "claim_filed", SETTINGS, TODAY).ok).toBe(true);
+  });
+
   it("insurance jobs can go through depreciation release before closing", () => {
     const ins = job({ track: "insurance", stage: "invoiced" });
     expect(nextStages(ins)).toEqual(["depreciation_release", "closed", "lost"]);

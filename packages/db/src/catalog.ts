@@ -239,6 +239,7 @@ export type SendRules = {
   supplier_po: SendRule;
   supplier_rep_notice: SendRule;
   homeowner_invoice: SendRule;
+  carrier_completion: SendRule;
 };
 
 export async function getSendRules(tx: TenantTx): Promise<SendRules> {
@@ -249,12 +250,21 @@ export async function getSendRules(tx: TenantTx): Promise<SendRules> {
     supplier_po: "auto",
     supplier_rep_notice: "auto",
     homeowner_invoice: "auto",
+    carrier_completion: "auto",
     ...row.send_rules,
   };
 }
 
 export async function setSendRule(tx: TenantTx, key: keyof SendRules, rule: SendRule, actorUserId?: string) {
-  if (!["homeowner_install_dates", "supplier_po", "supplier_rep_notice", "homeowner_invoice"].includes(key)) {
+  if (
+    ![
+      "homeowner_install_dates",
+      "supplier_po",
+      "supplier_rep_notice",
+      "homeowner_invoice",
+      "carrier_completion",
+    ].includes(key)
+  ) {
     throw new Error("Unknown message type.");
   }
   if (rule !== "auto" && rule !== "approve") throw new Error("Choose automatic or approve first.");

@@ -34,6 +34,7 @@ export async function loadSnapshot(
     has_quote: boolean;
     crew_steps: number;
     paid_cents: string;
+    claim_entered: boolean;
   }>(
     `SELECT j.track, j.stage, to_char(j.contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on,
             j.selected_option_key, j.selections, j.price_cents, j.deposit_verified_cents,
@@ -43,7 +44,9 @@ export async function loadSnapshot(
             EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id AND q.measurement_id = m.id) AS has_quote,
             (SELECT count(*)::int FROM job_steps st WHERE st.job_id = j.id) AS crew_steps,
             (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments jp
-              WHERE jp.job_id = j.id AND jp.voided_at IS NULL) AS paid_cents
+              WHERE jp.job_id = j.id AND jp.voided_at IS NULL) AS paid_cents,
+            EXISTS (SELECT 1 FROM job_claims jc WHERE jc.job_id = j.id AND jc.carrier_id IS NOT NULL
+                     AND jc.claim_number <> '') AS claim_entered
        FROM jobs j CROSS JOIN tenant_settings s
        LEFT JOIN LATERAL (
          SELECT id, checked_at FROM roof_measurements WHERE job_id = j.id ORDER BY entered_at DESC, id DESC LIMIT 1
@@ -80,6 +83,7 @@ export async function loadSnapshot(
       mustHaveSupplementsSent: false,
       crewStepsDone: row.crew_steps,
       paidCents: Number(row.paid_cents),
+      claimEntered: row.claim_entered,
     },
   };
 }

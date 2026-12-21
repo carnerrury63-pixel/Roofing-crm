@@ -10,6 +10,7 @@ const KEYS: (keyof SendRules)[] = [
   "supplier_po",
   "supplier_rep_notice",
   "homeowner_invoice",
+  "carrier_completion",
 ];
 
 export async function POST(request: Request) {

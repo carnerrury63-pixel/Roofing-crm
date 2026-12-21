@@ -348,6 +348,7 @@ const KIND_LABELS: Record<string, string> = {
   homeowner_install_dates: "Install dates to homeowner",
   supplier_po: "Purchase order to supplier",
   homeowner_invoice: "Final invoice to homeowner",
+  carrier_completion: "Certificate of completion to carrier",
   supplier_rep_notice: "Text to supplier rep",
 };
 
@@ -1132,6 +1133,215 @@ export function PhotosPanel({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+const centsText = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
+
+/** The insurance claim: carrier, claim number, adjuster, scope numbers, and the certificate of completion. */
+export function ClaimPanel({
+  jobId,
+  claim,
+  carriers,
+  certificate,
+  certificateProblems,
+  canEdit,
+  problems,
+  saved,
+}: {
+  jobId: string;
+  claim: {
+    carrierId: string | null;
+    claimNumber: string;
+    policyNumber: string;
+    dateOfLoss: string | null;
+    adjusterName: string;
+    adjusterEmail: string;
+    adjusterPhone: string;
+    scopeTotalCents: number | null;
+    deductibleCents: number | null;
+    depreciationCents: number | null;
+  } | null;
+  carriers: { id: string; name: string; claimsEmail: string | null }[];
+  certificate: {
+    claimNumber: string;
+    carrierEmail: string;
+    homeownerSigned: { name: string } | null;
+    repSigned: { name: string } | null;
+    sentAt: string | null;
+  } | null;
+  certificateProblems: string[];
+  canEdit: boolean;
+  problems: string[];
+  saved: string | null;
+}) {
+  return (
+    <section className="panel span-all" id="claim">
+      <div className="panel-head">
+        <h2 className="section-title">Insurance claim</h2>
+        {claim?.claimNumber && <span className="muted small">Claim {claim.claimNumber}</span>}
+      </div>
+      {saved && <p className="notice notice-ok">{saved}</p>}
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <form className="form-grid claim-form" method="post" action={`/api/jobs/${jobId}/claim`}>
+        <input type="hidden" name="action" value="save" />
+        <label>
+          Carrier
+          <select name="carrier" defaultValue={claim?.carrierId ?? ""} disabled={!canEdit}>
+            <option value="">Pick the carrier</option>
+            {carriers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.claimsEmail ? "" : " (no claims email)"}
+              </option>
+            ))}
+          </select>
+          <a className="small" href="/settings/carriers">
+            Add or edit carriers
+          </a>
+        </label>
+        <label>
+          Claim number
+          <input name="claim" maxLength={60} defaultValue={claim?.claimNumber ?? ""} disabled={!canEdit} />
+        </label>
+        <label>
+          Policy number
+          <input name="policy" maxLength={60} defaultValue={claim?.policyNumber ?? ""} disabled={!canEdit} />
+        </label>
+        <label>
+          Date of loss
+          <input name="loss" type="date" defaultValue={claim?.dateOfLoss ?? ""} disabled={!canEdit} />
+        </label>
+        <label>
+          Adjuster
+          <input name="adjuster" maxLength={80} defaultValue={claim?.adjusterName ?? ""} disabled={!canEdit} />
+        </label>
+        <label>
+          Adjuster email
+          <input
+            name="adjuster_email"
+            type="email"
+            maxLength={320}
+            defaultValue={claim?.adjusterEmail ?? ""}
+            disabled={!canEdit}
+          />
+        </label>
+        <label>
+          Adjuster phone
+          <input name="adjuster_phone" maxLength={20} defaultValue={claim?.adjusterPhone ?? ""} disabled={!canEdit} />
+        </label>
+        <label>
+          Scope total (contract price on the scope)
+          <span className="unit-input">
+            <input
+              name="scope"
+              inputMode="decimal"
+              maxLength={14}
+              defaultValue={centsText(claim?.scopeTotalCents ?? null)}
+              disabled={!canEdit}
+            />
+            <span className="unit">$</span>
+          </span>
+        </label>
+        <label>
+          Deductible
+          <span className="unit-input">
+            <input
+              name="deductible"
+              inputMode="decimal"
+              maxLength={14}
+              defaultValue={centsText(claim?.deductibleCents ?? null)}
+              disabled={!canEdit}
+            />
+            <span className="unit">$</span>
+          </span>
+        </label>
+        <label>
+          Depreciation held back
+          <span className="unit-input">
+            <input
+              name="depreciation"
+              inputMode="decimal"
+              maxLength={14}
+              defaultValue={centsText(claim?.depreciationCents ?? null)}
+              disabled={!canEdit}
+            />
+            <span className="unit">$</span>
+          </span>
+        </label>
+        {canEdit && (
+          <div className="form-actions span-2">
+            <button className="btn btn-sm btn-quiet" type="submit">
+              Save claim
+            </button>
+          </div>
+        )}
+      </form>
+
+      <div className="coc-panel">
+        <h3 className="sub-title">Certificate of completion</h3>
+        {certificate === null ? (
+          certificateProblems.length > 0 ? (
+            <>
+              <p className="small muted">Before it can be made:</p>
+              <ul className="tight small">
+                {certificateProblems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            canEdit && (
+              <form method="post" action={`/api/jobs/${jobId}/claim`}>
+                <input type="hidden" name="action" value="make" />
+                <button className="btn btn-primary btn-sm" type="submit">
+                  Make the certificate
+                </button>
+              </form>
+            )
+          )
+        ) : (
+          <>
+            <ul className="coc-steps small">
+              <li className={certificate.homeownerSigned ? "status-ok" : "status-wait"}>
+                {certificate.homeownerSigned
+                  ? `Homeowner signed (${certificate.homeownerSigned.name})`
+                  : "Homeowner hasn't signed"}
+              </li>
+              <li className={certificate.repSigned ? "status-ok" : "status-wait"}>
+                {certificate.repSigned ? `Company signed (${certificate.repSigned.name})` : "Company rep hasn't signed"}
+              </li>
+              <li className={certificate.sentAt ? "status-ok" : "status-wait"}>
+                {certificate.sentAt
+                  ? `Queued to ${certificate.carrierEmail} with "Claim ${certificate.claimNumber}" in the subject`
+                  : "Not sent yet"}
+              </li>
+            </ul>
+            <div className="coc-actions">
+              <a className="btn btn-primary btn-sm" href={`/jobs/${jobId}/certificate`}>
+                {certificate.homeownerSigned && certificate.repSigned ? "Open certificate" : "Open to sign"}
+              </a>
+              {!certificate.sentAt && canEdit && (
+                <form method="post" action={`/api/jobs/${jobId}/claim`}>
+                  <input type="hidden" name="action" value="make" />
+                  <button className="link-btn" type="submit">
+                    Remake with the latest claim details
+                  </button>
+                </form>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }

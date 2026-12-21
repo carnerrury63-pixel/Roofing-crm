@@ -185,3 +185,20 @@ export {
 export type { JobStatusView, StatusInput, WorkflowStatus } from "./statuses.js";
 export { coverPhotoId, deletePhoto, listJobPhotos, recentPhotos, setCoverPhoto, updatePhoto } from "./photos.js";
 export type { FeedPhoto, JobPhoto } from "./photos.js";
+export {
+  certificateByToken,
+  certificateProblems,
+  certificateSignature,
+  createCertificate,
+  currentCertificate,
+  getClaim,
+  listCarriers,
+  retireCarrier,
+  saveCarrier,
+  saveClaim,
+  sendCertificate,
+  signAsHomeowner,
+  signAsRep,
+  SIGNATURE_MAX_BYTES,
+} from "./claims.js";
+export type { Carrier, Certificate, Claim, ClaimInput } from "./claims.js";
