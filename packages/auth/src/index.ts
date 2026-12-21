@@ -3,6 +3,8 @@ export { can, isRole, permissionsFor, requirePermission, PermissionError, ROLES,
 export type { Permission, Role } from "./permissions.js";
 export { createSession, readSession, revokeSession, revokeAllSessions, hashToken, SESSION_DAYS } from "./sessions.js";
 export type { SessionUser, SignInMethod } from "./sessions.js";
+export { createPasswordSetupLink, usePasswordSetupLink, SETUP_LINK_HOURS } from "./setup.js";
+export type { SetupResult } from "./setup.js";
 export { textingNotSetUp } from "./phone-verifier.js";
 export type { PhoneVerifier } from "./phone-verifier.js";
 export {
