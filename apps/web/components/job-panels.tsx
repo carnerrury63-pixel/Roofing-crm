@@ -790,3 +790,114 @@ export function PaymentsPanel({
     </section>
   );
 }
+
+const STEP_NAMES: Record<string, string> = {
+  tear_off: "Tear-off done",
+  dry_in: "Dried in",
+  shingles: "Shingles installed",
+  flashing: "Flashing and vents done",
+  cleanup: "Cleanup done",
+  final_walk: "Final walk",
+};
+const NOTE_NAMES: Record<string, string> = {
+  note: "Note",
+  decking: "Rotten decking",
+  extra_sheets: "Extra sheets needed",
+  other: "Other problem",
+};
+
+export type FieldActivity = {
+  steps: { step: string; doneAt: string; doneBy: string | null }[];
+  notes: {
+    id: string;
+    kind: string;
+    sheets: number | null;
+    body: string;
+    createdAt: string;
+    createdBy: string | null;
+    seen: boolean;
+  }[];
+  photos: { id: string; step: string | null; caption: string; createdAt: string; takenBy: string | null }[];
+};
+
+/** What the crew sent from the roof: steps checked, notes and issues, and photos. */
+export function FieldPanel({
+  jobId,
+  field,
+  timeZone,
+  canClear,
+}: {
+  jobId: string;
+  field: FieldActivity;
+  timeZone: string;
+  canClear: boolean;
+}) {
+  const done = new Map(field.steps.map((s) => [s.step, s]));
+  const unseen = field.notes.filter((n) => !n.seen).length;
+  return (
+    <section className="panel span-all" id="field">
+      <div className="panel-head">
+        <h2 className="section-title">From the crew</h2>
+        <span className="muted small">
+          {field.steps.length} of {Object.keys(STEP_NAMES).length} steps · {field.photos.length}{" "}
+          {field.photos.length === 1 ? "photo" : "photos"}
+          {unseen > 0 ? ` · ${unseen} new` : ""}
+        </span>
+      </div>
+      <ol className="field-steps">
+        {Object.entries(STEP_NAMES).map(([key, label]) => {
+          const mark = done.get(key);
+          return (
+            <li key={key} className={mark ? "is-done" : ""}>
+              <span>{label}</span>
+              <span className="muted small">
+                {mark ? `${mark.doneBy ?? ""} · ${when(new Date(mark.doneAt), timeZone)}` : "Not yet"}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {field.notes.length > 0 && (
+        <>
+          <ul className="field-notes">
+            {field.notes.map((n) => (
+              <li key={n.id} className={n.seen ? "" : "is-new"}>
+                <strong>
+                  {NOTE_NAMES[n.kind] ?? n.kind}
+                  {n.kind === "extra_sheets" && n.sheets !== null ? `: ${n.sheets}` : ""}
+                </strong>
+                {n.body && <p>{n.body}</p>}
+                <span className="muted small">
+                  {n.createdBy ?? ""} · {when(new Date(n.createdAt), timeZone)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {unseen > 0 && canClear && (
+            <form method="post" action={`/api/jobs/${jobId}/field`}>
+              <button className="btn btn-sm btn-quiet" type="submit">
+                Mark {unseen === 1 ? "it" : `all ${unseen}`} seen
+              </button>
+            </form>
+          )}
+        </>
+      )}
+      {field.photos.length > 0 && (
+        <ul className="field-photos">
+          {field.photos.map((p) => (
+            <li key={p.id}>
+              <a href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer">
+                <img
+                  src={`/api/photos/${p.id}`}
+                  alt={p.step ? (STEP_NAMES[p.step] ?? "") : "Job photo"}
+                  loading="lazy"
+                />
+              </a>
+              <span className="muted small">{p.step ? STEP_NAMES[p.step] : "General"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

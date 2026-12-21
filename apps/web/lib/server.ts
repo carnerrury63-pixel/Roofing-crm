@@ -31,10 +31,24 @@ function isWorking(user: SessionUser | null): user is WorkingUser {
   return user !== null && user.division !== null;
 }
 
-/** For API routes: the signed-in person, only once they're inside a division. */
+/** For office API routes: the signed-in office person, only once they're inside a division. Never crew. */
 export async function currentWorkingUser(): Promise<WorkingUser | null> {
   const user = await currentUser();
-  return isWorking(user) ? user : null;
+  return isWorking(user) && user.role !== "crew" ? user : null;
+}
+
+/** For crew API routes: a signed-in crew member inside their crew's division. */
+export async function currentCrewUser(): Promise<WorkingUser | null> {
+  const user = await currentUser();
+  return isWorking(user) && user.role === "crew" ? user : null;
+}
+
+/** For crew screens: crew only; office people go to the office app. */
+export async function requireCrew(): Promise<WorkingUser> {
+  const user = await requireSignedIn();
+  if (user.role !== "crew") redirect("/");
+  if (!isWorking(user)) redirect("/login?crew=1");
+  return user;
 }
 
 /** For pages that need a signed-in person, before a division is picked (the picker itself). */
@@ -47,6 +61,7 @@ export async function requireSignedIn(): Promise<SessionUser> {
 /** For every working screen: signed in and inside a division, or sent to log in / pick one. */
 export async function requireUser(): Promise<WorkingUser> {
   const user = await requireSignedIn();
+  if (user.role === "crew") redirect("/crew");
   if (!isWorking(user)) redirect(user.divisions.length === 0 ? "/divisions?none=1" : "/divisions");
   return user;
 }

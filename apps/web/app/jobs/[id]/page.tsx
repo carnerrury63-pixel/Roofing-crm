@@ -9,6 +9,7 @@ import {
   latestOffer,
   listCrews,
   listPayments,
+  fieldActivity,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -29,6 +30,7 @@ import {
   CrewPicker,
   InstallPanel,
   PaymentsPanel,
+  FieldPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -97,6 +99,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       [id],
     );
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
+    const field = await fieldActivity(tx, id);
     return {
       job,
       history,
@@ -110,12 +113,27 @@ export default async function JobPage({ params, searchParams }: Props) {
       offer,
       crews,
       crewRow,
+      field,
       payments,
     };
   });
   if (data === null || data.loaded === null) notFound();
-  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer, crews, crewRow, payments } =
-    data;
+  const {
+    job,
+    history,
+    loaded,
+    measurement,
+    quote,
+    colors,
+    choice,
+    orders,
+    outbox,
+    offer,
+    crews,
+    crewRow,
+    payments,
+    field,
+  } = data;
   const branding = await tenantBranding(user.tenantId);
 
   const stage = job.stage as Stage;
@@ -384,6 +402,15 @@ export default async function JobPage({ params, searchParams }: Props) {
               <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
             )}
           </InstallPanel>
+        )}
+
+        {(field.steps.length > 0 || field.notes.length > 0 || field.photos.length > 0) && (
+          <FieldPanel
+            jobId={job.id}
+            field={field}
+            timeZone={loaded.timeZone}
+            canClear={can(user.role, "jobs.progress")}
+          />
         )}
 
         {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (

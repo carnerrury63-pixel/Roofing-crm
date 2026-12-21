@@ -149,3 +149,22 @@ export { assignCrew, coiStatus, listCrews, removeCrewMember, retireCrew, saveCre
 export type { CoiStatus, CrewInput, CrewSummary } from "./crews.js";
 export { listPayments, PAYMENT_KINDS, PAYMENT_METHODS, recordPayment, voidPayment } from "./payments.js";
 export type { JobPayment, PaymentInput, PaymentKind, PaymentMethod } from "./payments.js";
+export {
+  addFieldNote,
+  addJobPhoto,
+  createCrewSigninLink,
+  CREW_LINK_HOURS,
+  CREW_STEPS,
+  crewCanOpen,
+  crewJob,
+  crewJobs,
+  fieldActivity,
+  fieldNotes,
+  isCrewStep,
+  jobPhoto,
+  markFieldNotesSeen,
+  PHOTO_MAX_BYTES,
+  setCrewStep,
+  redeemCrewSigninLink,
+} from "./crew-app.js";
+export type { CrewJobCard, CrewJobDetail, CrewStep, FieldNote, FieldNoteInput } from "./crew-app.js";

@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { inviteCrewMember, removeCrewMember, retireCrew, saveCrew } from "@reroof/db";
+import {
+  createCrewSigninLink,
+  CREW_LINK_HOURS,
+  inviteCrewMember,
+  removeCrewMember,
+  retireCrew,
+  saveCrew,
+} from "@reroof/db";
+import { linkPage } from "@/lib/link-page";
 import { UUID } from "@/lib/jobs";
-import { currentWorkingUser, db, friendlyError, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, db, friendlyError, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +67,31 @@ export async function POST(request: Request) {
         return back({ m: "member" });
       } catch (e) {
         return back({ e: JSON.stringify([friendlyError(e, "That person couldn't be added.")]) });
+      }
+    }
+    case "link": {
+      const member = t("user", 40);
+      if (!UUID.test(crewId) || !UUID.test(member)) return back({ e: JSON.stringify(["Pick the crew member."]) });
+      // Only someone on one of this division's crews.
+      const onCrew = await inDivision(user, (tx) =>
+        tx.one("SELECT 1 FROM crew_members WHERE crew_id = $1 AND user_id = $2", [crewId, member]),
+      );
+      if (onCrew === null) return back({ e: JSON.stringify(["That crew member wasn't found."]) });
+      try {
+        const link = await createCrewSigninLink(db(), {
+          tenantId: user.tenantId,
+          userId: member,
+          createdBy: user.userId,
+          baseUrl: appUrl(request),
+        });
+        return linkPage({
+          title: `Sign-in link for ${link.name}`,
+          body: `Text this link to ${link.name}. It works once, for ${CREW_LINK_HOURS / 24} days, and keeps their phone signed in for 30 days. It opens in English and Spanish. Making a new link stops any older one.`,
+          url: link.url,
+          back: { href: "/crews", label: "Back to crews" },
+        });
+      } catch (e) {
+        return back({ e: JSON.stringify([friendlyError(e, "The link couldn't be made.")]) });
       }
     }
     case "remove-member": {

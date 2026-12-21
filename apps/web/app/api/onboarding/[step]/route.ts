@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { linkPage } from "@/lib/link-page";
 import { can, createPasswordSetupLink } from "@reroof/auth";
 import {
   composeStory,
@@ -223,7 +224,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
       if (!result.ok) return back({ e: JSON.stringify(Object.values(result.errors)) });
       const link = await createPasswordSetupLink(db(), { userId: result.userId, baseUrl: appUrl(request) });
       await inDivision(user, (tx) => markStep(tx, "team", user.userId));
-      return linkPage(text(form, "name", 80), link.url, "added");
+      return teamLinkPage(text(form, "name", 80), link.url, "added");
     }
 
     case "team-update": {
@@ -240,7 +241,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
       if (problem) return back({ e: JSON.stringify([problem]) });
       if (form.get("relink") === "1") {
         const link = await createPasswordSetupLink(db(), { userId: target, baseUrl: appUrl(request) });
-        return linkPage(text(form, "who", 80), link.url, "relinked");
+        return teamLinkPage(text(form, "who", 80), link.url, "relinked");
       }
       return back({ m: "updated" });
     }
@@ -248,31 +249,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
   return new NextResponse("Not found", { status: 404 });
 }
 
-const escape = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
-
-/**
- * Shows a person's one-time sign-up link on its own page, so it never sits in an address
- * bar, browser history or server log. Nothing is sent; the owner shares it themselves.
- */
-function linkPage(name: string, url: string, kind: "added" | "relinked") {
-  const who = escape(name.trim() || "Your new team member");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Sign-up link</title>
-<style>body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0a0a0b;color:#e2e8f0;display:grid;place-items:center;min-height:100dvh;padding:24px}
-main{max-width:520px;width:100%}h1{font-size:22px;margin:0 0 10px;color:#f8fafc}p{color:#94a3b8;line-height:1.5}
-input{width:100%;box-sizing:border-box;height:46px;padding:0 12px;border-radius:10px;border:1px solid #34373e;background:#121316;color:#f8fafc;font:14px ui-monospace,Menlo,monospace}
-a{display:inline-block;margin-top:18px;color:#93c5fd}</style></head>
-<body><main><h1>${kind === "added" ? `${who} is on your team` : `New sign-up link for ${who}`}</h1>
-<p>Send them this link by text or email. It works once, for 24 hours, and lets them choose their own password.</p>
-<input readonly value="${escape(url)}" aria-label="Sign-up link" onfocus="this.select()">
-<p>Texting and email from the app aren't connected yet, so this link isn't sent for you.</p>
-<a href="/onboarding/team">Back to your team</a></main></body></html>`;
-  return new NextResponse(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-    },
+function teamLinkPage(name: string, url: string, kind: "added" | "relinked") {
+  const who = name.trim() || "Your new team member";
+  return linkPage({
+    title: kind === "added" ? `${who} is on your team` : `New sign-up link for ${who}`,
+    body: "Send them this link by text or email. It works once, for 24 hours, and lets them choose their own password.",
+    url,
+    back: { href: "/onboarding/team", label: "Back to your team" },
   });
 }

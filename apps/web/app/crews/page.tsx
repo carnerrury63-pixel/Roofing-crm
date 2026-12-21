@@ -17,7 +17,7 @@ const date = (d: string) =>
 const NOTICES: Record<string, string> = {
   saved: "Crew saved.",
   retired: "Crew removed from the list. Their past jobs keep their history.",
-  member: "Added. They'll sign in with their phone number once texting is connected.",
+  member: 'Added. Tap "Sign-in link" next to their name and text it to them to get them on the app.',
   removed: "Removed from the crew.",
 };
 
@@ -83,14 +83,24 @@ export default async function CrewsPage({ searchParams }: Props) {
                       {phone(m.phone)} · {m.locale === "es" ? "Español" : "English"}
                     </span>
                   </span>
-                  <form method="post" action="/api/crews">
-                    <input type="hidden" name="action" value="remove-member" />
-                    <input type="hidden" name="crew" value={c.id} />
-                    <input type="hidden" name="user" value={m.userId} />
-                    <button className="link-btn" type="submit">
-                      Remove
-                    </button>
-                  </form>
+                  <span className="member-actions">
+                    <form method="post" action="/api/crews">
+                      <input type="hidden" name="action" value="link" />
+                      <input type="hidden" name="crew" value={c.id} />
+                      <input type="hidden" name="user" value={m.userId} />
+                      <button className="link-btn" type="submit">
+                        Sign-in link
+                      </button>
+                    </form>
+                    <form method="post" action="/api/crews">
+                      <input type="hidden" name="action" value="remove-member" />
+                      <input type="hidden" name="crew" value={c.id} />
+                      <input type="hidden" name="user" value={m.userId} />
+                      <button className="link-btn" type="submit">
+                        Remove
+                      </button>
+                    </form>
+                  </span>
                 </li>
               ))}
               {c.members.length === 0 && <li className="muted small">No one on this crew yet.</li>}
