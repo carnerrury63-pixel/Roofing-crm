@@ -160,6 +160,7 @@ describe("send switches", () => {
       homeowner_install_dates: "auto",
       supplier_po: "auto",
       supplier_rep_notice: "auto",
+      homeowner_invoice: "auto",
     });
     await db.withTenant(a.tenantId, (tx) => setSendRule(tx, "supplier_po", "approve", a.ownerId));
     expect((await db.withTenant(a.tenantId, getSendRules)).supplier_po).toBe("approve");
