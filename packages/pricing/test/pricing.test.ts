@@ -207,3 +207,36 @@ describe("roof inputs", () => {
     expect(() => quoteOption({ ...ROOF, pitch: "steep" }, GOOD, PRICE_LIST, ORIGINAL)).toThrow(/isn't valid/);
   });
 });
+
+describe("settings checks", () => {
+  it("the defaults are fine", async () => {
+    const { pricingProblems } = await import("../src/index.js");
+    expect(pricingProblems(DEFAULT_PRICING_SETTINGS)).toEqual([]);
+  });
+  it("catch typos and settings that can't make money", async () => {
+    const { pricingProblems } = await import("../src/index.js");
+    const bad = pricingProblems({
+      ...DEFAULT_PRICING_SETTINGS,
+      gpTarget: 4.9,
+      gpFloor: 0.6,
+      commissionRate: 0.5,
+      deliveryCents: -1,
+      wasteByPitch: [
+        { maxRise: 10, rate: 0.12 },
+        { maxRise: 7, rate: 0.15 },
+        { maxRise: null, rate: 0.2 },
+      ],
+    });
+    expect(bad).toContain("Gross profit target must be between 5% and 80%.");
+    expect(bad).toContain("Commission must be between 0% and 30%.");
+    expect(bad).toContain("Delivery must be between $0 and $10,000.");
+    expect(bad).toContain("Waste pitch steps must go up, like 7/12 then 10/12.");
+    const tight = pricingProblems({
+      ...DEFAULT_PRICING_SETTINGS,
+      gpTarget: 0.8,
+      commissionRate: 0.12,
+      overrideRate: 0.05,
+    });
+    expect(tight.some((m) => m.includes("leave too little"))).toBe(true);
+  });
+});

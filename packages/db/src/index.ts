@@ -59,6 +59,7 @@ export {
   loadSampleCatalog,
   parseMeasurementForm,
   pricingSettings,
+  savePricingSettings,
   quotingSupplier,
   SAMPLE_OPTIONS,
   shingleOptions,

@@ -391,3 +391,74 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
     { maxRise: null, rate: 0.15 },
   ],
 };
+
+/**
+ * Everything wrong with a contractor's pricing settings, in plain words. Empty means safe to
+ * save. Ranges are wide enough for any real roofing business and catch typos like 490%.
+ */
+export function pricingProblems(s: PricingSettings): string[] {
+  const p: string[] = [];
+  const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
+  const within = (v: number, lo: number, hi: number) => Number.isFinite(v) && v >= lo && v <= hi;
+  if (!within(s.gpTarget, 0.05, 0.8)) p.push("Gross profit target must be between 5% and 80%.");
+  if (!within(s.gpFloor, 0, 0.8)) p.push("Lowest gross profit must be between 0% and 80%.");
+  else if (s.gpFloor > s.gpTarget) p.push("Lowest gross profit can't be above the target.");
+  if (!within(s.commissionRate, 0, 0.3)) p.push("Commission must be between 0% and 30%.");
+  if (!within(s.overrideRate, 0, 0.2)) p.push("Override must be between 0% and 20%.");
+  if (s.marginBasis !== "stacked" && s.marginBasis !== "straight") p.push("Pick how margin is figured.");
+  if (s.marginBasis === "stacked" && s.commissionRate + s.overrideRate + s.gpTarget >= 0.95) {
+    p.push(
+      `Commission (${pct(s.commissionRate)}), override (${pct(s.overrideRate)}) and gross profit (${pct(s.gpTarget)}) leave too little to cover costs.`,
+    );
+  }
+  if (!within(s.materialTaxRate, 0, 0.15)) p.push("Material tax must be between 0% and 15%.");
+  if (!within(s.depositRate, 0, 1)) p.push("Deposit must be between 0% and 100%.");
+  if (!within(s.financeDownRate, 0, 0.99)) p.push("Finance down payment must be between 0% and 99%.");
+  if (!within(s.financeFactor, 1, 1.5)) p.push("Finance price increase must be between 0% and 50%.");
+  for (const [label, v] of [
+    ["Delivery", s.deliveryCents],
+    ["Dump", s.dumpCents],
+    ["Project management", s.projectManagementCents],
+  ] as const) {
+    if (!Number.isInteger(v) || !within(v, 0, 1_000_000)) p.push(`${label} must be between $0 and $10,000.`);
+  }
+  const bandsOk = <T extends { maxRise: number | null }>(bands: T[], name: string) => {
+    if (bands.length === 0 || bands[bands.length - 1]?.maxRise !== null) {
+      p.push(`${name} needs a last row for steeper roofs.`);
+      return;
+    }
+    let prev = -1;
+    for (const b of bands.slice(0, -1)) {
+      if (b.maxRise === null || !Number.isInteger(b.maxRise) || b.maxRise <= prev || b.maxRise > 24) {
+        p.push(`${name} pitch steps must go up, like 7/12 then 10/12.`);
+        return;
+      }
+      prev = b.maxRise;
+    }
+  };
+  bandsOk(s.labor.perSquareByPitch, "Labor");
+  if (s.labor.perSquareByPitch.some((b) => !Number.isInteger(b.cents) || !within(b.cents, 1_000, 100_000))) {
+    p.push("Labor per square must be between $10 and $1,000.");
+  }
+  bandsOk(s.wasteByPitch, "Waste");
+  if (s.wasteByPitch.some((b) => !within(b.rate, 0, 0.5))) p.push("Waste must be between 0% and 50%.");
+  if (!Number.isInteger(s.rules.pipeBoots) || !within(s.rules.pipeBoots, 0, 20)) p.push("Pipe boots must be 0 to 20.");
+  if (!within(s.rules.iceWaterSqftPerPenetration, 0, 50)) p.push("Ice and water per pipe must be 0 to 50 sq ft.");
+  if (!within(s.rules.iceWaterEaveWidthFt, 0, 10) || !within(s.rules.iceWaterValleyWidthFt, 0, 10)) {
+    p.push("Ice and water widths must be 0 to 10 ft.");
+  }
+  for (const v of [
+    s.labor.dripEdgePerFtCents,
+    s.labor.ridgeVentPerFtCents,
+    s.labor.counterFlashingPerFtCents,
+    s.labor.deckingPerSheetCents,
+    s.labor.deadValleyEachCents,
+    s.labor.extraLayerPerSquareCents,
+  ]) {
+    if (!Number.isInteger(v) || !within(v, 0, 500_000)) {
+      p.push("Extra labor charges must be between $0 and $5,000.");
+      break;
+    }
+  }
+  return p;
+}

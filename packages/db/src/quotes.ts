@@ -2,6 +2,7 @@ import {
   DEFAULT_PRICING_SETTINGS,
   MATERIAL_ROLES,
   PricingError,
+  pricingProblems,
   quoteRoof,
   type ItemChoice,
   type MaterialRole,
@@ -195,6 +196,22 @@ export async function shingleOptions(tx: TenantTx): Promise<ShingleOption[]> {
       MATERIAL_ROLES.map((role) => [role, r.items[role] ?? { cheapestMatching: [role] }]),
     ) as Record<MaterialRole, ItemChoice>,
   }));
+}
+
+/** Saves the contractor's pricing settings after checking them. Returns what to fix, or nothing. */
+export async function savePricingSettings(
+  tx: TenantTx,
+  settings: PricingSettings,
+  actorUserId?: string,
+): Promise<string[]> {
+  const problems = pricingProblems(settings);
+  if (problems.length > 0) return problems;
+  await tx.query("UPDATE tenant_settings SET pricing = $1, updated_at = now()", [JSON.stringify(settings)]);
+  await tx.query(
+    "INSERT INTO audit_log (actor_user_id, action, entity, data) VALUES ($1, 'settings.pricing', 'tenant_settings', $2)",
+    [actorUserId ?? null, JSON.stringify(settings)],
+  );
+  return [];
 }
 
 /** The contractor's pricing settings: their saved values over the defaults. */
