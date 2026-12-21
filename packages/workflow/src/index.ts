@@ -19,6 +19,7 @@ export type Stage =
   | "scheduled"
   | "in_progress"
   | "complete"
+  | "invoiced"
   | "depreciation_release"
   | "closed"
   | "lost";
@@ -37,10 +38,79 @@ export const STAGE_LABELS: Record<Stage, string> = {
   scheduled: "Scheduled",
   in_progress: "In progress",
   complete: "Complete",
+  invoiced: "Invoiced",
   depreciation_release: "Depreciation release",
   closed: "Closed",
   lost: "Lost",
 };
+
+/** The milestones jobs roll up into on the pipeline. */
+export type Milestone = "lead" | "prospect" | "approved" | "completed" | "invoiced" | "closed" | "cancelled";
+
+export const MILESTONES: readonly Milestone[] = [
+  "lead",
+  "prospect",
+  "approved",
+  "completed",
+  "invoiced",
+  "closed",
+  "cancelled",
+];
+
+export const MILESTONE_LABELS: Record<Milestone, string> = {
+  lead: "Lead",
+  prospect: "Prospect",
+  approved: "Approved",
+  completed: "Completed",
+  invoiced: "Invoiced",
+  closed: "Closed",
+  cancelled: "Cancelled",
+};
+
+const MILESTONE_OF: Record<Stage, Milestone> = {
+  lead: "lead",
+  needs_measurement: "lead",
+  measured: "prospect",
+  presented: "prospect",
+  sold: "approved",
+  claim_filed: "approved",
+  adjuster_meeting: "approved",
+  scope_received: "approved",
+  supplement: "approved",
+  ready: "approved",
+  scheduled: "approved",
+  in_progress: "approved",
+  complete: "completed",
+  invoiced: "invoiced",
+  depreciation_release: "invoiced",
+  closed: "closed",
+  lost: "cancelled",
+};
+
+export function milestoneOf(stage: Stage): Milestone {
+  return MILESTONE_OF[stage];
+}
+
+/**
+ * A contractor's own status, shown under a system stage (for example "Follow-up" under Presented).
+ * Statuses and their checklists organize work; they never replace or weaken a stage's gate.
+ */
+export type CustomStatus = { key: string; label: string; stage: Stage; checklist: string[] };
+
+export function validateCustomStatuses(statuses: readonly CustomStatus[]): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const s of statuses) {
+    if (!/^[a-z0-9-]{1,40}$/.test(s.key)) problems.push(`"${s.key}" needs lowercase letters, numbers or dashes.`);
+    if (seen.has(s.key)) problems.push(`Two statuses use "${s.key}".`);
+    seen.add(s.key);
+    if (s.label.trim() === "") problems.push(`Status "${s.key}" needs a name.`);
+    if (!(s.stage in STAGE_LABELS)) problems.push(`Status "${s.label}" is under an unknown stage.`);
+    if (s.checklist.some((item) => item.trim() === ""))
+      problems.push(`Status "${s.label}" has an empty checklist item.`);
+  }
+  return problems;
+}
 
 /** Where each stage can go next. "lost" is reachable from any open stage. */
 const NEXT: Record<Track, Partial<Record<Stage, Stage[]>>> = {
@@ -53,7 +123,8 @@ const NEXT: Record<Track, Partial<Record<Stage, Stage[]>>> = {
     ready: ["scheduled"],
     scheduled: ["in_progress", "ready"],
     in_progress: ["complete"],
-    complete: ["closed"],
+    complete: ["invoiced"],
+    invoiced: ["closed"],
   },
   insurance: {
     lead: ["needs_measurement"],
@@ -68,7 +139,8 @@ const NEXT: Record<Track, Partial<Record<Stage, Stage[]>>> = {
     ready: ["scheduled"],
     scheduled: ["in_progress", "ready"],
     in_progress: ["complete"],
-    complete: ["depreciation_release", "closed"],
+    complete: ["invoiced"],
+    invoiced: ["depreciation_release", "closed"],
     depreciation_release: ["closed"],
   },
 };

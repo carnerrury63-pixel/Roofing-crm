@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { canMove, insuranceGateProblems, nextStages, type GateSettings, type JobSnapshot } from "../src/index.js";
+import {
+  canMove,
+  insuranceGateProblems,
+  MILESTONES,
+  milestoneOf,
+  nextStages,
+  STAGE_LABELS,
+  validateCustomStatuses,
+  type GateSettings,
+  type JobSnapshot,
+  type Stage,
+} from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
 const TODAY = "2027-01-10";
@@ -146,5 +157,44 @@ describe("scheduling", () => {
       TODAY,
     );
     expect(ok.ok).toBe(true);
+  });
+});
+
+describe("milestones and custom statuses", () => {
+  it("every stage rolls up into one of the 7 milestones", () => {
+    for (const stage of Object.keys(STAGE_LABELS) as Stage[]) expect(MILESTONES).toContain(milestoneOf(stage));
+    expect(milestoneOf("presented")).toBe("prospect");
+    expect(milestoneOf("scheduled")).toBe("approved");
+    expect(milestoneOf("lost")).toBe("cancelled");
+  });
+
+  it("completed work is invoiced before it closes", () => {
+    expect(nextStages(job({ stage: "complete" }))).toEqual(["invoiced", "lost"]);
+    expect(nextStages(job({ track: "insurance", stage: "invoiced" }))).toEqual([
+      "depreciation_release",
+      "closed",
+      "lost",
+    ]);
+  });
+
+  it("checks a contractor's statuses before saving them", () => {
+    expect(
+      validateCustomStatuses([
+        { key: "follow-up", label: "Follow-up", stage: "presented", checklist: ["Call in 2 days", "Text photos"] },
+      ]),
+    ).toEqual([]);
+    expect(
+      validateCustomStatuses([
+        { key: "Bad Key", label: "", stage: "presented", checklist: [""] },
+        { key: "x", label: "X", stage: "nowhere" as Stage, checklist: [] },
+        { key: "x", label: "Y", stage: "sold", checklist: [] },
+      ]),
+    ).toEqual([
+      '"Bad Key" needs lowercase letters, numbers or dashes.',
+      'Status "Bad Key" needs a name.',
+      'Status "" has an empty checklist item.',
+      'Status "X" is under an unknown stage.',
+      'Two statuses use "x".',
+    ]);
   });
 });
