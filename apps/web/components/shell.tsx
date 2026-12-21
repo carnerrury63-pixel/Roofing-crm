@@ -3,7 +3,17 @@ import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
 type Section =
-  "pipeline" | "new" | "pricing" | "statuses" | "outbox" | "calendar" | "crews" | "setup" | "search" | "more";
+  | "pipeline"
+  | "new"
+  | "pricing"
+  | "statuses"
+  | "photos"
+  | "outbox"
+  | "calendar"
+  | "crews"
+  | "setup"
+  | "search"
+  | "more";
 
 const SOON: string[] = [];
 
@@ -18,6 +28,12 @@ const icon = {
   ),
   swap: <path d="M7 7h11l-3-3M17 17H6l3 3" />,
   inbox: <path d="M4 13l2.5-7h11L20 13v6H4zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" />,
+  camera: (
+    <>
+      <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" />
+      <circle cx="12" cy="13.5" r="3.5" />
+    </>
+  ),
   more: (
     <>
       <circle cx="5.5" cy="12" r="1.4" />
@@ -116,6 +132,9 @@ export function Shell({
             New lead
           </a>
         )}
+        <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
+          FieldCam
+        </a>
         {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
             Outbox
@@ -212,6 +231,10 @@ export function Shell({
             New lead
           </a>
         )}
+        <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
+          <Icon name="camera" />
+          FieldCam
+        </a>
         {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
             <Icon name="inbox" />
@@ -231,7 +254,8 @@ export function Shell({
             section === "pricing" ||
             section === "calendar" ||
             section === "crews" ||
-            section === "setup"
+            section === "setup" ||
+            section === "statuses"
               ? "page"
               : undefined
           }

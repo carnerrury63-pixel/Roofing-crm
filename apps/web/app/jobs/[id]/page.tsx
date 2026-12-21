@@ -12,6 +12,7 @@ import {
   fieldActivity,
   currentInvoice,
   jobStatus,
+  listJobPhotos,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -35,11 +36,13 @@ import {
   FieldPanel,
   InvoicePanel,
   StatusPanel,
+  PhotosPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
   QuotePanel,
 } from "@/components/job-panels";
+import { FieldCamUpload } from "@/components/fieldcam";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
@@ -106,6 +109,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
+    const photos = await listJobPhotos(tx, id);
     return {
       job,
       history,
@@ -122,6 +126,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       field,
       invoice,
       status,
+      photos,
       payments,
     };
   });
@@ -143,6 +148,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     field,
     invoice,
     status,
+    photos,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -424,7 +430,21 @@ export default async function JobPage({ params, searchParams }: Props) {
           </InstallPanel>
         )}
 
-        {(field.steps.length > 0 || field.notes.length > 0 || field.photos.length > 0) && (
+        <PhotosPanel
+          jobId={job.id}
+          photos={photos}
+          canAdd={can(user.role, "photos.add")}
+          canDelete={can(user.role, "jobs.edit")}
+          timeZone={loaded.timeZone}
+          upload={
+            <FieldCamUpload
+              jobId={job.id}
+              defaultTag={photos.some((p) => p.isCover || p.tag === "front") ? "progress" : "front"}
+            />
+          }
+        />
+
+        {(field.steps.length > 0 || field.notes.length > 0) && (
           <FieldPanel
             jobId={job.id}
             field={field}

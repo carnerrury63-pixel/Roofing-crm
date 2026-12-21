@@ -296,32 +296,84 @@ export async function addFieldNote(tx: TenantTx, input: FieldNoteInput): Promise
 
 export const PHOTO_MAX_BYTES = 1_572_864;
 
-/** Saves a photo after checking it really is an image. Returns a problem key, or null. */
+export const THUMB_MAX_BYTES = 131_072;
+export const PHOTO_TAGS = {
+  front: "Front of house",
+  before: "Before",
+  damage: "Damage",
+  progress: "Progress",
+  after: "After",
+  other: "Other",
+} as const;
+export type PhotoTag = keyof typeof PHOTO_TAGS;
+export function isPhotoTag(v: unknown): v is PhotoTag {
+  return typeof v === "string" && v in PHOTO_TAGS;
+}
+
+/**
+ * Saves a photo after checking it really is an image. Returns a problem key, or null.
+ * Photos are stored in the database for now. When a company connects Google Drive, the
+ * full-size file goes there instead (storage 'google_drive', external_id) and the small
+ * preview stays here so browsing stays fast.
+ */
 export async function addJobPhoto(
   tx: TenantTx,
-  input: { jobId: string; step: CrewStep | null; caption: string; bytes: Uint8Array; userId: string },
+  input: {
+    jobId: string;
+    step: CrewStep | null;
+    caption: string;
+    bytes: Uint8Array;
+    userId: string;
+    tag?: PhotoTag;
+    thumb?: Uint8Array | null;
+  },
 ): Promise<"empty" | "large" | "type" | null> {
   if (input.bytes.length === 0) return "empty";
   if (input.bytes.length > PHOTO_MAX_BYTES) return "large";
   const type = sniffImage(input.bytes);
   if (type === null) return "type";
+  // A preview that isn't a real, small image is dropped; the full photo is used instead.
+  const thumb =
+    input.thumb &&
+    input.thumb.length > 0 &&
+    input.thumb.length <= THUMB_MAX_BYTES &&
+    sniffImage(input.thumb) === "image/jpeg"
+      ? Buffer.from(input.thumb)
+      : null;
+  const tag: PhotoTag =
+    input.tag ?? (input.step === null ? "progress" : input.step === "final_walk" ? "after" : "progress");
   await tx.query(
-    `INSERT INTO job_photos (job_id, step, caption, content_type, bytes, taken_by) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [input.jobId, input.step, input.caption.trim().slice(0, 200), type, Buffer.from(input.bytes), input.userId],
+    `INSERT INTO job_photos (job_id, step, caption, content_type, bytes, thumb, tag, taken_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      input.jobId,
+      input.step,
+      input.caption.trim().slice(0, 200),
+      type,
+      Buffer.from(input.bytes),
+      thumb,
+      tag,
+      input.userId,
+    ],
   );
   return null;
 }
 
-/** A photo's bytes, inside the caller's division. */
+/** A photo's bytes (or its small preview when asked and there is one), inside the caller's division. */
 export async function jobPhoto(
   tx: TenantTx,
   id: string,
+  size: "full" | "thumb" = "full",
 ): Promise<{ jobId: string; type: string; bytes: Buffer } | null> {
-  const row = await tx.one<{ job_id: string; content_type: string; bytes: Buffer }>(
-    "SELECT job_id, content_type, bytes FROM job_photos WHERE id = $1",
+  const row = await tx.one<{ job_id: string; content_type: string; bytes: Buffer | null; thumb: Buffer | null }>(
+    `SELECT job_id, content_type, bytes, ${size === "thumb" ? "thumb" : "NULL::bytea AS thumb"} FROM job_photos WHERE id = $1`,
     [id],
   );
-  return row ? { jobId: row.job_id, type: row.content_type, bytes: row.bytes } : null;
+  if (row === null) return null;
+  if (size === "thumb" && row.thumb !== null) return { jobId: row.job_id, type: "image/jpeg", bytes: row.thumb };
+  // Photos kept in a company's Drive are fetched from there once that connection exists.
+  if (row.bytes === null) return null;
+  return { jobId: row.job_id, type: row.content_type, bytes: row.bytes };
 }
 
 // ---------- Office side ----------

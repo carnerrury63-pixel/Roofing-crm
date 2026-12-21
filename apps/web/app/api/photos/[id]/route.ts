@@ -6,7 +6,7 @@ import { currentUser, inDivision, type WorkingUser } from "@/lib/server";
 export const dynamic = "force-dynamic";
 
 /** A job photo, for office people in the job's division or the crew assigned to it. */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await currentUser();
   if (user === null || user.division === null || !UUID.test(id)) {
@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
   const working = user as WorkingUser;
   const photo = await inDivision(working, async (tx) => {
-    const p = await jobPhoto(tx, id);
+    const p = await jobPhoto(tx, id, new URL(request.url).searchParams.get("size") === "thumb" ? "thumb" : "full");
     if (p === null) return null;
     if (working.role === "crew" && !(await crewCanOpen(tx, working.userId, p.jobId))) return null;
     return p;

@@ -3223,3 +3223,91 @@ input.color {
   align-items: end;
   flex-wrap: wrap;
 }
+
+/* FieldCam */
+.fc-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.fc-upload label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fc-upload .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+.fc-upload-btn {
+  cursor: pointer;
+}
+.fc-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+.fc-grid li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.fc-grid img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  background: var(--surface-2);
+}
+.fc-grid li.is-cover img {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+.fc-meta {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.fc-tag {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.fc-caption {
+  color: var(--text);
+}
+.fc-edit summary {
+  font-size: 13px;
+  color: var(--link);
+  cursor: pointer;
+}
+.fc-edit form {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.fc-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.danger-link {
+  color: var(--danger) !important;
+}
+.fc-feed-day {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.fc-feed .fc-job {
+  font-size: 13px;
+  color: var(--link);
+}

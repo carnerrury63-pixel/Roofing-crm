@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { shrinkPhoto } from "@/lib/photo-shrink";
 
 type Labels = {
   add: string;
@@ -13,27 +14,6 @@ type Labels = {
   notImage: string;
   failed: string;
 };
-
-const MAX_SIDE = 1600;
-
-/** Shrinks a phone photo to at most 1600 pixels on the long side, as a JPEG. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
-}
 
 /** Take or pick photos; each is shrunk on the phone and uploaded one at a time. */
 export function CrewPhotoUpload({
@@ -57,7 +37,9 @@ export function CrewPhotoUpload({
       const body = new FormData();
       body.set("job", jobId);
       body.set("step", step);
-      body.set("photo", await shrink(file), "photo.jpg");
+      const { full, thumb } = await shrinkPhoto(file);
+      body.set("photo", full, "photo.jpg");
+      if (thumb) body.set("thumb", thumb, "thumb.jpg");
       try {
         const res = await fetch("/api/crew/photo", { method: "POST", body });
         if (!res.ok) {

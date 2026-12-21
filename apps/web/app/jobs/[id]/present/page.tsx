@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
   colorChoices,
+  coverPhotoId,
   COLOR_ROLE_LABELS,
   currentMeasurement,
   getJob,
@@ -40,6 +41,7 @@ export default async function PresentPage({ params, searchParams }: Props) {
     const colors = quote ? await colorChoices(tx, id) : {};
     const settings = await pricingSettings(tx);
     const profile = await getProfile(tx);
+    const cover = await coverPhotoId(tx, id);
     const choice = await tx.one<{
       selected_option_key: string | null;
       selections: Record<string, string>;
@@ -48,10 +50,10 @@ export default async function PresentPage({ params, searchParams }: Props) {
       "SELECT selected_option_key, selections, to_char(contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on FROM jobs WHERE id = $1",
       [id],
     );
-    return { job, quote, measurement, content, colors, settings, choice, profile };
+    return { job, quote, measurement, content, colors, settings, choice, profile, cover };
   });
   if (data === null) notFound();
-  const { job, quote, measurement, content, colors, settings, choice, profile } = data;
+  const { job, quote, measurement, content, colors, settings, choice, profile, cover } = data;
   if (quote === null || quote.options.length === 0) redirect(`/jobs/${id}?m=need_quote#quote`);
   const branding = await tenantBranding(user.tenantId);
 
@@ -77,8 +79,8 @@ export default async function PresentPage({ params, searchParams }: Props) {
       licenses: profile.licenses,
       phone: profile.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3"),
     },
-    // Filled from the job's FieldCam "front of house" photo once FieldCam is built.
-    housePhotoUrl: null,
+    // The job's FieldCam "front of house" photo, when there is one.
+    housePhotoUrl: cover ? `/api/photos/${cover}` : null,
     story: { page1: profile.story.page1, page2: profile.story.page2 },
     repName: job.salesRepName,
     customer: {

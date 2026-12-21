@@ -17,6 +17,8 @@ export async function POST(request: Request) {
   const photo = f.get("photo");
   if (!UUID.test(jobId) || !(photo instanceof Blob)) return NextResponse.json({ error: "bad" }, { status: 400 });
   const bytes = new Uint8Array(await photo.arrayBuffer());
+  const thumbFile = f.get("thumb");
+  const thumb = thumbFile instanceof Blob ? new Uint8Array(await thumbFile.arrayBuffer()) : null;
   const problem = await inDivision(user, async (tx) => {
     if (!(await crewCanOpen(tx, user.userId, jobId))) return "missing" as const;
     return addJobPhoto(tx, {
@@ -24,6 +26,7 @@ export async function POST(request: Request) {
       step: isCrewStep(rawStep) ? rawStep : null,
       caption: "",
       bytes,
+      thumb,
       userId: user.userId,
     });
   });

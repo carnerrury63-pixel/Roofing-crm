@@ -161,13 +161,16 @@ export {
   fieldActivity,
   fieldNotes,
   isCrewStep,
+  isPhotoTag,
+  PHOTO_TAGS,
+  THUMB_MAX_BYTES,
   jobPhoto,
   markFieldNotesSeen,
   PHOTO_MAX_BYTES,
   setCrewStep,
   redeemCrewSigninLink,
 } from "./crew-app.js";
-export type { CrewJobCard, CrewJobDetail, CrewStep, FieldNote, FieldNoteInput } from "./crew-app.js";
+export type { CrewJobCard, CrewJobDetail, CrewStep, FieldNote, FieldNoteInput, PhotoTag } from "./crew-app.js";
 export { afterInvoiced, currentInvoice, invoiceView, paidCents } from "./invoices.js";
 export type { Invoice, InvoiceView } from "./invoices.js";
 export {
@@ -180,3 +183,5 @@ export {
   setJobStatus,
 } from "./statuses.js";
 export type { JobStatusView, StatusInput, WorkflowStatus } from "./statuses.js";
+export { coverPhotoId, deletePhoto, listJobPhotos, recentPhotos, setCoverPhoto, updatePhoto } from "./photos.js";
+export type { FeedPhoto, JobPhoto } from "./photos.js";

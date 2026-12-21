@@ -842,8 +842,7 @@ export function FieldPanel({
       <div className="panel-head">
         <h2 className="section-title">From the crew</h2>
         <span className="muted small">
-          {field.steps.length} of {Object.keys(STEP_NAMES).length} steps · {field.photos.length}{" "}
-          {field.photos.length === 1 ? "photo" : "photos"}
+          {field.steps.length} of {Object.keys(STEP_NAMES).length} steps
           {unseen > 0 ? ` · ${unseen} new` : ""}
         </span>
       </div>
@@ -884,22 +883,6 @@ export function FieldPanel({
             </form>
           )}
         </>
-      )}
-      {field.photos.length > 0 && (
-        <ul className="field-photos">
-          {field.photos.map((p) => (
-            <li key={p.id}>
-              <a href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer">
-                <img
-                  src={`/api/photos/${p.id}`}
-                  alt={p.step ? (STEP_NAMES[p.step] ?? "") : "Job photo"}
-                  loading="lazy"
-                />
-              </a>
-              <span className="muted small">{p.step ? STEP_NAMES[p.step] : "General"}</span>
-            </li>
-          ))}
-        </ul>
       )}
     </section>
   );
@@ -1020,6 +1003,133 @@ export function StatusPanel({
               </li>
             );
           })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const PHOTO_TAG_NAMES: Record<string, string> = {
+  front: "Front of house",
+  before: "Before",
+  damage: "Damage",
+  progress: "Progress",
+  after: "After",
+  other: "Other",
+};
+
+/** FieldCam on the job: take photos, tag them, pick the front-of-house picture. */
+export function PhotosPanel({
+  jobId,
+  photos,
+  canAdd,
+  canDelete,
+  timeZone,
+  upload,
+}: {
+  jobId: string;
+  photos: {
+    id: string;
+    tag: string;
+    step: string | null;
+    caption: string;
+    isCover: boolean;
+    createdAt: string;
+    takenBy: string | null;
+  }[];
+  canAdd: boolean;
+  canDelete: boolean;
+  timeZone: string;
+  upload: React.ReactNode;
+}) {
+  const hasCover = photos.some((p) => p.isCover || p.tag === "front");
+  return (
+    <section className="panel span-all" id="photos">
+      <div className="panel-head">
+        <h2 className="section-title">Photos</h2>
+        <span className="muted small">
+          {photos.length} {photos.length === 1 ? "photo" : "photos"}
+          {hasCover ? " · front of house set" : ""}
+        </span>
+      </div>
+      {!hasCover && photos.length > 0 && (
+        <p className="small status-wait">
+          No front-of-house photo yet. Pick one so it opens the homeowner presentation.
+        </p>
+      )}
+      {canAdd && upload}
+      {photos.length === 0 ? (
+        <p className="muted small">No photos yet. Start with the front of the house.</p>
+      ) : (
+        <ul className="fc-grid">
+          {photos.map((p) => (
+            <li key={p.id} className={p.isCover ? "is-cover" : ""}>
+              <a href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer">
+                <img
+                  src={`/api/photos/${p.id}?size=thumb`}
+                  alt={p.caption || PHOTO_TAG_NAMES[p.tag] || "Job photo"}
+                  loading="lazy"
+                />
+              </a>
+              <div className="fc-meta">
+                <span className="fc-tag">
+                  {p.isCover ? "★ " : ""}
+                  {PHOTO_TAG_NAMES[p.tag] ?? p.tag}
+                  {p.step ? ` · ${STEP_NAMES[p.step] ?? ""}` : ""}
+                </span>
+                {p.caption && <span className="fc-caption">{p.caption}</span>}
+                <span className="muted small">
+                  {p.takenBy ?? ""} · {when(new Date(p.createdAt), timeZone)}
+                </span>
+              </div>
+              {canAdd && (
+                <details className="fc-edit">
+                  <summary>Edit</summary>
+                  <form method="post" action={`/api/jobs/${jobId}/photos/edit`}>
+                    <input type="hidden" name="photo" value={p.id} />
+                    <input type="hidden" name="action" value="save" />
+                    <select name="tag" defaultValue={p.tag} aria-label="Tag">
+                      {Object.entries(PHOTO_TAG_NAMES).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      name="caption"
+                      defaultValue={p.caption}
+                      maxLength={200}
+                      placeholder="Caption"
+                      aria-label="Caption"
+                    />
+                    <button className="btn btn-sm btn-quiet" type="submit">
+                      Save
+                    </button>
+                  </form>
+                  <div className="fc-actions">
+                    {!p.isCover && (
+                      <form method="post" action={`/api/jobs/${jobId}/photos/edit`}>
+                        <input type="hidden" name="photo" value={p.id} />
+                        <input type="hidden" name="action" value="cover" />
+                        <button className="link-btn" type="submit">
+                          Use as front of house
+                        </button>
+                      </form>
+                    )}
+                    {canDelete && (
+                      <form method="post" action={`/api/jobs/${jobId}/photos/edit`}>
+                        <input type="hidden" name="photo" value={p.id} />
+                        <input type="hidden" name="action" value="delete" />
+                        <button className="link-btn danger-link" type="submit">
+                          Delete
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </details>
+              )}
+            </li>
+          ))}
         </ul>
       )}
     </section>
