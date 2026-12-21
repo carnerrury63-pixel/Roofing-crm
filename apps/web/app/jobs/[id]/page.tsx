@@ -1,0 +1,257 @@
+import { notFound } from "next/navigation";
+import { can } from "@reroof/auth";
+import { getJob, jobHistory } from "@reroof/db";
+import {
+  canMove,
+  formatDollars,
+  MILESTONE_LABELS,
+  MILESTONES,
+  milestoneOf,
+  nextStages,
+  STAGE_LABELS,
+  type Milestone,
+  type Stage,
+} from "@reroof/workflow";
+import { Shell } from "@/components/shell";
+import { loadSnapshot, todayIn } from "@/lib/jobs";
+import { db, requireUser, tenantBranding } from "@/lib/server";
+
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+};
+
+function formatPhone(e164: string): string {
+  const d = e164.replace(/^\+1/, "");
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
+
+function when(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export default async function JobPage({ params, searchParams }: Props) {
+  const user = await requireUser();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const query = await searchParams;
+
+  const data = await db().withTenant(user.tenantId, async (tx) => {
+    const job = await getJob(tx, id);
+    if (job === null) return null;
+    if (!can(user.role, "jobs.view_all") && job.salesRepId !== user.userId) return null;
+    const [history, loaded] = await Promise.all([jobHistory(tx, id), loadSnapshot(tx, id)]);
+    return { job, history, loaded };
+  });
+  if (data === null || data.loaded === null) notFound();
+  const { job, history, loaded } = data;
+  const branding = await tenantBranding(user.tenantId);
+
+  const stage = job.stage as Stage;
+  const current = milestoneOf(stage);
+  const today = todayIn(loaded.timeZone);
+  const editable = can(user.role, "jobs.edit");
+  const moves = nextStages({ track: job.track, stage })
+    .filter((s) => s !== "lost")
+    .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
+  const canLose = nextStages({ track: job.track, stage }).includes("lost");
+
+  let problems: string[] = [];
+  try {
+    if (query.p) problems = JSON.parse(query.p) as string[];
+  } catch {
+    problems = [];
+  }
+  const movedTo = query.to && query.to in STAGE_LABELS ? STAGE_LABELS[query.to as Stage] : null;
+  const milestoneLine: readonly Milestone[] = MILESTONES.filter((m) => m !== "cancelled");
+
+  return (
+    <Shell
+      user={user}
+      branding={branding}
+      section="pipeline"
+      title={
+        <span className="job-title">
+          <a className="crumb" href="/">
+            Pipeline
+          </a>
+          <span>{job.customerName}</span>
+        </span>
+      }
+    >
+      {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
+      {query.m === "moved" && movedTo && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "stale" && (
+        <p className="notice notice-error" role="alert">
+          Someone else just moved this job. Here&apos;s where it is now.
+        </p>
+      )}
+      {query.m === "blocked" && problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          {movedTo ? `Can't move to ${movedTo} yet:` : "Can't move yet:"}
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <section className="job-head panel">
+        <div className="job-id">
+          <div className="job-line">
+            <span className="pill pill-strong">{STAGE_LABELS[stage]}</span>
+            <span className={`tag tag-${job.track}`}>{job.track === "retail" ? "Retail" : "Insurance"}</span>
+            {job.jobNumber !== null ? (
+              <span className="mono muted">Job #{job.jobNumber}</span>
+            ) : (
+              <span className="muted small">Job number comes at Sold</span>
+            )}
+          </div>
+          <p className="job-addr">
+            {job.street}, {job.city}, {job.state} {job.zip}
+          </p>
+        </div>
+        {can(user.role, "prices.view") && (
+          <div className="job-price">
+            <span className="muted small">Contract</span>
+            <strong className="mono">{job.priceCents !== null ? formatDollars(job.priceCents) : "No quote yet"}</strong>
+          </div>
+        )}
+      </section>
+
+      <ol className="milestones" aria-label="Milestones">
+        {stage === "lost" ? (
+          <li className="ms ms-current">Cancelled</li>
+        ) : (
+          milestoneLine.map((m) => {
+            const idx = milestoneLine.indexOf(m);
+            const at = milestoneLine.indexOf(current);
+            const state = idx < at ? "done" : idx === at ? "current" : "todo";
+            return (
+              <li key={m} className={`ms ms-${state}`} aria-current={state === "current" ? "step" : undefined}>
+                {MILESTONE_LABELS[m]}
+              </li>
+            );
+          })
+        )}
+      </ol>
+
+      <div className="job-grid">
+        <section className="panel">
+          <h2 className="section-title">Next steps</h2>
+          {moves.length === 0 ? (
+            <p className="muted">This job is {stage === "lost" ? "cancelled" : "closed"}. Nothing left to do.</p>
+          ) : (
+            <ul className="steps">
+              {moves.map(({ stage: to, check }) => (
+                <li key={to} className="step">
+                  <div className="step-text">
+                    <strong>Move to {STAGE_LABELS[to]}</strong>
+                    {check.ok ? (
+                      <span className="muted small">
+                        {check.warnings.length > 0 ? `Allowed, with ${check.warnings.length} warning(s)` : "Ready"}
+                      </span>
+                    ) : (
+                      <ul className="tight muted small">
+                        {check.problems.map((p) => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {editable && (
+                    <form method="post" action={`/api/jobs/${job.id}/move`}>
+                      <input type="hidden" name="from" value={stage} />
+                      <input type="hidden" name="to" value={to} />
+                      <button className="btn btn-sm btn-primary" type="submit" disabled={!check.ok}>
+                        Move
+                      </button>
+                    </form>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {editable && canLose && (
+            <details className="lose">
+              <summary>Mark as lost</summary>
+              <form method="post" action={`/api/jobs/${job.id}/move`} className="lose-form">
+                <input type="hidden" name="from" value={stage} />
+                <input type="hidden" name="to" value="lost" />
+                <span className="muted small">A lost job can&apos;t be reopened.</span>
+                <button className="btn btn-sm btn-danger" type="submit">
+                  Yes, mark as lost
+                </button>
+              </form>
+            </details>
+          )}
+        </section>
+
+        <section className="panel">
+          <h2 className="section-title">Homeowner</h2>
+          <dl className="facts">
+            <dt>Name</dt>
+            <dd>{job.customerName}</dd>
+            <dt>Phone</dt>
+            <dd>
+              {job.customerPhone ? (
+                <a href={`tel:${job.customerPhone}`}>{formatPhone(job.customerPhone)}</a>
+              ) : (
+                <span className="muted">None</span>
+              )}
+            </dd>
+            <dt>Email</dt>
+            <dd>
+              {job.customerEmail ? (
+                <a href={`mailto:${job.customerEmail}`}>{job.customerEmail}</a>
+              ) : (
+                <span className="muted">None</span>
+              )}
+            </dd>
+            <dt>Language</dt>
+            <dd>{job.customerLocale === "es" ? "Spanish" : "English"}</dd>
+            <dt>Salesperson</dt>
+            <dd>{job.salesRepName ?? <span className="muted">Nobody yet</span>}</dd>
+            <dt>Source</dt>
+            <dd>{job.source}</dd>
+          </dl>
+        </section>
+
+        <section className="panel span-all">
+          <h2 className="section-title">Activity</h2>
+          <ul className="activity">
+            {history.map((e, i) => (
+              <li key={`${e.at.toISOString()}-${i}`}>
+                <span className="dot" aria-hidden="true" />
+                <div>
+                  <span>
+                    {e.from === null
+                      ? "Lead created"
+                      : `${STAGE_LABELS[e.from as Stage] ?? e.from} → ${STAGE_LABELS[e.to as Stage] ?? e.to}`}
+                  </span>
+                  <span className="muted small">
+                    {" "}
+                    · {when(e.at, loaded.timeZone)}
+                    {e.actorName ? ` · ${e.actorName}` : ""}
+                  </span>
+                  {e.warnings.length > 0 && <p className="warn small">Moved with warnings: {e.warnings.join(" ")}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </Shell>
+  );
+}

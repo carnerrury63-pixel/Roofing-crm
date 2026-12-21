@@ -36,3 +36,7 @@ export {
   TRACKING_POLICY_VERSION,
 } from "./visits.js";
 export type { DepartureReport, GeoPoint } from "./visits.js";
+export { getJob, jobHistory, listPipeline } from "./pipeline.js";
+export type { JobDetail, PipelineJob, StageEvent } from "./pipeline.js";
+export { parseLeadForm } from "./lead-input.js";
+export type { LeadFields, LeadParse } from "./lead-input.js";

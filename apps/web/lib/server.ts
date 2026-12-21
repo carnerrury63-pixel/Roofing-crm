@@ -77,3 +77,13 @@ export function cookieOptions(expires: Date) {
 export async function userAgent(): Promise<string | undefined> {
   return (await headers()).get("user-agent") ?? undefined;
 }
+
+/** People who can be the salesperson on a job: active office roles, not crew. */
+export async function salesPeople(tenantId: string): Promise<{ id: string; name: string }[]> {
+  return db().withTenant(tenantId, (tx) =>
+    tx.query<{ id: string; name: string }>(
+      `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.role IN ('owner', 'manager', 'sales') AND m.status = 'active' ORDER BY u.name`,
+    ),
+  );
+}
