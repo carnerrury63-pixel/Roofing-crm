@@ -6,7 +6,12 @@ const pkg = (name: string) => path.resolve(import.meta.dirname, `packages/${name
 export default defineConfig({
   resolve: {
     // Tests run against package sources, not built output.
-    alias: { "@reroof/db": pkg("db"), "@reroof/i18n": pkg("i18n"), "@reroof/theme": pkg("theme") },
+    alias: {
+      "@reroof/db": pkg("db"),
+      "@reroof/i18n": pkg("i18n"),
+      "@reroof/theme": pkg("theme"),
+      "@reroof/pricing": pkg("pricing"),
+    },
   },
   test: {
     include: ["packages/*/test/**/*.test.ts"],
