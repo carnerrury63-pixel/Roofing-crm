@@ -3493,3 +3493,60 @@ input.color {
   align-items: center;
   flex-wrap: wrap;
 }
+.status-bad {
+  color: var(--danger);
+}
+.lines tr.total td {
+  font-weight: 600;
+  border-top: 1px solid var(--border-strong);
+}
+/* Books */
+.books-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.books-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+.books-tile span {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.books-tile strong {
+  font-size: 20px;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.books-range {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.books-range label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.books-table-wrap {
+  overflow-x: auto;
+}
+.pay-commission {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pay-commission input {
+  width: 96px;
+}

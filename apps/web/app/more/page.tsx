@@ -21,6 +21,11 @@ export default async function MorePage() {
             </a>
           </li>
         )}
+        {can(user.role, "books.view") && (
+          <li>
+            <a href="/books">Books</a>
+          </li>
+        )}
         {can(user.role, "schedule.manage") && (
           <li>
             <a href="/calendar">Install calendar</a>

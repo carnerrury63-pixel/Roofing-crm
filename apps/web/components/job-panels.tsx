@@ -1345,3 +1345,203 @@ export function ClaimPanel({
     </section>
   );
 }
+
+const COST_NAMES: Record<string, string> = {
+  materials: "Materials",
+  labor: "Labor",
+  dump: "Dump",
+  delivery: "Delivery",
+  permit: "Permits",
+  other: "Supervision and other",
+};
+
+/** Job costing: the plan from the sale next to what's really been spent, and the profit. */
+export function CostingPanel({
+  jobId,
+  costing,
+  canRecord,
+  problems,
+  today,
+}: {
+  jobId: string;
+  costing: {
+    priceCents: number | null;
+    lines: { category: string; estimatedCents: number; actualCents: number; usingEstimate: boolean }[];
+    commissionCents: number;
+    overrideCents: number;
+    estimatedCostCents: number;
+    actualCostCents: number;
+    estimatedProfitCents: number | null;
+    actualProfitCents: number | null;
+    entries: {
+      id: string;
+      category: string;
+      vendor: string;
+      note: string;
+      amountCents: number;
+      spentOn: string;
+      voided: boolean;
+    }[];
+  };
+  canRecord: boolean;
+  problems: string[];
+  today: string;
+}) {
+  const pct = (profit: number | null) =>
+    profit === null || !costing.priceCents ? "" : ` (${((profit / costing.priceCents) * 100).toFixed(1)}%)`;
+  return (
+    <section className="panel span-all" id="costing">
+      <div className="panel-head">
+        <h2 className="section-title">Job costing</h2>
+        {costing.actualProfitCents !== null && (
+          <span className={`small ${costing.actualProfitCents >= 0 ? "status-ok" : "status-bad"}`}>
+            Profit {formatDollars(costing.actualProfitCents)}
+            {pct(costing.actualProfitCents)}
+          </span>
+        )}
+      </div>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <table className="lines">
+        <thead>
+          <tr>
+            <th>Cost</th>
+            <th className="num">Planned</th>
+            <th className="num">Actual</th>
+            <th className="num">Difference</th>
+          </tr>
+        </thead>
+        <tbody>
+          {costing.lines.map((l) => (
+            <tr key={l.category}>
+              <td>{COST_NAMES[l.category] ?? l.category}</td>
+              <td className="num mono">{formatDollars(l.estimatedCents)}</td>
+              <td className="num mono">
+                {formatDollars(l.actualCents)}
+                {l.usingEstimate && l.estimatedCents > 0 && <span className="muted small"> planned</span>}
+              </td>
+              <td className={`num mono ${l.actualCents > l.estimatedCents ? "status-bad" : ""}`}>
+                {l.usingEstimate ? "" : formatDollars(l.actualCents - l.estimatedCents)}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <td>Commission and override</td>
+            <td className="num mono">{formatDollars(costing.commissionCents + costing.overrideCents)}</td>
+            <td className="num mono">{formatDollars(costing.commissionCents + costing.overrideCents)}</td>
+            <td />
+          </tr>
+          <tr className="total">
+            <td>Total cost</td>
+            <td className="num mono">{formatDollars(costing.estimatedCostCents)}</td>
+            <td className="num mono">{formatDollars(costing.actualCostCents)}</td>
+            <td className="num mono">{formatDollars(costing.actualCostCents - costing.estimatedCostCents)}</td>
+          </tr>
+          {costing.priceCents !== null && (
+            <tr className="total">
+              <td>Profit on {formatDollars(costing.priceCents)}</td>
+              <td className="num mono">
+                {formatDollars(costing.estimatedProfitCents ?? 0)}
+                {pct(costing.estimatedProfitCents)}
+              </td>
+              <td className="num mono">
+                {formatDollars(costing.actualProfitCents ?? 0)}
+                {pct(costing.actualProfitCents)}
+              </td>
+              <td />
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {costing.entries.length > 0 && (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>For</th>
+              <th>Paid to</th>
+              <th>Note</th>
+              <th className="num">Amount</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {costing.entries.map((e) => (
+              <tr key={e.id} className={e.voided ? "voided" : undefined}>
+                <td>{e.spentOn}</td>
+                <td>{COST_NAMES[e.category] ?? e.category}</td>
+                <td>{e.vendor}</td>
+                <td>{e.note}</td>
+                <td className="num mono">{formatDollars(e.amountCents)}</td>
+                <td className="num">
+                  {e.voided ? (
+                    <span className="muted small">Voided</span>
+                  ) : (
+                    canRecord && (
+                      <form method="post" action={`/api/jobs/${jobId}/costs`}>
+                        <input type="hidden" name="action" value="void" />
+                        <input type="hidden" name="cost" value={e.id} />
+                        <button className="link-btn" type="submit">
+                          Void
+                        </button>
+                      </form>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {canRecord && (
+        <details className="redo">
+          <summary>Record a cost</summary>
+          <form className="pay-form" method="post" action={`/api/jobs/${jobId}/costs`}>
+            <input type="hidden" name="action" value="add" />
+            <label>
+              Amount
+              <span className="unit-input">
+                <input name="amount" inputMode="decimal" required maxLength={14} placeholder="0.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              For
+              <select name="category" defaultValue="materials">
+                {Object.entries(COST_NAMES).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Paid to
+              <input name="vendor" maxLength={80} placeholder="ABC Supply" />
+            </label>
+            <label>
+              Date
+              <input name="date" type="date" defaultValue={today} max={today} required />
+            </label>
+            <label>
+              Note
+              <input name="note" maxLength={200} placeholder="Invoice 88213" />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-sm" type="submit">
+                Record cost
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}

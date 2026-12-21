@@ -17,6 +17,7 @@ import {
   listCarriers,
   currentCertificate,
   certificateProblems,
+  jobCosting,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -42,6 +43,7 @@ import {
   StatusPanel,
   PhotosPanel,
   ClaimPanel,
+  CostingPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -115,6 +117,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
     const photos = await listJobPhotos(tx, id);
+    const costing = can(user.role, "costs.view") ? await jobCosting(tx, id) : null;
     const insurance =
       job.track === "insurance"
         ? {
@@ -142,6 +145,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       status,
       photos,
       insurance,
+      costing,
       payments,
     };
   });
@@ -165,6 +169,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     status,
     photos,
     insurance,
+    costing,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -514,6 +519,16 @@ export default async function JobPage({ params, searchParams }: Props) {
               job.priceCents !== null &&
               payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0) < job.priceCents
             }
+          />
+        )}
+
+        {costing !== null && !beforeSale && stage !== "lost" && (
+          <CostingPanel
+            jobId={job.id}
+            costing={costing}
+            canRecord={can(user.role, "books.edit")}
+            problems={parse<string[]>(query.kp, [])}
+            today={today}
           />
         )}
 

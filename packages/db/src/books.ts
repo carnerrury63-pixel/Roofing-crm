@@ -1,0 +1,335 @@
+import type { OptionQuote } from "@reroof/pricing";
+import type { TenantTx } from "./tenant-db.js";
+
+export const COST_CATEGORIES = {
+  materials: "Materials",
+  labor: "Labor",
+  dump: "Dump",
+  delivery: "Delivery",
+  permit: "Permits",
+  other: "Supervision and other",
+} as const;
+export type CostCategory = keyof typeof COST_CATEGORIES;
+
+function parseCents(raw: string): number {
+  const text = raw.replace(/[$,\s]/g, "");
+  return /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : Number.NaN;
+}
+
+// ---------- The plan from the sale ----------
+
+/** What the sale was priced on: the picked option from the quote the order was made from. */
+async function soldOption(tx: TenantTx, jobId: string): Promise<OptionQuote | null> {
+  const row = await tx.one<{ options: OptionQuote[]; key: string | null }>(
+    `SELECT q.options, j.selected_option_key AS key
+       FROM jobs j
+       JOIN LATERAL (
+         SELECT q.options FROM quotes q
+          WHERE q.job_id = j.id
+            AND (q.id = (SELECT po.quote_id FROM purchase_orders po WHERE po.job_id = j.id ORDER BY po.created_at LIMIT 1)
+                 OR NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.job_id = j.id))
+          ORDER BY q.created_at DESC LIMIT 1
+       ) q ON true
+      WHERE j.id = $1`,
+    [jobId],
+  );
+  if (row === null || row.key === null) return null;
+  return row.options.find((o) => o.key === row.key) ?? null;
+}
+
+export type CostLine = {
+  category: CostCategory;
+  estimatedCents: number;
+  actualCents: number;
+  /** True when nothing has been entered yet, so the estimate stands in for the real number. */
+  usingEstimate: boolean;
+};
+
+export type JobCosting = {
+  priceCents: number | null;
+  lines: CostLine[];
+  commissionCents: number;
+  overrideCents: number;
+  estimatedCostCents: number;
+  actualCostCents: number;
+  estimatedProfitCents: number | null;
+  actualProfitCents: number | null;
+  collectedCents: number;
+  entries: {
+    id: string;
+    category: CostCategory;
+    vendor: string;
+    note: string;
+    amountCents: number;
+    spentOn: string;
+    voided: boolean;
+    recordedBy: string | null;
+  }[];
+};
+
+/**
+ * Plan versus real for one job. Each cost type uses what's been entered; until something is,
+ * the plan from the sale stands in (materials use the purchase order total), and is marked so.
+ */
+export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCosting | null> {
+  const job = await tx.one<{ price_cents: number | null }>("SELECT price_cents FROM jobs WHERE id = $1", [jobId]);
+  if (job === null) return null;
+  const option = await soldOption(tx, jobId);
+  const po = await tx.one<{ total: string | null }>(
+    "SELECT sum(total_cents)::text AS total FROM purchase_orders WHERE job_id = $1",
+    [jobId],
+  );
+  const entries = await tx.query<{
+    id: string;
+    category: CostCategory;
+    vendor: string;
+    note: string;
+    amount_cents: number;
+    spent_on: string;
+    voided_at: Date | null;
+    name: string | null;
+  }>(
+    `SELECT c.id, c.category, c.vendor, c.note, c.amount_cents, c.spent_on::text AS spent_on, c.voided_at, u.name
+       FROM job_costs c LEFT JOIN users u ON u.id = c.recorded_by WHERE c.job_id = $1 ORDER BY c.spent_on, c.created_at`,
+    [jobId],
+  );
+  const paid = await tx.one<{ paid: string }>(
+    "SELECT COALESCE(sum(amount_cents), 0)::text AS paid FROM job_payments WHERE job_id = $1 AND voided_at IS NULL",
+    [jobId],
+  );
+  const estimate: Record<CostCategory, number> = {
+    materials: option ? option.materialCents + option.taxCents : Number(po?.total ?? 0),
+    labor: option?.laborCents ?? 0,
+    dump: option?.dumpCents ?? 0,
+    delivery: option?.deliveryCents ?? 0,
+    permit: 0,
+    other: option?.projectManagementCents ?? 0,
+  };
+  const live = entries.filter((e) => e.voided_at === null);
+  const lines: CostLine[] = (Object.keys(COST_CATEGORIES) as CostCategory[]).map((category) => {
+    const entered = live.filter((e) => e.category === category);
+    const actual = entered.reduce((s, e) => s + e.amount_cents, 0);
+    return {
+      category,
+      estimatedCents: estimate[category],
+      actualCents: entered.length ? actual : estimate[category],
+      usingEstimate: entered.length === 0,
+    };
+  });
+  const commissionCents = option?.commissionCents ?? 0;
+  const overrideCents = option?.overrideCents ?? 0;
+  const estimatedCostCents = lines.reduce((s, l) => s + l.estimatedCents, 0) + commissionCents + overrideCents;
+  const actualCostCents = lines.reduce((s, l) => s + l.actualCents, 0) + commissionCents + overrideCents;
+  return {
+    priceCents: job.price_cents,
+    lines,
+    commissionCents,
+    overrideCents,
+    estimatedCostCents,
+    actualCostCents,
+    estimatedProfitCents: job.price_cents === null ? null : job.price_cents - estimatedCostCents,
+    actualProfitCents: job.price_cents === null ? null : job.price_cents - actualCostCents,
+    collectedCents: Number(paid?.paid ?? 0),
+    entries: entries.map((e) => ({
+      id: e.id,
+      category: e.category,
+      vendor: e.vendor,
+      note: e.note,
+      amountCents: e.amount_cents,
+      spentOn: e.spent_on,
+      voided: e.voided_at !== null,
+      recordedBy: e.name,
+    })),
+  };
+}
+
+export async function recordCost(
+  tx: TenantTx,
+  input: { jobId: string; category: string; vendor: string; note: string; amount: string; spentOn: string },
+  options: { today: string; actorUserId?: string },
+): Promise<string[]> {
+  const problems: string[] = [];
+  if (!(input.category in COST_CATEGORIES)) problems.push("Pick what the cost is for.");
+  const cents = parseCents(input.amount);
+  if (!(cents > 0 && cents <= 100_000_000)) problems.push("Enter the amount, like 4,250.00.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.spentOn) || input.spentOn > options.today) {
+    problems.push("Pick the date (not in the future).");
+  }
+  if (problems.length) return problems;
+  const job = await tx.one("SELECT 1 FROM jobs WHERE id = $1", [input.jobId]);
+  if (job === null) return ["That job wasn't found."];
+  await tx.query(
+    `INSERT INTO job_costs (job_id, category, vendor, note, amount_cents, spent_on, recorded_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      input.jobId,
+      input.category,
+      input.vendor.trim().slice(0, 80),
+      input.note.trim().slice(0, 200),
+      cents,
+      input.spentOn,
+      options.actorUserId ?? null,
+    ],
+  );
+  return [];
+}
+
+export async function voidCost(tx: TenantTx, input: { jobId: string; costId: string; actorUserId: string }) {
+  await tx.query(
+    "UPDATE job_costs SET voided_at = now(), voided_by = $3 WHERE id = $1 AND job_id = $2 AND voided_at IS NULL",
+    [input.costId, input.jobId, input.actorUserId],
+  );
+}
+
+// ---------- Company numbers ----------
+
+export type BooksRow = {
+  jobId: string;
+  jobNumber: number | null;
+  customerName: string;
+  stage: string;
+  soldOn: string | null;
+  repId: string | null;
+  repName: string | null;
+  priceCents: number;
+  costCents: number;
+  profitCents: number;
+  collectedCents: number;
+  balanceCents: number;
+  commissionCents: number;
+  commissionPaidCents: number;
+  estimatedCosts: boolean;
+};
+
+export type BooksSummary = {
+  jobs: number;
+  revenueCents: number;
+  costCents: number;
+  profitCents: number;
+  collectedCents: number;
+  outstandingCents: number;
+  commissionOwedCents: number;
+  rows: BooksRow[];
+};
+
+/** Every sold job whose sale date falls in the range, with its numbers. */
+export async function booksSummary(
+  tx: TenantTx,
+  range: { from: string; to: string },
+  options: { onlyRepId?: string } = {},
+): Promise<BooksSummary> {
+  const params: unknown[] = [range.from, range.to];
+  let repFilter = "";
+  if (options.onlyRepId) {
+    params.push(options.onlyRepId);
+    repFilter = "AND j.sales_rep_id = $3";
+  }
+  const jobs = await tx.query<{
+    id: string;
+    job_number: number | null;
+    customer_name: string;
+    stage: string;
+    sold_on: string | null;
+    rep_id: string | null;
+    rep_name: string | null;
+    price_cents: number;
+    commission_paid: string;
+  }>(
+    `SELECT j.id, j.job_number, c.name AS customer_name, j.stage,
+            (SELECT min(e.at)::date::text FROM stage_events e WHERE e.job_id = j.id AND e.to_stage = 'sold') AS sold_on,
+            j.sales_rep_id AS rep_id, u.name AS rep_name, j.price_cents,
+            (SELECT COALESCE(sum(cp.amount_cents), 0)::text FROM commission_payments cp
+              WHERE cp.job_id = j.id AND cp.voided_at IS NULL) AS commission_paid
+       FROM jobs j JOIN customers c ON c.id = j.customer_id LEFT JOIN users u ON u.id = j.sales_rep_id
+      WHERE j.job_number IS NOT NULL AND j.price_cents IS NOT NULL AND j.stage <> 'lost'
+        AND COALESCE((SELECT min(e.at)::date FROM stage_events e WHERE e.job_id = j.id AND e.to_stage = 'sold'),
+                     j.contract_signed_on, j.created_at::date) BETWEEN $1::date AND $2::date
+        ${repFilter}
+      ORDER BY j.job_number DESC`,
+    params,
+  );
+  const rows: BooksRow[] = [];
+  for (const j of jobs) {
+    const costing = await jobCosting(tx, j.id);
+    if (costing === null) continue;
+    rows.push({
+      jobId: j.id,
+      jobNumber: j.job_number,
+      customerName: j.customer_name,
+      stage: j.stage,
+      soldOn: j.sold_on,
+      repId: j.rep_id,
+      repName: j.rep_name,
+      priceCents: j.price_cents,
+      costCents: costing.actualCostCents,
+      profitCents: j.price_cents - costing.actualCostCents,
+      collectedCents: costing.collectedCents,
+      balanceCents: Math.max(0, j.price_cents - costing.collectedCents),
+      commissionCents: costing.commissionCents,
+      commissionPaidCents: Number(j.commission_paid),
+      estimatedCosts: costing.lines.some((l) => l.usingEstimate && l.estimatedCents > 0),
+    });
+  }
+  const sum = (f: (r: BooksRow) => number) => rows.reduce((s, r) => s + f(r), 0);
+  return {
+    jobs: rows.length,
+    revenueCents: sum((r) => r.priceCents),
+    costCents: sum((r) => r.costCents),
+    profitCents: sum((r) => r.profitCents),
+    collectedCents: sum((r) => r.collectedCents),
+    outstandingCents: sum((r) => r.balanceCents),
+    commissionOwedCents: sum((r) => Math.max(0, r.commissionCents - r.commissionPaidCents)),
+    rows,
+  };
+}
+
+/** Records a commission payment to the job's salesperson. */
+export async function payCommission(
+  tx: TenantTx,
+  input: { jobId: string; amount: string; paidOn: string },
+  options: { today: string; actorUserId?: string },
+): Promise<string[]> {
+  const job = await tx.one<{ rep: string | null }>("SELECT sales_rep_id AS rep FROM jobs WHERE id = $1", [input.jobId]);
+  if (job === null) return ["That job wasn't found."];
+  if (job.rep === null) return ["This job has no salesperson."];
+  const cents = parseCents(input.amount);
+  const problems: string[] = [];
+  if (!(cents > 0 && cents <= 10_000_000)) problems.push("Enter the amount, like 2,395.00.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) || input.paidOn > options.today) {
+    problems.push("Pick the date it was paid (not in the future).");
+  }
+  if (problems.length) return problems;
+  await tx.query(
+    "INSERT INTO commission_payments (job_id, user_id, amount_cents, paid_on, recorded_by) VALUES ($1, $2, $3, $4, $5)",
+    [input.jobId, job.rep, cents, input.paidOn, options.actorUserId ?? null],
+  );
+  return [];
+}
+
+/** The books as a spreadsheet file (CSV). Money in dollars with cents. */
+export function booksCsv(summary: BooksSummary): string {
+  const d = (c: number) => (c / 100).toFixed(2);
+  const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  // A leading = + - @ would make a spreadsheet run it as a formula.
+  const safe = (s: string) => esc(/^[=+\-@]/.test(s) ? `'${s}` : s);
+  const head =
+    "Job,Customer,Stage,Sold on,Salesperson,Contract,Costs,Profit,Margin %,Collected,Balance,Commission,Commission paid";
+  const lines = summary.rows.map((r) =>
+    [
+      r.jobNumber ?? "",
+      safe(r.customerName),
+      r.stage,
+      r.soldOn ?? "",
+      safe(r.repName ?? ""),
+      d(r.priceCents),
+      d(r.costCents),
+      d(r.profitCents),
+      r.priceCents ? ((r.profitCents / r.priceCents) * 100).toFixed(1) : "",
+      d(r.collectedCents),
+      d(r.balanceCents),
+      d(r.commissionCents),
+      d(r.commissionPaidCents),
+    ].join(","),
+  );
+  return [head, ...lines].join("\n") + "\n";
+}

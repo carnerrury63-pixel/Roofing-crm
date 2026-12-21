@@ -9,6 +9,7 @@ type Section =
   | "statuses"
   | "photos"
   | "carriers"
+  | "books"
   | "outbox"
   | "calendar"
   | "crews"
@@ -136,6 +137,11 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
         </a>
+        {can(user.role, "books.view") && (
+          <a href="/books" aria-current={section === "books" ? "page" : undefined}>
+            Books
+          </a>
+        )}
         {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
             Outbox
@@ -262,7 +268,8 @@ export function Shell({
             section === "crews" ||
             section === "setup" ||
             section === "statuses" ||
-            section === "carriers"
+            section === "carriers" ||
+            section === "books"
               ? "page"
               : undefined
           }

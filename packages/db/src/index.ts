@@ -202,3 +202,5 @@ export {
   SIGNATURE_MAX_BYTES,
 } from "./claims.js";
 export type { Carrier, Certificate, Claim, ClaimInput } from "./claims.js";
+export { booksCsv, booksSummary, COST_CATEGORIES, jobCosting, payCommission, recordCost, voidCost } from "./books.js";
+export type { BooksRow, BooksSummary, CostCategory, CostLine, JobCosting } from "./books.js";
