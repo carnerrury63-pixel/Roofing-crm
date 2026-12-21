@@ -1,0 +1,188 @@
+/**
+ * Re-Roof job stages and the gates between them, for retail cash and insurance jobs.
+ * Pure rules: the database layer loads a job snapshot, asks canMove, and only then writes.
+ */
+
+export type Track = "retail" | "insurance";
+
+export type Stage =
+  | "lead"
+  | "needs_measurement"
+  | "measured"
+  | "presented"
+  | "sold" // contract signed; job number assigned here
+  | "claim_filed"
+  | "adjuster_meeting"
+  | "scope_received"
+  | "supplement"
+  | "ready" // gates met, waiting on install date
+  | "scheduled"
+  | "in_progress"
+  | "complete"
+  | "depreciation_release"
+  | "closed"
+  | "lost";
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  lead: "New lead",
+  needs_measurement: "Needs measurement",
+  measured: "Measured",
+  presented: "Presented",
+  sold: "Sold",
+  claim_filed: "Claim filed",
+  adjuster_meeting: "Adjuster meeting",
+  scope_received: "Scope received",
+  supplement: "Supplement",
+  ready: "Ready to schedule",
+  scheduled: "Scheduled",
+  in_progress: "In progress",
+  complete: "Complete",
+  depreciation_release: "Depreciation release",
+  closed: "Closed",
+  lost: "Lost",
+};
+
+/** Where each stage can go next. "lost" is reachable from any open stage. */
+const NEXT: Record<Track, Partial<Record<Stage, Stage[]>>> = {
+  retail: {
+    lead: ["needs_measurement"],
+    needs_measurement: ["measured"],
+    measured: ["presented"],
+    presented: ["sold", "measured"],
+    sold: ["ready"],
+    ready: ["scheduled"],
+    scheduled: ["in_progress", "ready"],
+    in_progress: ["complete"],
+    complete: ["closed"],
+  },
+  insurance: {
+    lead: ["needs_measurement"],
+    needs_measurement: ["measured"],
+    measured: ["presented"],
+    presented: ["sold", "measured"],
+    sold: ["claim_filed"],
+    claim_filed: ["adjuster_meeting", "scope_received"],
+    adjuster_meeting: ["scope_received"],
+    scope_received: ["supplement", "ready"],
+    supplement: ["scope_received", "ready"],
+    ready: ["scheduled"],
+    scheduled: ["in_progress", "ready"],
+    in_progress: ["complete"],
+    complete: ["depreciation_release", "closed"],
+    depreciation_release: ["closed"],
+  },
+};
+
+const CLOSED: ReadonlySet<Stage> = new Set(["closed", "lost"]);
+
+/** Everything the gates look at. Money in cents, dates as YYYY-MM-DD in the contractor's time zone. */
+export type JobSnapshot = {
+  track: Track;
+  stage: Stage;
+  hasMeasurement: boolean;
+  measurementChecked: boolean; // the office check is done
+  hasQuote: boolean;
+  contractSigned: boolean;
+  signedOn: string | null;
+  selectedOptionKey: string | null;
+  colorsChosen: boolean; // shingle (and matching accessory) colors picked, needed for the PO
+  priceCents: number | null;
+  depositVerifiedCents: number;
+  crewAssigned: boolean;
+  supplierAssigned: boolean;
+  installDate: string | null;
+  // insurance
+  cancellationWindowEndsOn: string | null; // computed from the state's rule
+  fundingConfirmed: boolean;
+  deductibleCollectedOrScheduled: boolean;
+  mustHaveSupplementsSent: boolean;
+};
+
+export type GateSettings = {
+  depositRate: number;
+  /** Insurance production gate: warn only until the contractor turns blocking on. */
+  insuranceGateBlocking: boolean;
+};
+
+export type MoveCheck = { ok: boolean; problems: string[]; warnings: string[] };
+
+export function nextStages(job: Pick<JobSnapshot, "track" | "stage">): Stage[] {
+  if (CLOSED.has(job.stage)) return [];
+  return [...(NEXT[job.track][job.stage] ?? []), "lost"];
+}
+
+function requiredDepositCents(job: JobSnapshot, settings: GateSettings): number {
+  return job.priceCents === null ? Infinity : Math.round(job.priceCents * settings.depositRate);
+}
+
+/** The insurance production gate: five items, each in plain words when missing. */
+export function insuranceGateProblems(job: JobSnapshot, today: string): string[] {
+  const problems: string[] = [];
+  if (!job.contractSigned) problems.push("The contract isn't signed.");
+  else if (job.cancellationWindowEndsOn === null || today <= job.cancellationWindowEndsOn) {
+    problems.push(
+      job.cancellationWindowEndsOn
+        ? `The cancellation window is open until ${job.cancellationWindowEndsOn}.`
+        : "The cancellation window isn't set for this state.",
+    );
+  }
+  if (!job.fundingConfirmed) problems.push("Funding isn't confirmed.");
+  if (!job.deductibleCollectedOrScheduled) problems.push("The deductible isn't collected or scheduled (never waived).");
+  if (!job.mustHaveSupplementsSent) problems.push("Must-have supplements haven't been sent.");
+  if (!job.colorsChosen) problems.push("Selections aren't made.");
+  return problems;
+}
+
+/**
+ * Checks whether a job may move to a stage. Problems block the move; warnings are shown
+ * but allowed (the insurance gate is a warning until the contractor makes it blocking).
+ */
+export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, today: string): MoveCheck {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  if (!nextStages(job).includes(to)) {
+    return {
+      ok: false,
+      problems: [`A job can't go from ${STAGE_LABELS[job.stage]} to ${STAGE_LABELS[to]}.`],
+      warnings,
+    };
+  }
+  switch (to) {
+    case "measured":
+      if (!job.hasMeasurement) problems.push("Add the roof measurement first.");
+      else if (!job.measurementChecked) problems.push("The office check of the measurement isn't done.");
+      break;
+    case "presented":
+      if (!job.hasQuote) problems.push("Build the quote first.");
+      break;
+    case "sold":
+      if (!job.contractSigned) problems.push("The contract isn't signed.");
+      if (job.selectedOptionKey === null) problems.push("Pick which shingle option the homeowner chose.");
+      if (!job.colorsChosen) problems.push("Pick the shingle color so the order has the right item numbers.");
+      break;
+    case "ready":
+      if (job.track === "retail") {
+        const needed = requiredDepositCents(job, settings);
+        if (job.depositVerifiedCents < needed) {
+          problems.push(
+            Number.isFinite(needed)
+              ? `Verify the ${Math.round(settings.depositRate * 100)}% deposit ($${(needed / 100).toLocaleString("en-US")}) first.`
+              : "The job has no contract price.",
+          );
+        }
+      } else {
+        const gate = insuranceGateProblems(job, today);
+        if (settings.insuranceGateBlocking) problems.push(...gate);
+        else warnings.push(...gate);
+      }
+      break;
+    case "scheduled":
+      if (!job.crewAssigned) problems.push("Assign a crew.");
+      if (!job.supplierAssigned) problems.push("Assign a supplier.");
+      if (job.installDate === null) problems.push("Set the install date.");
+      break;
+    default:
+      break;
+  }
+  return { ok: problems.length === 0, problems, warnings };
+}

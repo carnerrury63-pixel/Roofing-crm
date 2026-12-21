@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { canMove, insuranceGateProblems, nextStages, type GateSettings, type JobSnapshot } from "../src/index.js";
+
+const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
+const TODAY = "2027-01-10";
+
+const base: JobSnapshot = {
+  track: "retail",
+  stage: "lead",
+  hasMeasurement: false,
+  measurementChecked: false,
+  hasQuote: false,
+  contractSigned: false,
+  signedOn: null,
+  selectedOptionKey: null,
+  colorsChosen: false,
+  priceCents: null,
+  depositVerifiedCents: 0,
+  crewAssigned: false,
+  supplierAssigned: false,
+  installDate: null,
+  cancellationWindowEndsOn: null,
+  fundingConfirmed: false,
+  deductibleCollectedOrScheduled: false,
+  mustHaveSupplementsSent: false,
+};
+
+const job = (over: Partial<JobSnapshot>): JobSnapshot => ({ ...base, ...over });
+
+describe("stages", () => {
+  it("only allow the next step, or lost", () => {
+    expect(nextStages(job({ stage: "lead" }))).toEqual(["needs_measurement", "lost"]);
+    const skip = canMove(job({ stage: "lead" }), "sold", SETTINGS, TODAY);
+    expect(skip.ok).toBe(false);
+    expect(skip.problems[0]).toBe("A job can't go from New lead to Sold.");
+  });
+
+  it("closed and lost jobs go nowhere", () => {
+    expect(nextStages(job({ stage: "closed" }))).toEqual([]);
+    expect(nextStages(job({ stage: "lost" }))).toEqual([]);
+  });
+
+  it("insurance jobs pass through the claim stages after sold", () => {
+    expect(nextStages(job({ track: "insurance", stage: "sold" }))).toEqual(["claim_filed", "lost"]);
+    expect(nextStages(job({ track: "retail", stage: "sold" }))).toEqual(["ready", "lost"]);
+  });
+});
+
+describe("measurement and quote", () => {
+  it("can't be priced until measured and office-checked", () => {
+    const s = job({ stage: "needs_measurement" });
+    expect(canMove(s, "measured", SETTINGS, TODAY).problems).toEqual(["Add the roof measurement first."]);
+    expect(canMove({ ...s, hasMeasurement: true }, "measured", SETTINGS, TODAY).problems).toEqual([
+      "The office check of the measurement isn't done.",
+    ]);
+    expect(canMove({ ...s, hasMeasurement: true, measurementChecked: true }, "measured", SETTINGS, TODAY).ok).toBe(
+      true,
+    );
+  });
+});
+
+describe("sold (accepted)", () => {
+  it("needs a signed contract, the chosen option and the shingle color", () => {
+    const r = canMove(job({ stage: "presented" }), "sold", SETTINGS, TODAY);
+    expect(r.problems).toEqual([
+      "The contract isn't signed.",
+      "Pick which shingle option the homeowner chose.",
+      "Pick the shingle color so the order has the right item numbers.",
+    ]);
+    const ok = canMove(
+      job({ stage: "presented", contractSigned: true, selectedOptionKey: "class4", colorsChosen: true }),
+      "sold",
+      SETTINGS,
+      TODAY,
+    );
+    expect(ok.ok).toBe(true);
+  });
+});
+
+describe("retail deposit gate", () => {
+  const sold = job({ stage: "sold", priceCents: 2_335_300 });
+
+  it("blocks production until 30% is verified", () => {
+    expect(canMove({ ...sold, depositVerifiedCents: 700_000 }, "ready", SETTINGS, TODAY).problems).toEqual([
+      "Verify the 30% deposit ($7,006) first.",
+    ]);
+    expect(canMove({ ...sold, depositVerifiedCents: 700_590 }, "ready", SETTINGS, TODAY).ok).toBe(true);
+  });
+
+  it("uses the contractor's own deposit rate", () => {
+    expect(
+      canMove({ ...sold, depositVerifiedCents: 467_060 }, "ready", { ...SETTINGS, depositRate: 0.2 }, TODAY).ok,
+    ).toBe(true);
+  });
+});
+
+describe("insurance production gate", () => {
+  const ins = job({ track: "insurance", stage: "scope_received", contractSigned: true });
+
+  it("lists every missing item in plain words", () => {
+    expect(insuranceGateProblems({ ...ins, cancellationWindowEndsOn: "2027-01-12" }, TODAY)).toEqual([
+      "The cancellation window is open until 2027-01-12.",
+      "Funding isn't confirmed.",
+      "The deductible isn't collected or scheduled (never waived).",
+      "Must-have supplements haven't been sent.",
+      "Selections aren't made.",
+    ]);
+  });
+
+  it("warns but allows the move until the contractor turns blocking on", () => {
+    const warn = canMove(ins, "ready", SETTINGS, TODAY);
+    expect(warn.ok).toBe(true);
+    expect(warn.warnings.length).toBeGreaterThan(0);
+    const block = canMove(ins, "ready", { ...SETTINGS, insuranceGateBlocking: true }, TODAY);
+    expect(block.ok).toBe(false);
+  });
+
+  it("passes when all five items are met and the window has closed", () => {
+    const met = {
+      ...ins,
+      cancellationWindowEndsOn: "2027-01-09",
+      fundingConfirmed: true,
+      deductibleCollectedOrScheduled: true,
+      mustHaveSupplementsSent: true,
+      colorsChosen: true,
+    };
+    expect(canMove(met, "ready", { ...SETTINGS, insuranceGateBlocking: true }, TODAY)).toEqual({
+      ok: true,
+      problems: [],
+      warnings: [],
+    });
+  });
+});
+
+describe("scheduling", () => {
+  it("needs a crew, a supplier and an install date", () => {
+    expect(canMove(job({ stage: "ready" }), "scheduled", SETTINGS, TODAY).problems).toEqual([
+      "Assign a crew.",
+      "Assign a supplier.",
+      "Set the install date.",
+    ]);
+    const ok = canMove(
+      job({ stage: "ready", crewAssigned: true, supplierAssigned: true, installDate: "2027-01-20" }),
+      "scheduled",
+      SETTINGS,
+      TODAY,
+    );
+    expect(ok.ok).toBe(true);
+  });
+});
