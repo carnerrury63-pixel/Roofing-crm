@@ -14,6 +14,10 @@ export type PipelineJob = {
   installDate: string | null;
   stageSince: Date;
   isDemo: boolean;
+  /** The contractor's own status under the stage, with checklist progress. */
+  statusLabel: string | null;
+  checklistDone: number;
+  checklistTotal: number;
 };
 
 type PipelineRow = {
@@ -30,6 +34,9 @@ type PipelineRow = {
   install_date: string | null;
   stage_since: Date;
   is_demo: boolean;
+  status_label: string | null;
+  checklist_done: number;
+  checklist_total: number;
 };
 
 const SELECT_JOB = `
@@ -37,8 +44,12 @@ const SELECT_JOB = `
          p.street, p.city, p.state, j.price_cents, u.name AS sales_rep_name,
          to_char(j.install_date, 'YYYY-MM-DD') AS install_date,
          COALESCE((SELECT max(e.at) FROM stage_events e WHERE e.job_id = j.id), j.created_at) AS stage_since,
-         j.is_demo
+         j.is_demo, ws.label AS status_label,
+         COALESCE(cardinality(ws.checklist), 0) AS checklist_total,
+         (SELECT count(*)::int FROM job_checklist_marks cm
+           WHERE cm.job_id = j.id AND cm.status_id = ws.id AND cm.item = ANY (ws.checklist)) AS checklist_done
     FROM jobs j
+    LEFT JOIN workflow_statuses ws ON ws.id = j.status_id AND ws.active
     JOIN customers c ON c.id = j.customer_id
     JOIN properties p ON p.id = j.property_id
     LEFT JOIN users u ON u.id = j.sales_rep_id`;
@@ -58,6 +69,9 @@ function toJob(r: PipelineRow): PipelineJob {
     installDate: r.install_date,
     stageSince: r.stage_since,
     isDemo: r.is_demo,
+    statusLabel: r.status_label,
+    checklistDone: r.checklist_done,
+    checklistTotal: r.checklist_total,
   };
 }
 

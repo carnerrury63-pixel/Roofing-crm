@@ -66,7 +66,8 @@ export async function recordStageChange(
   if (current.stage !== input.from) throw new Error("Someone else just moved this job. Reload and try again.");
   let jobNumber = current.job_number;
   if (input.to === "sold" && jobNumber === null) jobNumber = await allocateJobNumber(tx);
-  await tx.query("UPDATE jobs SET stage = $2, job_number = $3, updated_at = now() WHERE id = $1", [
+  // A custom status belongs to one stage, so moving clears it.
+  await tx.query("UPDATE jobs SET stage = $2, job_number = $3, status_id = NULL, updated_at = now() WHERE id = $1", [
     input.jobId,
     input.to,
     jobNumber,

@@ -939,3 +939,89 @@ export function InvoicePanel({
     </section>
   );
 }
+
+/** The company's own status for this stage, and its checklist to tick off. */
+export function StatusPanel({
+  jobId,
+  view,
+  canEdit,
+  problem,
+  timeZone,
+}: {
+  jobId: string;
+  view: {
+    status: { id: string; label: string; checklist: string[] } | null;
+    choices: { id: string; label: string }[];
+    done: { item: string; doneAt: string; doneBy: string | null }[];
+  };
+  canEdit: boolean;
+  problem: string | null;
+  timeZone: string;
+}) {
+  const done = new Map(view.done.map((d) => [d.item, d]));
+  const list = view.status?.checklist ?? [];
+  const ticked = list.filter((i) => done.has(i)).length;
+  return (
+    <section className="panel span-all" id="status">
+      <div className="panel-head">
+        <h2 className="section-title">Status{view.status ? `: ${view.status.label}` : ""}</h2>
+        {list.length > 0 && (
+          <span className="muted small">
+            {ticked} of {list.length} done
+          </span>
+        )}
+      </div>
+      {problem && (
+        <p className="notice notice-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {canEdit && (
+        <form className="status-pick" method="post" action={`/api/jobs/${jobId}/status`}>
+          <input type="hidden" name="action" value="set" />
+          <label>
+            Status
+            <select name="status" defaultValue={view.status?.id ?? ""}>
+              <option value="">No status</option>
+              {view.choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn btn-sm btn-quiet" type="submit">
+            Set
+          </button>
+        </form>
+      )}
+      {list.length > 0 && (
+        <ul className="checklist">
+          {list.map((item) => {
+            const mark = done.get(item);
+            return (
+              <li key={item} className={mark ? "is-done" : ""}>
+                <form method="post" action={`/api/jobs/${jobId}/status`}>
+                  <input type="hidden" name="action" value="tick" />
+                  <input type="hidden" name="item" value={item} />
+                  <input type="hidden" name="done" value={mark ? "0" : "1"} />
+                  <button type="submit" disabled={!canEdit} aria-pressed={Boolean(mark)}>
+                    <span className="box" aria-hidden="true">
+                      {mark ? "✓" : ""}
+                    </span>
+                    <span>{item}</span>
+                    {mark && (
+                      <span className="muted small" style={{ marginLeft: "auto" }}>
+                        {mark.doneBy ?? ""} · {when(new Date(mark.doneAt), timeZone)}
+                      </span>
+                    )}
+                  </button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

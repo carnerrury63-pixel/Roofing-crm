@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { afterInvoiced, afterSold, recordStageChange } from "@reroof/db";
-import { canMove, STAGE_LABELS, type Stage } from "@reroof/workflow";
-import { loadSnapshot, todayIn } from "@/lib/jobs";
+import { STAGE_LABELS, type Stage } from "@reroof/workflow";
+import { UUID } from "@/lib/jobs";
+import { moveJob } from "@/lib/move";
 import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Moves a job to its next stage, only if the stage's gate allows it. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -24,38 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const back = (query: string) => NextResponse.redirect(new URL(`/jobs/${id}?${query}`, request.url), 303);
   if (!(to in STAGE_LABELS)) return back("m=unknown");
 
-  const outcome = await inDivision(user, async (tx) => {
-    if (!can(user.role, "jobs.view_all")) {
-      const mine = await tx.one("SELECT 1 FROM jobs WHERE id = $1 AND sales_rep_id = $2", [id, user.userId]);
-      if (mine === null) return { kind: "missing" as const };
-    }
-    const loaded = await loadSnapshot(tx, id);
-    if (loaded === null) return { kind: "missing" as const };
-    if (loaded.snapshot.stage !== from) return { kind: "stale" as const };
-    const check = canMove(loaded.snapshot, to, loaded.settings, todayIn(loaded.timeZone));
-    if (!check.ok) return { kind: "blocked" as const, problems: check.problems };
-    await recordStageChange(tx, { jobId: id, from, to, warnings: check.warnings, actorUserId: user.userId });
-    // Sold sets off the order: the PO and the messages to the supplier, rep and homeowner.
-    if (to === "sold") {
-      await afterSold(tx, {
-        jobId: id,
-        actorUserId: user.userId,
-        today: todayIn(loaded.timeZone),
-        appUrl: appUrl(request),
-      });
-    }
-    // Invoiced makes the final invoice and queues it for the homeowner.
-    if (to === "invoiced") {
-      await afterInvoiced(tx, {
-        jobId: id,
-        actorUserId: user.userId,
-        today: todayIn(loaded.timeZone),
-        appUrl: appUrl(request),
-      });
-    }
-    return { kind: "moved" as const };
-  });
-
+  const outcome = await inDivision(user, (tx) => moveJob(tx, user, { jobId: id, from, to, appUrl: appUrl(request) }));
   switch (outcome.kind) {
     case "missing":
       return new NextResponse("Not found", { status: 404 });

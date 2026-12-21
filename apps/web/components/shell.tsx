@@ -2,7 +2,8 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "crews" | "setup" | "search" | "more";
+type Section =
+  "pipeline" | "new" | "pricing" | "statuses" | "outbox" | "calendar" | "crews" | "setup" | "search" | "more";
 
 const SOON: string[] = [];
 
@@ -133,6 +134,11 @@ export function Shell({
         {canPrice && (
           <a href="/settings/pricing" aria-current={section === "pricing" ? "page" : undefined}>
             Pricing
+          </a>
+        )}
+        {canPrice && (
+          <a href="/settings/statuses" aria-current={section === "statuses" ? "page" : undefined}>
+            Statuses and checklists
           </a>
         )}
         {canPrice && (

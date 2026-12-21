@@ -9,6 +9,7 @@ import {
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
+import { PipelineBoard } from "@/components/pipeline-board";
 import { Shell } from "@/components/shell";
 import { ageLabel } from "@/lib/jobs";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
@@ -108,47 +109,30 @@ export default async function PipelinePage({ searchParams }: Props) {
           )}
         </div>
       ) : (
-        <div className="board">
-          {visible.map((m) => {
+        <PipelineBoard
+          canDrag={can(user.role, "jobs.edit")}
+          columns={visible.map((m) => {
             const list = columns.get(m) ?? [];
             const total = list.reduce((sum, j) => sum + (j.priceCents ?? 0), 0);
-            return (
-              <section key={m} className="col" aria-label={MILESTONE_LABELS[m]}>
-                <header className="col-head">
-                  <span>{MILESTONE_LABELS[m]}</span>
-                  <span className="count">{list.length}</span>
-                  {showPrices && total > 0 && <span className="col-total">{formatDollars(total)}</span>}
-                </header>
-                <div className="col-body">
-                  {list.map((job) => (
-                    <a key={job.id} className="card" href={`/jobs/${job.id}`}>
-                      <div className="card-top">
-                        <span className="card-name">{job.customerName}</span>
-                        <span className="card-age" title="Time in this stage">
-                          {ageLabel(job.stageSince)}
-                        </span>
-                      </div>
-                      <div className="card-addr">
-                        {job.street}, {job.city}
-                      </div>
-                      <div className="card-meta">
-                        <span className="pill">{STAGE_LABELS[job.stage as Stage]}</span>
-                        <span className={`tag tag-${job.track}`}>
-                          {job.track === "retail" ? "Retail" : "Insurance"}
-                        </span>
-                        {job.jobNumber !== null && <span className="mono">#{job.jobNumber}</span>}
-                        {showPrices && job.priceCents !== null && (
-                          <span className="mono card-price">{formatDollars(job.priceCents)}</span>
-                        )}
-                      </div>
-                    </a>
-                  ))}
-                  {list.length === 0 && <p className="col-empty">Nothing here</p>}
-                </div>
-              </section>
-            );
+            return {
+              key: m,
+              label: MILESTONE_LABELS[m],
+              total: showPrices && total > 0 ? formatDollars(total) : null,
+              cards: list.map((job) => ({
+                id: job.id,
+                name: job.customerName,
+                address: `${job.street}, ${job.city}`,
+                age: ageLabel(job.stageSince),
+                stageLabel: STAGE_LABELS[job.stage as Stage],
+                statusLabel: job.statusLabel,
+                checklist: job.checklistTotal > 0 ? `${job.checklistDone}/${job.checklistTotal}` : null,
+                track: job.track,
+                jobNumber: job.jobNumber,
+                price: showPrices && job.priceCents !== null ? formatDollars(job.priceCents) : null,
+              })),
+            };
           })}
-        </div>
+        />
       )}
     </Shell>
   );

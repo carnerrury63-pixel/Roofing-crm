@@ -11,6 +11,7 @@ import {
   listPayments,
   fieldActivity,
   currentInvoice,
+  jobStatus,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -33,6 +34,7 @@ import {
   PaymentsPanel,
   FieldPanel,
   InvoicePanel,
+  StatusPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -103,6 +105,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
+    const status = await jobStatus(tx, id);
     return {
       job,
       history,
@@ -118,6 +121,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       crewRow,
       field,
       invoice,
+      status,
       payments,
     };
   });
@@ -138,6 +142,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     payments,
     field,
     invoice,
+    status,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -339,6 +344,16 @@ export default async function JobPage({ params, searchParams }: Props) {
             <dd>{job.source}</dd>
           </dl>
         </section>
+
+        {status !== null && (status.choices.length > 0 || status.status !== null) && (
+          <StatusPanel
+            jobId={job.id}
+            view={status}
+            canEdit={can(user.role, "jobs.progress")}
+            problem={query.sp ?? null}
+            timeZone={loaded.timeZone}
+          />
+        )}
 
         {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
         {user.division === "roofing" ? (
