@@ -123,6 +123,21 @@ describe("crew logins", () => {
     ).rejects.toThrow(/foreign key|row-level security/);
   });
 
+  it("remembers each crew member's language", async () => {
+    const { userId } = await inviteCrewMember(db, {
+      tenantId: a.tenantId,
+      crewId: crewA,
+      phone: "6155557777",
+      name: "Rosa Sub",
+      locale: "es",
+      invitedBy: a.ownerId,
+    });
+    const row = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ locale: string }>("SELECT locale FROM users WHERE id = $1", [userId]),
+    );
+    expect(row?.locale).toBe("es");
+  });
+
   it("tenant code sees crew phone numbers only for its own people", async () => {
     const phones = await db.withTenant(b.tenantId, (tx) =>
       tx.query<{ phone: string | null }>("SELECT phone FROM users WHERE phone IS NOT NULL"),

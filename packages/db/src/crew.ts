@@ -6,6 +6,8 @@ export type CrewInvite = {
   phone: string;
   name: string;
   isLead?: boolean;
+  /** Language for the crew member's screens and texts. Defaults to English. */
+  locale?: "en" | "es";
   invitedBy: string;
 };
 
@@ -37,10 +39,10 @@ export async function inviteCrewMember(db: Database, invite: CrewInvite): Promis
     if (crew === null) throw new Error("That crew was not found.");
 
     const user = await tx.one<{ id: string }>(
-      `INSERT INTO users (phone, name) VALUES ($1, $2)
+      `INSERT INTO users (phone, name, locale) VALUES ($1, $2, $3)
        ON CONFLICT (phone) DO UPDATE SET phone = EXCLUDED.phone
        RETURNING id`,
-      [phone, name],
+      [phone, name, invite.locale ?? "en"],
     );
     if (user === null) throw new Error("User insert returned nothing.");
 

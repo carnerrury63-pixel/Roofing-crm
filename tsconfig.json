@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/db" }, { "path": "packages/theme" }]
+  "references": [{ "path": "packages/db" }, { "path": "packages/theme" }, { "path": "packages/i18n" }]
 }
