@@ -40,3 +40,24 @@ export { getJob, jobHistory, listPipeline } from "./pipeline.js";
 export type { JobDetail, PipelineJob, StageEvent } from "./pipeline.js";
 export { parseLeadForm } from "./lead-input.js";
 export type { LeadFields, LeadParse } from "./lead-input.js";
+export {
+  addMeasurement,
+  buildQuote,
+  checkMeasurement,
+  currentMeasurement,
+  latestQuote,
+  loadSampleCatalog,
+  parseMeasurementForm,
+  pricingSettings,
+  quotingSupplier,
+  SAMPLE_OPTIONS,
+  shingleOptions,
+} from "./quotes.js";
+export type {
+  MeasurementFields,
+  MeasurementInput,
+  MeasurementParse,
+  QuoteResult,
+  SavedMeasurement,
+  SavedQuote,
+} from "./quotes.js";

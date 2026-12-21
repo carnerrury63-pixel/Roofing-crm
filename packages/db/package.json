@@ -6,6 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "@reroof/pricing": "0.1.0"
   }
 }

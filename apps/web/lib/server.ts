@@ -87,3 +87,9 @@ export async function salesPeople(tenantId: string): Promise<{ id: string; name:
     ),
   );
 }
+
+/** A message safe to show: our own plain-words errors pass through, database errors don't. */
+export function friendlyError(e: unknown, fallback: string): string {
+  if (e instanceof Error && !("code" in e)) return e.message.slice(0, 300);
+  return fallback;
+}

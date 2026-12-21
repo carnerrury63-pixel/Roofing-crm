@@ -9,8 +9,8 @@ export function todayIn(timeZone: string, now = new Date()): string {
 }
 
 /**
- * Everything the stage gates look at, read from the job. Measurements, quotes and the
- * insurance checks aren't built yet, so those read as not done and their gates stay shut.
+ * Everything the stage gates look at, read from the job. A quote counts only if it was
+ * priced from the current measurement. The insurance checks aren't built yet, so they read as not done.
  */
 export async function loadSnapshot(
   tx: TenantTx,
@@ -29,12 +29,21 @@ export async function loadSnapshot(
     install_date: string | null;
     time_zone: string;
     deposit_rate: string | null;
+    has_measurement: boolean;
+    measurement_checked: boolean;
+    has_quote: boolean;
   }>(
     `SELECT j.track, j.stage, to_char(j.contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on,
             j.selected_option_key, j.selections, j.price_cents, j.deposit_verified_cents,
             j.crew_id, j.supplier_id, to_char(j.install_date, 'YYYY-MM-DD') AS install_date,
-            s.time_zone, s.pricing->>'depositRate' AS deposit_rate
-       FROM jobs j CROSS JOIN tenant_settings s WHERE j.id = $1`,
+            s.time_zone, s.pricing->>'depositRate' AS deposit_rate,
+            m.id IS NOT NULL AS has_measurement, m.checked_at IS NOT NULL AS measurement_checked,
+            EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id AND q.measurement_id = m.id) AS has_quote
+       FROM jobs j CROSS JOIN tenant_settings s
+       LEFT JOIN LATERAL (
+         SELECT id, checked_at FROM roof_measurements WHERE job_id = j.id ORDER BY entered_at DESC, id DESC LIMIT 1
+       ) m ON true
+      WHERE j.id = $1`,
     [jobId],
   );
   if (row === null) return null;
@@ -48,9 +57,9 @@ export async function loadSnapshot(
     snapshot: {
       track: row.track,
       stage: row.stage,
-      hasMeasurement: false,
-      measurementChecked: false,
-      hasQuote: false,
+      hasMeasurement: row.has_measurement,
+      measurementChecked: row.measurement_checked,
+      hasQuote: row.has_quote,
       contractSigned: row.contract_signed_on !== null,
       signedOn: row.contract_signed_on,
       selectedOptionKey: row.selected_option_key,
@@ -75,4 +84,18 @@ export function ageLabel(since: Date, now = new Date()): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True when this person may work on this job: everyone with view-all, or the job's salesperson. */
+export async function mayOpenJob(
+  tx: TenantTx,
+  user: { userId: string; canSeeAll: boolean },
+  jobId: string,
+): Promise<boolean> {
+  if (!UUID.test(jobId)) return false;
+  const row = await tx.one<{ sales_rep_id: string | null }>("SELECT sales_rep_id FROM jobs WHERE id = $1", [jobId]);
+  if (row === null) return false;
+  return user.canSeeAll || row.sales_rep_id === user.userId;
 }

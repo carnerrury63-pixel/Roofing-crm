@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
-import { getJob, jobHistory } from "@reroof/db";
+import { currentMeasurement, getJob, jobHistory, latestQuote } from "@reroof/db";
 import {
   canMove,
   formatDollars,
@@ -12,6 +12,7 @@ import {
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
+import { MeasurementPanel, QuotePanel } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { db, requireUser, tenantBranding } from "@/lib/server";
@@ -50,11 +51,14 @@ export default async function JobPage({ params, searchParams }: Props) {
     const job = await getJob(tx, id);
     if (job === null) return null;
     if (!can(user.role, "jobs.view_all") && job.salesRepId !== user.userId) return null;
-    const [history, loaded] = await Promise.all([jobHistory(tx, id), loadSnapshot(tx, id)]);
-    return { job, history, loaded };
+    const history = await jobHistory(tx, id);
+    const loaded = await loadSnapshot(tx, id);
+    const measurement = await currentMeasurement(tx, id);
+    const quote = await latestQuote(tx, id);
+    return { job, history, loaded, measurement, quote };
   });
   if (data === null || data.loaded === null) notFound();
-  const { job, history, loaded } = data;
+  const { job, history, loaded, measurement, quote } = data;
   const branding = await tenantBranding(user.tenantId);
 
   const stage = job.stage as Stage;
@@ -66,12 +70,17 @@ export default async function JobPage({ params, searchParams }: Props) {
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
   const canLose = nextStages({ track: job.track, stage }).includes("lost");
 
-  let problems: string[] = [];
-  try {
-    if (query.p) problems = JSON.parse(query.p) as string[];
-  } catch {
-    problems = [];
-  }
+  const parse = <T,>(text: string | undefined, fallback: T): T => {
+    try {
+      return text ? (JSON.parse(text) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const problems = parse<string[]>(query.p, []);
+  const quoteProblems = parse<string[]>(query.qp, []);
+  const measureErrors = parse<Record<string, string>>(query.me, {});
+  const measureTyped = parse<Record<string, string> | null>(query.mv, null);
   const movedTo = query.to && query.to in STAGE_LABELS ? STAGE_LABELS[query.to as Stage] : null;
   const milestoneLine: readonly Milestone[] = MILESTONES.filter((m) => m !== "cancelled");
 
@@ -91,6 +100,9 @@ export default async function JobPage({ params, searchParams }: Props) {
     >
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
+      {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
+      {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "stale" && (
         <p className="notice notice-error" role="alert">
           Someone else just moved this job. Here&apos;s where it is now.
@@ -124,8 +136,14 @@ export default async function JobPage({ params, searchParams }: Props) {
         </div>
         {can(user.role, "prices.view") && (
           <div className="job-price">
-            <span className="muted small">Contract</span>
-            <strong className="mono">{job.priceCents !== null ? formatDollars(job.priceCents) : "No quote yet"}</strong>
+            <span className="muted small">{job.priceCents !== null ? "Contract" : quote ? "Quoted" : "Contract"}</span>
+            <strong className="mono">
+              {job.priceCents !== null
+                ? formatDollars(job.priceCents)
+                : quote && quote.options.length > 0
+                  ? quote.options.map((o) => formatDollars(o.priceCents)).join(" / ")
+                  : "No quote yet"}
+            </strong>
           </div>
         )}
       </section>
@@ -227,6 +245,27 @@ export default async function JobPage({ params, searchParams }: Props) {
             <dd>{job.source}</dd>
           </dl>
         </section>
+
+        <MeasurementPanel
+          jobId={job.id}
+          measurement={measurement}
+          editable={editable && stage !== "lost" && stage !== "closed"}
+          canCheck={editable && can(user.role, "jobs.view_all")}
+          errors={measureErrors}
+          typed={measureTyped}
+          timeZone={loaded.timeZone}
+        />
+
+        <QuotePanel
+          jobId={job.id}
+          quote={quote}
+          stale={quote !== null && measurement !== null && quote.measurementId !== measurement.id}
+          canQuote={can(user.role, "quotes.create") && measurement?.checkedAt != null && stage !== "lost"}
+          showPrices={can(user.role, "prices.view")}
+          showCosts={can(user.role, "costs.view")}
+          problems={quoteProblems}
+          timeZone={loaded.timeZone}
+        />
 
         <section className="panel span-all">
           <h2 className="section-title">Activity</h2>
