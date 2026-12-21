@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { afterSold, recordStageChange } from "@reroof/db";
 import { canMove, STAGE_LABELS, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!check.ok) return { kind: "blocked" as const, problems: check.problems };
     await recordStageChange(tx, { jobId: id, from, to, warnings: check.warnings, actorUserId: user.userId });
     // Sold sets off the order: the PO and the messages to the supplier, rep and homeowner.
-    if (to === "sold") await afterSold(tx, { jobId: id, actorUserId: user.userId });
+    if (to === "sold") {
+      await afterSold(tx, {
+        jobId: id,
+        actorUserId: user.userId,
+        today: todayIn(loaded.timeZone),
+        appUrl: appUrl(request),
+      });
+    }
     return { kind: "moved" as const };
   });
 

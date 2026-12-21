@@ -1,5 +1,5 @@
-import { COLOR_ROLE_LABELS } from "@reroof/db";
-import type { ColorChoice, OutboxItem, PurchaseOrder, SavedMeasurement, SavedQuote } from "@reroof/db";
+import { COLOR_ROLE_LABELS, dayLabel } from "@reroof/db";
+import type { ColorChoice, InstallOffer, OutboxItem, PurchaseOrder, SavedMeasurement, SavedQuote } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 
 const FIELDS = [
@@ -521,6 +521,76 @@ export function ChoicePanel({
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+export function InstallPanel({
+  jobId,
+  installDate,
+  offer,
+  link,
+  canOffer,
+  problem,
+}: {
+  jobId: string;
+  installDate: string | null;
+  offer: InstallOffer | null;
+  link: string | null;
+  canOffer: boolean;
+  problem: string | null;
+}) {
+  const live = offer !== null && !offer.cancelled && offer.pickedDay === null && offer.expiresAt.getTime() > Date.now();
+  return (
+    <section className="panel span-all" id="install">
+      <div className="panel-head">
+        <h2 className="section-title">Install date</h2>
+        {installDate ? (
+          <span className="status-ok small">{dayLabel(installDate)}</span>
+        ) : (
+          <span className="status-wait small">Not set</span>
+        )}
+      </div>
+      {problem && (
+        <p className="notice notice-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {offer === null ? (
+        <p className="muted">No dates offered yet.</p>
+      ) : (
+        <>
+          <p className="small">
+            {offer.pickedDay
+              ? `The homeowner picked ${dayLabel(offer.pickedDay)}.`
+              : live
+                ? "Offered to the homeowner, waiting for their pick:"
+                : offer.cancelled
+                  ? "These dates were replaced."
+                  : "These dates expired without a pick."}
+          </p>
+          <ul className="offer-dates">
+            {offer.dates.map((d) => (
+              <li key={d} className={d === offer.pickedDay ? "picked" : undefined}>
+                {dayLabel(d)}
+              </li>
+            ))}
+          </ul>
+          {live && link && (
+            <label className="copy-link">
+              Homeowner&apos;s link: copy it and text it yourself until texting is connected
+              <input readOnly value={link} />
+            </label>
+          )}
+        </>
+      )}
+      {canOffer && !offer?.pickedDay && (
+        <form method="post" action={`/api/jobs/${jobId}/dates`} className="form-actions">
+          <button className="btn btn-sm btn-quiet" type="submit">
+            {offer ? "Send new dates" : "Offer install dates"}
+          </button>
+        </form>
+      )}
     </section>
   );
 }

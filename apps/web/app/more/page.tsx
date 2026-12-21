@@ -21,13 +21,18 @@ export default async function MorePage() {
             </a>
           </li>
         )}
+        {can(user.role, "schedule.manage") && (
+          <li>
+            <a href="/calendar">Install calendar</a>
+          </li>
+        )}
         {can(user.role, "settings.manage") && (
           <li>
             <a href="/settings/pricing">Pricing</a>
           </li>
         )}
       </ul>
-      <p className="muted small">Install calendar, crews and company settings are coming next.</p>
+      <p className="muted small">Crews and company settings are coming next.</p>
       <div className="more-user">
         <span>
           {user.name}

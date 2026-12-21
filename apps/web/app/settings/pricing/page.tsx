@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { pricingSettings, quotingSupplier, shingleOptions } from "@reroof/db";
+import { listReps, pricingSettings, quotingSupplier, shingleOptions } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
@@ -22,7 +22,7 @@ export default async function PricingPage({ searchParams }: Props) {
     inDivision(user, async (tx) => {
       const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
       const today = todayIn(tz?.time_zone ?? "America/Chicago");
-      const [supplier, options, settings, suppliers, lists] = await Promise.all([
+      const [supplier, options, settings, suppliers, lists, reps] = await Promise.all([
         quotingSupplier(tx, today),
         shingleOptions(tx),
         pricingSettings(tx),
@@ -34,11 +34,12 @@ export default async function PricingPage({ searchParams }: Props) {
              FROM price_lists p JOIN suppliers s ON s.id = p.supplier_id
             ORDER BY p.created_at DESC LIMIT 10`,
         ),
+        listReps(tx),
       ]);
-      return { supplier, options, settings, suppliers, lists, today };
+      return { supplier, options, settings, suppliers, lists, reps, today };
     }),
   ]);
-  const { supplier, options, settings, suppliers, lists, today } = data;
+  const { supplier, options, settings, suppliers, lists, reps, today } = data;
   const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
   const fieldItem = (o: (typeof options)[number]) => {
     const c = o.items.field;
@@ -56,6 +57,10 @@ export default async function PricingPage({ searchParams }: Props) {
           .
         </p>
       )}
+      {query.m === "rep_added" && (
+        <p className="notice notice-ok">Rep added. Waiting purchase orders now go to them.</p>
+      )}
+      {query.m === "rep_removed" && <p className="notice notice-ok">Rep removed.</p>}
       {query.err && (
         <p className="notice notice-error" role="alert">
           {query.err}
@@ -177,6 +182,76 @@ export default async function PricingPage({ searchParams }: Props) {
             </div>
           </dl>
           <p className="muted small">These come from your original CRM. Editing them here is coming next.</p>
+        </section>
+
+        <section className="panel span-all" id="reps">
+          <h2 className="section-title">Supplier reps</h2>
+          <p className="muted small">
+            The person at your supplier who gets new orders. Purchase orders go to their email; a heads-up text goes to
+            their mobile once texting is connected.
+          </p>
+          {reps.length > 0 && (
+            <ul className="blocked-list">
+              {reps.map((r) => (
+                <li key={r.id}>
+                  <span>
+                    <strong>{r.name}</strong>
+                    <span className="muted small">
+                      {" "}
+                      · {r.supplierName}
+                      {r.branch ? `, ${r.branch}` : ""}
+                      {r.email ? ` · ${r.email}` : ""}
+                      {r.phone ? ` · ${r.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}` : ""}
+                    </span>
+                  </span>
+                  <form method="post" action="/api/settings/reps">
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="id" value={r.id} />
+                    <button className="link-btn" type="submit">
+                      Remove
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          {suppliers.length === 0 ? (
+            <p className="muted small">Load a price list first; reps belong to a supplier.</p>
+          ) : (
+            <form className="form-grid" method="post" action="/api/settings/reps">
+              <label>
+                Supplier
+                <select name="supplier" defaultValue={suppliers[0]?.id ?? ""}>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Rep&apos;s name
+                <input name="name" required maxLength={80} />
+              </label>
+              <label>
+                Email <span className="hint">for purchase orders</span>
+                <input name="email" type="email" maxLength={320} />
+              </label>
+              <label>
+                Mobile <span className="hint">for texts</span>
+                <input name="phone" type="tel" inputMode="tel" maxLength={30} />
+              </label>
+              <label className="span-2">
+                Branch <span className="hint">optional</span>
+                <input name="branch" maxLength={80} />
+              </label>
+              <div className="span-2 form-actions">
+                <button className="btn btn-primary btn-sm" type="submit">
+                  Add rep
+                </button>
+              </div>
+            </form>
+          )}
         </section>
 
         <section className="panel span-all" id="upload">

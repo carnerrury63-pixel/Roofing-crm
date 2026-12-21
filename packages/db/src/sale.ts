@@ -1,5 +1,6 @@
 import type { MaterialLine, MaterialRole, OptionQuote } from "@reroof/pricing";
 import { getSendRules, type SendRules } from "./catalog.js";
+import { dayLabel, offerInstallDates } from "./calendar.js";
 import { latestQuote } from "./quotes.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -143,7 +144,7 @@ function statusFor(rule: SendRules[keyof SendRules], missing: string | null) {
  */
 export async function afterSold(
   tx: TenantTx,
-  input: { jobId: string; actorUserId?: string },
+  input: { jobId: string; actorUserId?: string; today?: string; appUrl?: string },
 ): Promise<{ purchaseOrderId: string; poNumber: number }> {
   const existing = await tx.one<{ id: string; po_number: number }>(
     "SELECT id, po_number FROM purchase_orders WHERE job_id = $1 ORDER BY created_at LIMIT 1",
@@ -279,17 +280,11 @@ export async function afterSold(
       rep?.phone ? "Texting isn't approved yet." : "Add your supplier rep's mobile number to text them.",
     ),
   });
-  await add({
-    kind: "homeowner_install_dates",
-    channel: job.customer_email ? "email" : "sms",
-    toName: job.customer_name,
-    toAddress: job.customer_email ?? job.customer_phone,
-    subject: `Pick your install date · ${job.company_name}`,
-    body: `Hi ${job.customer_name.split(" ")[0]}, thanks for choosing ${job.company_name}. Here are three open install dates for your new roof. Tap the one that works best for you.`,
-    status: statusFor(
-      rules.homeowner_install_dates,
-      "The install calendar isn't set up yet, so there are no open dates to offer.",
-    ),
+  await queueInstallDates(tx, {
+    jobId: input.jobId,
+    ...(input.today ? { today: input.today } : {}),
+    ...(input.appUrl ? { appUrl: input.appUrl } : {}),
+    ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
   });
   return { purchaseOrderId: po.id, poNumber };
 }
@@ -393,4 +388,81 @@ export async function jobPurchaseOrders(tx: TenantTx, jobId: string): Promise<Pu
     totalCents: r.total_cents,
     createdAt: r.created_at,
   }));
+}
+
+/**
+ * Offers the homeowner their next three open install days: makes the private link and puts
+ * the message in the outbox. Any earlier unsent date message for the job is cancelled, so the
+ * homeowner never gets two sets of dates. Without a calendar or open days, the message waits
+ * in the outbox and says what's missing.
+ */
+export async function queueInstallDates(
+  tx: TenantTx,
+  input: { jobId: string; today?: string; appUrl?: string; actorUserId?: string },
+): Promise<{ ok: boolean; problem: string | null; link: string | null }> {
+  const job = await tx.one<{
+    customer_name: string;
+    customer_email: string | null;
+    customer_phone: string | null;
+    company_name: string;
+  }>(
+    `SELECT c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, t.company_name
+       FROM jobs j JOIN customers c ON c.id = j.customer_id CROSS JOIN tenant_settings t WHERE j.id = $1`,
+    [input.jobId],
+  );
+  if (job === null) throw new Error("That job wasn't found.");
+  const rules = await getSendRules(tx);
+  await tx.query(
+    `UPDATE outbox SET status = 'cancelled', reason = 'Replaced by newer install dates.'
+      WHERE job_id = $1 AND kind = 'homeowner_install_dates' AND status IN ('waiting_approval', 'ready', 'needs_setup')`,
+    [input.jobId],
+  );
+
+  let problem: string | null = null;
+  let link: string | null = null;
+  let dates: string[] = [];
+  if (!input.today || !input.appUrl) {
+    problem = "The install calendar isn't set up yet, so there are no open dates to offer.";
+  } else {
+    const offer = await offerInstallDates(tx, {
+      jobId: input.jobId,
+      today: input.today,
+      ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
+    });
+    if (offer.ok) {
+      link = `${input.appUrl.replace(/\/$/, "")}/pick/${offer.offer.token}`;
+      dates = offer.offer.dates;
+    } else {
+      problem =
+        offer.problem === "Set up the install calendar first."
+          ? "The install calendar isn't set up yet, so there are no open dates to offer."
+          : offer.problem;
+    }
+  }
+  const first = job.customer_name.split(" ")[0] ?? job.customer_name;
+  const to = job.customer_email ?? job.customer_phone;
+  const body = link
+    ? [
+        `Hi ${first}, thanks for choosing ${job.company_name}! Here are three open install dates for your new roof:`,
+        ...dates.map((d) => `- ${dayLabel(d)}`),
+        "",
+        `Pick the one that works best for you: ${link}`,
+      ].join("\n")
+    : `Hi ${first}, thanks for choosing ${job.company_name}. Here are three open install dates for your new roof. Tap the one that works best for you.`;
+  const missing = problem ?? (to ? null : "Add the homeowner's email or mobile number to send this.");
+  await tx.query(
+    `INSERT INTO outbox (job_id, kind, channel, to_name, to_address, subject, body, status, reason)
+     VALUES ($1, 'homeowner_install_dates', $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      input.jobId,
+      job.customer_email ? "email" : "sms",
+      job.customer_name,
+      to,
+      `Pick your install date · ${job.company_name}`,
+      body,
+      statusFor(rules.homeowner_install_dates, missing).status,
+      statusFor(rules.homeowner_install_dates, missing).reason,
+    ],
+  );
+  return { ok: link !== null, problem, link };
 }

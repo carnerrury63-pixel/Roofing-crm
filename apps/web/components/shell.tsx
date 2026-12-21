@@ -2,9 +2,9 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing" | "outbox" | "search" | "more";
+type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "search" | "more";
 
-const SOON = ["Install calendar", "Crews", "Company settings"];
+const SOON = ["Crews", "Company settings"];
 
 const icon = {
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
@@ -74,6 +74,7 @@ export function Shell({
   const canAdd = can(user.role, "jobs.edit");
   const canPrice = can(user.role, "settings.manage");
   const canOutbox = can(user.role, "outbox.approve");
+  const canCalendar = can(user.role, "schedule.manage");
 
   return (
     <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
@@ -116,6 +117,11 @@ export function Shell({
         {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
             Outbox
+          </a>
+        )}
+        {canCalendar && (
+          <a href="/calendar" aria-current={section === "calendar" ? "page" : undefined}>
+            Install calendar
           </a>
         )}
         {canPrice && (
@@ -197,7 +203,10 @@ export function Shell({
             Search all
           </a>
         )}
-        <a href="/more" aria-current={section === "more" || section === "pricing" ? "page" : undefined}>
+        <a
+          href="/more"
+          aria-current={section === "more" || section === "pricing" || section === "calendar" ? "page" : undefined}
+        >
           <Icon name="more" />
           More
         </a>

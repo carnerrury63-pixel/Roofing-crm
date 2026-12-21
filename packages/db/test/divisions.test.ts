@@ -329,7 +329,7 @@ describe("upgrading a database that already has data", () => {
       }
       await migrate(old.db.pool, partial);
       const result = await migrate(old.db.pool, MIGRATIONS_DIR);
-      expect(result.applied).toEqual(["0011_divisions.sql", "0012_divisions_orders_outbox.sql"]);
+      expect(result.applied.slice(0, 2)).toEqual(["0011_divisions.sql", "0012_divisions_orders_outbox.sql"]);
       const policy = await old.db.platform((tx) =>
         tx.one<{ n: number }>(
           "SELECT count(*)::int AS n FROM pg_policies WHERE tablename IN ('outbox', 'purchase_orders') AND policyname = 'division_isolation'",

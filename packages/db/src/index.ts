@@ -73,6 +73,7 @@ export type {
 } from "./quotes.js";
 export {
   afterSold,
+  queueInstallDates,
   COLOR_ROLE_LABELS,
   COLOR_ROLES,
   colorChoices,
@@ -83,3 +84,35 @@ export {
   saveSelection,
 } from "./sale.js";
 export type { ColorChoice, ColorRole, OutboxItem, PurchaseOrder, Selection, SelectionResult } from "./sale.js";
+export {
+  addDays,
+  blockDay,
+  calendarDays,
+  calendarProblems,
+  DAY_NAMES,
+  dayLabel,
+  DEFAULT_CALENDAR,
+  getCalendar,
+  latestOffer,
+  offerInstallDates,
+  OFFER_DAYS_VALID,
+  OPEN_HOLIDAY,
+  usHolidays,
+  openDates,
+  pickInstallDate,
+  saveCalendar,
+  unblockDay,
+  viewOffer,
+  weekday,
+} from "./calendar.js";
+export type {
+  CalendarDay,
+  CalendarInput,
+  CalendarSettings,
+  InstallOffer,
+  OfferResult,
+  OfferView,
+  PickResult,
+} from "./calendar.js";
+export { addRep, listReps, refreshSupplierMessages, removeRep } from "./reps.js";
+export type { RepInput, RepResult, SupplierRep } from "./reps.js";

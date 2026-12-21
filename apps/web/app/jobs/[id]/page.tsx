@@ -6,6 +6,7 @@ import {
   getJob,
   jobHistory,
   jobPurchaseOrders,
+  latestOffer,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -20,10 +21,17 @@ import {
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
-import { ChoicePanel, MeasurementPanel, OutboxList, PurchaseOrderPanel, QuotePanel } from "@/components/job-panels";
+import {
+  ChoicePanel,
+  InstallPanel,
+  MeasurementPanel,
+  OutboxList,
+  PurchaseOrderPanel,
+  QuotePanel,
+} from "@/components/job-panels";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
-import { inDivision, requireUser, tenantBranding } from "@/lib/server";
+import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +59,7 @@ function when(date: Date, timeZone: string): string {
 
 export default async function JobPage({ params, searchParams }: Props) {
   const user = await requireUser();
+  const origin = await pageOrigin();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const query = await searchParams;
@@ -74,10 +83,11 @@ export default async function JobPage({ params, searchParams }: Props) {
     );
     const orders = await jobPurchaseOrders(tx, id);
     const outbox = await listOutbox(tx, { jobId: id });
-    return { job, history, loaded, measurement, quote, colors, choice, orders, outbox };
+    const offer = await latestOffer(tx, id);
+    return { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer };
   });
   if (data === null || data.loaded === null) notFound();
-  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox } = data;
+  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer } = data;
   const branding = await tenantBranding(user.tenantId);
 
   const stage = job.stage as Stage;
@@ -125,6 +135,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "chosen" && <p className="notice notice-ok">Choice saved.</p>}
+      {query.m === "dates" && (
+        <p className="notice notice-ok">New install dates are ready. The old link stopped working.</p>
+      )}
       {query.m === "moved" && query.to === "sold" && orders[0] && (
         <p className="notice notice-ok">
           Sold. Job #{job.jobNumber} and PO {orders[0].poNumber} are made. Check the outbox below for what goes out.
@@ -317,6 +330,17 @@ export default async function JobPage({ params, searchParams }: Props) {
             signedOn={choice?.contract_signed_on ?? null}
             today={today}
             problems={selectionProblems}
+          />
+        )}
+
+        {!beforeSale && stage !== "lost" && (
+          <InstallPanel
+            jobId={job.id}
+            installDate={job.installDate}
+            offer={offer}
+            link={offer ? `${origin}/pick/${offer.token}` : null}
+            canOffer={can(user.role, "schedule.manage") && stage !== "closed"}
+            problem={query.dp ?? null}
           />
         )}
 

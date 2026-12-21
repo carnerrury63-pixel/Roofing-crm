@@ -131,3 +131,20 @@ export function safeNext(raw: unknown): string {
   const value = typeof raw === "string" ? raw : "";
   return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value.slice(0, 300) : "/";
 }
+
+/** The app's own address for links in messages: APP_URL when set, else where this request came in. */
+export function appUrl(request: Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "");
+  return new URL(request.url).origin;
+}
+
+/** The app's own address while rendering a page (for links shown to copy). */
+export async function pageOrigin(): Promise<string> {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
