@@ -111,6 +111,11 @@ export function nextStages(job: Pick<JobSnapshot, "track" | "stage">): Stage[] {
   return [...(NEXT[job.track][job.stage] ?? []), "lost"];
 }
 
+/** 700590 to "$7,005.90". */
+export function formatDollars(cents: number): string {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
 function requiredDepositCents(job: JobSnapshot, settings: GateSettings): number {
   return job.priceCents === null ? Infinity : Math.round(job.priceCents * settings.depositRate);
 }
@@ -166,7 +171,7 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
         if (job.depositVerifiedCents < needed) {
           problems.push(
             Number.isFinite(needed)
-              ? `Verify the ${Math.round(settings.depositRate * 100)}% deposit ($${(needed / 100).toLocaleString("en-US")}) first.`
+              ? `Verify the ${Math.round(settings.depositRate * 100)}% deposit (${formatDollars(needed)}) first.`
               : "The job has no contract price.",
           );
         }

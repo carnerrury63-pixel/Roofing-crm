@@ -82,7 +82,7 @@ describe("retail deposit gate", () => {
 
   it("blocks production until 30% is verified", () => {
     expect(canMove({ ...sold, depositVerifiedCents: 700_000 }, "ready", SETTINGS, TODAY).problems).toEqual([
-      "Verify the 30% deposit ($7,006) first.",
+      "Verify the 30% deposit ($7,005.90) first.",
     ]);
     expect(canMove({ ...sold, depositVerifiedCents: 700_590 }, "ready", SETTINGS, TODAY).ok).toBe(true);
   });
