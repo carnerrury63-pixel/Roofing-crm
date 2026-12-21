@@ -18,7 +18,20 @@ export type SlideOption = {
 export type SlideshowData = {
   jobId: string;
   track: "retail" | "insurance";
-  company: { name: string; primaryColor: string; primaryText: string };
+  company: {
+    name: string;
+    primaryColor: string;
+    primaryText: string;
+    logoUrl: string | null;
+    years: number | null;
+    serviceAreas: string;
+    certifications: string;
+    licenses: string;
+    phone: string;
+  };
+  /** The front-of-house photo from FieldCam, once photos exist. */
+  housePhotoUrl: string | null;
+  story: { page1: string; page2: string };
   repName: string | null;
   customer: { name: string; firstName: string; address: string };
   measurement: {
@@ -43,6 +56,7 @@ export type SlideshowData = {
     whyPoints: { title: string; body: string }[];
     promise: string;
     optionsNote: string;
+    financeOffered: boolean;
     financeLender: string;
     financeExampleApr: number;
     financeTermsMonths: number[];
@@ -88,6 +102,8 @@ const ROOF_PARTS = [
 
 type SlideId =
   | "welcome"
+  | "story1"
+  | "story2"
   | "why"
   | "found"
   | "roof"
@@ -100,13 +116,19 @@ type SlideId =
   | "plan";
 
 export function Slideshow({ data }: { data: SlideshowData }) {
-  const slides: SlideId[] = useMemo(
-    () =>
+  const slides: SlideId[] = useMemo(() => {
+    const story: SlideId[] = [
+      ...(data.story.page1 ? (["story1"] as const) : []),
+      ...(data.story.page2 ? (["story2"] as const) : []),
+    ];
+    const money: SlideId[] =
       data.track === "insurance"
-        ? ["welcome", "why", "found", "roof", "insurance", "options", "process", "guarantee", "plan"]
-        : ["welcome", "why", "found", "roof", "options", "price", "finance", "process", "guarantee", "plan"],
-    [data.track],
-  );
+        ? ["insurance", "options"]
+        : data.content.financeOffered
+          ? ["options", "price", "finance"]
+          : ["options", "price"];
+    return ["welcome", ...story, "why", "found", "roof", ...money, "process", "guarantee", "plan"];
+  }, [data.track, data.story.page1, data.story.page2, data.content.financeOffered]);
   const [index, setIndex] = useState(data.saved || data.problems.length > 0 ? slides.length - 1 : 0);
   const [choice, setChoice] = useState(
     data.selectedKey ??
@@ -157,7 +179,13 @@ export function Slideshow({ data }: { data: SlideshowData }) {
   return (
     <div className="pres" style={brand} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
       <header className="pres-top">
-        <span className="pres-company">{data.company.name}</span>
+        <span className="pres-company">
+          {data.company.logoUrl ? (
+            <img src={data.company.logoUrl} alt={data.company.name} className="pres-logo" />
+          ) : (
+            data.company.name
+          )}
+        </span>
         <span className="pres-count">
           {index + 1} / {slides.length}
         </span>
@@ -168,7 +196,8 @@ export function Slideshow({ data }: { data: SlideshowData }) {
 
       <main className="pres-body" key={slide}>
         {slide === "welcome" && (
-          <section className="pres-slide">
+          <section className={`pres-slide${data.housePhotoUrl ? " pres-welcome-photo" : ""}`}>
+            {data.housePhotoUrl && <img className="pres-house" src={data.housePhotoUrl} alt="Your home" />}
             <p className="pres-kicker">Prepared for {data.customer.name}</p>
             <h1>{c.welcomeTitle}</h1>
             <p className="pres-lead">{c.welcomeText}</p>
@@ -187,6 +216,16 @@ export function Slideshow({ data }: { data: SlideshowData }) {
           </section>
         )}
 
+        {(slide === "story1" || slide === "story2") && (
+          <section className="pres-slide pres-story">
+            <p className="pres-kicker">Our story{slide === "story2" ? " · continued" : ""}</p>
+            <h1>{slide === "story1" ? `About ${data.company.name}` : "How we work"}</h1>
+            {(slide === "story1" ? data.story.page1 : data.story.page2).split(/\n{2,}/).map((para, i) => (
+              <p key={i}>{para}</p>
+            ))}
+          </section>
+        )}
+
         {slide === "why" && (
           <section className="pres-slide">
             <h1>{c.whyTitle}</h1>
@@ -198,6 +237,13 @@ export function Slideshow({ data }: { data: SlideshowData }) {
                 </article>
               ))}
             </div>
+            {(data.company.years || data.company.certifications || data.company.serviceAreas) && (
+              <div className="pres-badges">
+                {data.company.years ? <span>{data.company.years}+ years in business</span> : null}
+                {data.company.serviceAreas ? <span>Serving {data.company.serviceAreas}</span> : null}
+                {data.company.certifications ? <span>{data.company.certifications}</span> : null}
+              </div>
+            )}
             <p className="pres-promise">{c.promise}</p>
           </section>
         )}
@@ -325,14 +371,16 @@ export function Slideshow({ data }: { data: SlideshowData }) {
           <section className="pres-slide">
             <p className="pres-kicker">Your price</p>
             <h1>Priced for your roof</h1>
-            <div className="pres-toggle" role="group" aria-label="How you'd pay">
-              <button type="button" aria-pressed={mode === "cash"} onClick={() => setMode("cash")}>
-                Cash · {data.depositPercent}% deposit
-              </button>
-              <button type="button" aria-pressed={mode === "finance"} onClick={() => setMode("finance")}>
-                Finance · {data.financeDownPercent}% down
-              </button>
-            </div>
+            {c.financeOffered && (
+              <div className="pres-toggle" role="group" aria-label="How you'd pay">
+                <button type="button" aria-pressed={mode === "cash"} onClick={() => setMode("cash")}>
+                  Cash · {data.depositPercent}% deposit
+                </button>
+                <button type="button" aria-pressed={mode === "finance"} onClick={() => setMode("finance")}>
+                  Finance · {data.financeDownPercent}% down
+                </button>
+              </div>
+            )}
             <div className="pres-options">
               {data.options.map((o) => (
                 <button
@@ -424,6 +472,8 @@ export function Slideshow({ data }: { data: SlideshowData }) {
                   {c.workmanshipYears}-year workmanship warranty from {data.company.name}
                 </h3>
                 <p>{c.workmanshipText}</p>
+                {data.company.phone && <p className="pres-small">Call us: {data.company.phone}</p>}
+                {data.company.licenses && <p className="pres-small">{data.company.licenses}</p>}
               </article>
               <article className="pres-card">
                 <h3>Manufacturer warranty</h3>

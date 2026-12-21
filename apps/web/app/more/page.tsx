@@ -28,11 +28,16 @@ export default async function MorePage() {
         )}
         {can(user.role, "settings.manage") && (
           <li>
+            <a href="/onboarding">Company setup</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && (
+          <li>
             <a href="/settings/pricing">Pricing</a>
           </li>
         )}
       </ul>
-      <p className="muted small">Crews and company settings are coming next.</p>
+      <p className="muted small">Crews are coming next.</p>
       <div className="more-user">
         <span>
           {user.name}

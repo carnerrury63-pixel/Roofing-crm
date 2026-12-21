@@ -2,9 +2,9 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "search" | "more";
+type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "setup" | "search" | "more";
 
-const SOON = ["Crews", "Company settings"];
+const SOON = ["Crews"];
 
 const icon = {
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
@@ -63,7 +63,7 @@ export function Shell({
   children,
 }: {
   user: SessionUser;
-  branding: Branding;
+  branding: Branding & { logoUrl?: string | null };
   section: Section;
   title: React.ReactNode;
   actions?: React.ReactNode;
@@ -80,7 +80,7 @@ export function Shell({
     <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
       <nav className="side" aria-label="Main">
         <a className="brand side-brand" href="/">
-          <BrandMark />
+          {branding.logoUrl ? <img className="brand-logo" src={branding.logoUrl} alt="" /> : <BrandMark />}
           <span>{branding.companyName}</span>
         </a>
         {current && (
@@ -127,6 +127,11 @@ export function Shell({
         {canPrice && (
           <a href="/settings/pricing" aria-current={section === "pricing" ? "page" : undefined}>
             Pricing
+          </a>
+        )}
+        {canPrice && (
+          <a href="/onboarding" aria-current={section === "setup" ? "page" : undefined}>
+            Company setup
           </a>
         )}
         <p className="side-label">Coming next</p>
@@ -205,7 +210,11 @@ export function Shell({
         )}
         <a
           href="/more"
-          aria-current={section === "more" || section === "pricing" || section === "calendar" ? "page" : undefined}
+          aria-current={
+            section === "more" || section === "pricing" || section === "calendar" || section === "setup"
+              ? "page"
+              : undefined
+          }
         >
           <Icon name="more" />
           More

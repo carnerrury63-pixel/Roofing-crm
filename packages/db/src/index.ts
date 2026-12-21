@@ -125,3 +125,22 @@ export {
   savePresentationContent,
 } from "./presentation.js";
 export type { PresentationContent } from "./presentation.js";
+export {
+  composeStory,
+  EMPTY_PROFILE,
+  getProfile,
+  LOGO_MAX_BYTES,
+  MANUFACTURERS,
+  markStep,
+  removeLogo,
+  saveCompany,
+  saveLogo,
+  saveProducts,
+  saveStory,
+  setupStatus,
+  sniffImage,
+  STORY_QUESTIONS,
+} from "./profile.js";
+export type { CompanyFields, CompanyProfile, SetupStep, StoryQuestionId } from "./profile.js";
+export { inviteTeamMember, listTeam, OFFICE_ROLES, updateTeamMember } from "./team.js";
+export type { OfficeRole, TeamInvite, TeamInviteResult, TeamMember } from "./team.js";

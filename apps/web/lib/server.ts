@@ -59,13 +59,24 @@ export function inDivision<T>(user: WorkingUser, fn: (tx: TenantTx) => Promise<T
   return db().withTenant(user.tenantId, fn, { division: user.division });
 }
 
-export async function tenantBranding(tenantId: string): Promise<Branding> {
+/** The company's look: name, colors, and its logo's address (null until one is uploaded). */
+export type CompanyBranding = Branding & { logoUrl: string | null };
+
+export async function tenantBranding(tenantId: string): Promise<CompanyBranding> {
   const row = await db().withTenant(tenantId, (tx) =>
-    tx.one<{ company_name: string; tagline: string; primary_color: string; secondary_color: string }>(
-      "SELECT company_name, tagline, primary_color, secondary_color FROM tenant_settings",
+    tx.one<{
+      company_name: string;
+      tagline: string;
+      primary_color: string;
+      secondary_color: string;
+      logo_version: string | null;
+    }>(
+      `SELECT company_name, tagline, primary_color, secondary_color,
+              CASE WHEN logo IS NULL THEN NULL ELSE extract(epoch FROM logo_updated_at)::bigint::text END AS logo_version
+         FROM tenant_settings`,
     ),
   );
-  return resolveBranding(
+  const branding = resolveBranding(
     row
       ? {
           companyName: row.company_name,
@@ -75,6 +86,7 @@ export async function tenantBranding(tenantId: string): Promise<Branding> {
         }
       : null,
   );
+  return { ...branding, logoUrl: row?.logo_version ? `/api/logo/${tenantId}?v=${row.logo_version}` : null };
 }
 
 /**

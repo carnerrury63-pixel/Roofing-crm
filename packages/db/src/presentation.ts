@@ -15,6 +15,8 @@ export type PresentationContent = {
   /** Which option is marked "Recommended" (an option key), or "" for none. */
   recommendedOption: string;
   optionsNote: string;
+  /** False hides the financing page and the finance prices. */
+  financeOffered: boolean;
   financeLender: string;
   /** Example APR for the estimate, as a fraction (0.0999 = 9.99%). */
   financeExampleApr: number;
@@ -55,6 +57,7 @@ export const DEFAULT_PRESENTATION: PresentationContent = {
   optionDetails: {},
   recommendedOption: "",
   optionsNote: "Full warranty terms are in the manufacturer's warranty documents.",
+  financeOffered: true,
   financeLender: "our financing partner",
   financeExampleApr: 0.0999,
   financeTermsMonths: [60, 120, 180],
@@ -156,6 +159,7 @@ export function mergePresentation(saved: unknown): PresentationContent {
     optionDetails: details,
     recommendedOption: typeof s.recommendedOption === "string" ? s.recommendedOption : "",
     optionsNote: text("optionsNote"),
+    financeOffered: typeof s.financeOffered === "boolean" ? s.financeOffered : true,
     financeLender: text("financeLender"),
     financeExampleApr: apr,
     financeTermsMonths: terms,

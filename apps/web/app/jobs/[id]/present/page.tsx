@@ -7,6 +7,7 @@ import {
   currentMeasurement,
   getJob,
   getPresentationContent,
+  getProfile,
   latestQuote,
   pricingSettings,
   type ColorRole,
@@ -38,6 +39,7 @@ export default async function PresentPage({ params, searchParams }: Props) {
     const content = await getPresentationContent(tx);
     const colors = quote ? await colorChoices(tx, id) : {};
     const settings = await pricingSettings(tx);
+    const profile = await getProfile(tx);
     const choice = await tx.one<{
       selected_option_key: string | null;
       selections: Record<string, string>;
@@ -46,10 +48,10 @@ export default async function PresentPage({ params, searchParams }: Props) {
       "SELECT selected_option_key, selections, to_char(contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on FROM jobs WHERE id = $1",
       [id],
     );
-    return { job, quote, measurement, content, colors, settings, choice };
+    return { job, quote, measurement, content, colors, settings, choice, profile };
   });
   if (data === null) notFound();
-  const { job, quote, measurement, content, colors, settings, choice } = data;
+  const { job, quote, measurement, content, colors, settings, choice, profile } = data;
   if (quote === null || quote.options.length === 0) redirect(`/jobs/${id}?m=need_quote#quote`);
   const branding = await tenantBranding(user.tenantId);
 
@@ -68,7 +70,16 @@ export default async function PresentPage({ params, searchParams }: Props) {
       name: branding.companyName,
       primaryColor: branding.primaryColor,
       primaryText: readableTextOn(branding.primaryColor),
+      logoUrl: branding.logoUrl,
+      years: profile.foundedYear ? Math.max(1, new Date().getFullYear() - profile.foundedYear) : null,
+      serviceAreas: profile.serviceAreas,
+      certifications: profile.certifications,
+      licenses: profile.licenses,
+      phone: profile.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3"),
     },
+    // Filled from the job's FieldCam "front of house" photo once FieldCam is built.
+    housePhotoUrl: null,
+    story: { page1: profile.story.page1, page2: profile.story.page2 },
     repName: job.salesRepName,
     customer: {
       name: job.customerName,
@@ -115,6 +126,7 @@ export default async function PresentPage({ params, searchParams }: Props) {
       whyPoints: content.whyPoints,
       promise: content.promise,
       optionsNote: content.optionsNote,
+      financeOffered: content.financeOffered,
       financeLender: content.financeLender,
       financeExampleApr: content.financeExampleApr,
       financeTermsMonths: content.financeTermsMonths,
