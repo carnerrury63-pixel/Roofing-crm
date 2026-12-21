@@ -7,8 +7,8 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "create-owner": "node scripts/create-owner.ts",
-    "migrate": "node scripts/migrate.ts"
+    "create-owner": "node --experimental-strip-types scripts/create-owner.ts",
+    "migrate": "node --experimental-strip-types scripts/migrate.ts"
   },
   "dependencies": {
     "@reroof/auth": "0.1.0",
@@ -23,5 +23,8 @@
   "devDependencies": {
     "@types/react": "^19",
     "@types/react-dom": "^19"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }
