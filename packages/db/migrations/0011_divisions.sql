@@ -1,4 +1,4 @@
--- 0012: divisions (Roofing, Restoration) inside one contractor.
+-- 0011: divisions (Roofing, Restoration) inside one contractor.
 --
 -- One company, one login, one bank account, but each division is a separate business:
 -- its own customers, jobs, crews, suppliers, price lists, options and statuses.
@@ -85,7 +85,7 @@ SELECT tenant_id, user_id, 'roofing' FROM memberships;
 UPDATE memberships SET can_search_all_divisions = true WHERE role = 'owner';
 
 -- ---------------------------------------------------------------------------
--- Division column on every division-scoped table (measurements, quotes, POs and outbox included)
+-- Division column on every division-scoped table (roof measurements and quotes included)
 -- ---------------------------------------------------------------------------
 
 DO $$
@@ -94,7 +94,7 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY ARRAY['customers', 'properties', 'jobs', 'stage_events', 'job_checklist_marks', 'site_visits',
     'crews', 'crew_members', 'suppliers', 'supplier_reps', 'price_lists', 'price_list_items', 'shingle_options',
-    'workflow_statuses', 'roof_measurements', 'quotes', 'purchase_orders', 'outbox']
+    'workflow_statuses', 'roof_measurements', 'quotes']
   LOOP
     -- Existing rows are roofing; new rows take the division of the request that writes them.
     EXECUTE format('ALTER TABLE %I ADD COLUMN division text NOT NULL DEFAULT ''roofing''', t);
@@ -128,7 +128,7 @@ DECLARE
   t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['customers', 'properties', 'jobs', 'workflow_statuses', 'crews', 'suppliers', 'price_lists',
-    'roof_measurements', 'quotes', 'purchase_orders']
+    'roof_measurements']
   LOOP
     EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I UNIQUE (tenant_id, division, id)', t, t || '_division_id_key');
   END LOOP;
@@ -184,21 +184,6 @@ ALTER TABLE quotes
     FOREIGN KEY (tenant_id, division, measurement_id) REFERENCES roof_measurements (tenant_id, division, id),
   ADD CONSTRAINT quotes_price_list_same_division
     FOREIGN KEY (tenant_id, division, price_list_id) REFERENCES price_lists (tenant_id, division, id);
-
-ALTER TABLE purchase_orders
-  ADD CONSTRAINT purchase_orders_job_same_division
-    FOREIGN KEY (tenant_id, division, job_id) REFERENCES jobs (tenant_id, division, id),
-  ADD CONSTRAINT purchase_orders_supplier_same_division
-    FOREIGN KEY (tenant_id, division, supplier_id) REFERENCES suppliers (tenant_id, division, id),
-  ADD CONSTRAINT purchase_orders_quote_same_division
-    FOREIGN KEY (tenant_id, division, quote_id) REFERENCES quotes (tenant_id, division, id);
-
--- An outbox message can have no job, but when it has one (or a PO) they're in its division.
-ALTER TABLE outbox
-  ADD CONSTRAINT outbox_job_same_division
-    FOREIGN KEY (tenant_id, division, job_id) REFERENCES jobs (tenant_id, division, id),
-  ADD CONSTRAINT outbox_po_same_division
-    FOREIGN KEY (tenant_id, division, purchase_order_id) REFERENCES purchase_orders (tenant_id, division, id);
 
 -- Indexes for the division filter on the busy tables.
 CREATE INDEX customers_division_name_idx ON customers (tenant_id, division, lower(name));

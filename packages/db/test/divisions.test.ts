@@ -275,7 +275,7 @@ describe("turning divisions and access on and off", () => {
 
 describe("upgrading a database that already has data", () => {
   it("puts every existing row and person in Roofing and keeps it visible", async () => {
-    const old = await freshDatabase({ migrateThrough: "0011_orders_outbox.sql" });
+    const old = await freshDatabase({ migrateThrough: "0010_measurements_quotes.sql" });
     try {
       const { tenantId, userId } = await old.db.platform(async (tx) => {
         const t = await tx.one<{ id: string }>("INSERT INTO tenants (slug) VALUES ('old-co') RETURNING id");
@@ -312,6 +312,30 @@ describe("upgrading a database that already has data", () => {
         ),
       );
       expect(member).toEqual({ can_search_all_divisions: true, division: "roofing" });
+    } finally {
+      await old.drop();
+    }
+  });
+
+  it("also works when orders and outbox were applied before divisions", async () => {
+    const old = await freshDatabase({ migrateThrough: "0010_measurements_quotes.sql" });
+    try {
+      const { mkdtemp, copyFile } = await import("node:fs/promises");
+      const { tmpdir } = await import("node:os");
+      const path = await import("node:path");
+      const partial = await mkdtemp(path.join(tmpdir(), "mig-order-"));
+      for (const f of ["0010_measurements_quotes.sql", "0011_orders_outbox.sql"]) {
+        await copyFile(path.join(MIGRATIONS_DIR, f), path.join(partial, f));
+      }
+      await migrate(old.db.pool, partial);
+      const result = await migrate(old.db.pool, MIGRATIONS_DIR);
+      expect(result.applied).toEqual(["0011_divisions.sql", "0012_divisions_orders_outbox.sql"]);
+      const policy = await old.db.platform((tx) =>
+        tx.one<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_policies WHERE tablename IN ('outbox', 'purchase_orders') AND policyname = 'division_isolation'",
+        ),
+      );
+      expect(policy?.n).toBe(2);
     } finally {
       await old.drop();
     }
