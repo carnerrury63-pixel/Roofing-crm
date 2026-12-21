@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { loadSampleCatalog } from "@reroof/db";
 import { todayIn } from "@/lib/jobs";
 import { SAMPLE_PRICE_LIST_CSV } from "@/lib/sample-price-list";
-import { currentWorkingUser, friendlyError, inDivision, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, friendlyError, inDivision, safeNext, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,7 @@ export async function POST(request: Request) {
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
   if (!can(user.role, "settings.manage")) return new NextResponse("Forbidden", { status: 403 });
+  const next = safeNext((await request.formData()).get("next"));
   let query = "m=sample";
   try {
     await inDivision(user, async (tx) => {
@@ -25,5 +26,7 @@ export async function POST(request: Request) {
   } catch (e) {
     query = `err=${encodeURIComponent(friendlyError(e, "That didn't work. Try again."))}`;
   }
+  // From a job's Quote section, go straight back there so the quote can be built.
+  if (next.startsWith("/jobs/") && query === "m=sample") return NextResponse.redirect(new URL(next, request.url), 303);
   return NextResponse.redirect(new URL(`/settings/pricing?${query}`, request.url), 303);
 }

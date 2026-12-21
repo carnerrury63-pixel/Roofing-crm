@@ -242,6 +242,14 @@ export function QuotePanel({
               <li key={p}>{p}</li>
             ))}
           </ul>
+          {problems.some((p) => p.includes("shingle options")) && (
+            <form method="post" action="/api/settings/sample-catalog">
+              <input type="hidden" name="next" value={`/jobs/${jobId}#quote`} />
+              <button className="btn btn-primary btn-sm" type="submit">
+                Set up the Highlander and Vista options now
+              </button>
+            </form>
+          )}
         </div>
       )}
       {quote === null && problems.length === 0 && (
