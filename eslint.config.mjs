@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.tsbuildinfo"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.tsbuildinfo", "**/.next/**", "**/next-env.d.ts"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -10,6 +10,11 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
       "no-console": "error",
     },
+  },
+  {
+    // TypeScript checks names itself; this rule doesn't understand TS globals.
+    files: ["**/*.ts", "**/*.tsx"],
+    rules: { "no-undef": "off" },
   },
   {
     // Tests may assert that a row exists.

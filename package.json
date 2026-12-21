@@ -7,15 +7,17 @@
     "node": ">=22"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p apps/web/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "build": "tsc -b && npm run build -w @reroof/web"
   },
   "devDependencies": {
     "@eslint/js": "^9",
@@ -27,5 +29,8 @@
     "typescript": "^5",
     "typescript-eslint": "^8",
     "vitest": "^3"
+  },
+  "overrides": {
+    "postcss": "8.5.35"
   }
 }
