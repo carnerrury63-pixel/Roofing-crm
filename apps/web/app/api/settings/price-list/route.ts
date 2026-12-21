@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       if (!UUID.test(id)) {
         const row = await tx.one<{ id: string }>(
           `INSERT INTO suppliers (name) VALUES ($1)
-           ON CONFLICT (tenant_id, name) DO UPDATE SET active = true RETURNING id`,
+           ON CONFLICT (tenant_id, division, name) DO UPDATE SET active = true RETURNING id`,
           [newSupplier],
         );
         if (row === null) throw new Error("Couldn't add the supplier.");

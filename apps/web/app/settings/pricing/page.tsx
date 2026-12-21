@@ -446,7 +446,11 @@ export default async function PricingPage({ searchParams }: Props) {
             <label className="span-2">
               CSV file from your supplier
               <input name="file" type="file" accept=".csv,text/csv" required />
-              <span className="hint">Columns: item_number, description, unit_price, note, uom</span>
+              <span className="hint">
+                Columns: item_number, description, unit_price, note, uom.{" "}
+                <a href="/api/settings/price-template">Download a blank template</a> ·{" "}
+                <a href="/api/settings/price-template?kind=example">Download the ABC Malarkey example</a>
+              </span>
             </label>
             <label>
               Supplier
