@@ -11,4 +11,9 @@ export default tseslint.config(
       "no-console": "error",
     },
   },
+  {
+    // Tests may assert that a row exists.
+    files: ["**/test/**/*.ts", "test-support/**/*.ts"],
+    rules: { "@typescript-eslint/no-non-null-assertion": "off" },
+  },
 );
