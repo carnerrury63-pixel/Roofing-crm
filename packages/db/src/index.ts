@@ -18,3 +18,5 @@ export {
 export type { CatalogItem, PriceListParse, SendRule, SendRules } from "./catalog.js";
 export type { CrewInvite } from "./crew.js";
 export type { NewTenant } from "./onboarding.js";
+export { createLead, recordStageChange } from "./jobs.js";
+export type { NewLead } from "./jobs.js";
