@@ -10,6 +10,7 @@ import {
   listCrews,
   listPayments,
   fieldActivity,
+  currentInvoice,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -31,6 +32,7 @@ import {
   InstallPanel,
   PaymentsPanel,
   FieldPanel,
+  InvoicePanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -100,6 +102,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     );
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
     const field = await fieldActivity(tx, id);
+    const invoice = await currentInvoice(tx, id);
     return {
       job,
       history,
@@ -114,6 +117,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       crews,
       crewRow,
       field,
+      invoice,
       payments,
     };
   });
@@ -133,6 +137,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crewRow,
     payments,
     field,
+    invoice,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -413,6 +418,14 @@ export default async function JobPage({ params, searchParams }: Props) {
           />
         )}
 
+        {invoice !== null && can(user.role, "prices.view") && (
+          <InvoicePanel
+            invoice={invoice}
+            link={`${origin}/invoice/${invoice.token}`}
+            paidCents={payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0)}
+          />
+        )}
+
         {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
           <PaymentsPanel
             jobId={job.id}
@@ -426,6 +439,11 @@ export default async function JobPage({ params, searchParams }: Props) {
             canRecord={can(user.role, "books.edit")}
             problems={parse<string[]>(query.pp, [])}
             today={today}
+            openForm={
+              (stage === "invoiced" || stage === "depreciation_release") &&
+              job.priceCents !== null &&
+              payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0) < job.priceCents
+            }
           />
         )}
 

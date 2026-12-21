@@ -200,7 +200,7 @@ export async function crewJob(tx: TenantTx, userId: string, jobId: string): Prom
     "SELECT squares, pitch, layers, decking_sheets FROM roof_measurements WHERE job_id = $1 ORDER BY entered_at DESC LIMIT 1",
     [jobId],
   );
-  const po = await tx.one<{ lines: { description?: unknown; quantity?: unknown; unit?: unknown }[] }>(
+  const po = await tx.one<{ lines: { description?: unknown; quantity?: unknown; uom?: unknown }[] }>(
     "SELECT lines FROM purchase_orders WHERE job_id = $1 ORDER BY created_at DESC LIMIT 1",
     [jobId],
   );
@@ -224,7 +224,7 @@ export async function crewJob(tx: TenantTx, userId: string, jobId: string): Prom
     materials: (Array.isArray(po?.lines) ? po.lines : []).map((l) => ({
       description: String(l.description ?? ""),
       quantity: Number(l.quantity ?? 0),
-      unit: String(l.unit ?? ""),
+      unit: String(l.uom ?? ""),
     })),
     steps: steps.map((s) => ({ step: s.step, doneAt: new Date(s.done_at).toISOString(), doneBy: s.name })),
     notes: await fieldNotes(tx, jobId),

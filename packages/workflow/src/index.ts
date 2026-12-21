@@ -168,7 +168,19 @@ export type JobSnapshot = {
   fundingConfirmed: boolean;
   deductibleCollectedOrScheduled: boolean;
   mustHaveSupplementsSent: boolean;
+  /** Install steps the crew checked off on the phone app, out of CREW_STEP_COUNT. */
+  crewStepsDone?: number;
+  /** Money received, not voided, in cents. */
+  paidCents?: number;
 };
+
+/** Install steps on the crew app: tear-off, dry-in, shingles, flashing, cleanup, final walk. */
+export const CREW_STEP_COUNT = 6;
+
+/** What's still owed on the contract, never below zero. */
+export function balanceCents(job: Pick<JobSnapshot, "priceCents" | "paidCents">): number {
+  return Math.max(0, (job.priceCents ?? 0) - (job.paidCents ?? 0));
+}
 
 export type GateSettings = {
   depositRate: number;
@@ -262,6 +274,22 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
       if (!job.supplierAssigned) problems.push("Assign a supplier.");
       if (job.installDate === null) problems.push("Set the install date.");
       break;
+    case "complete": {
+      // The office can finish a job the crew didn't check off on the app; it's flagged, not blocked.
+      const done = job.crewStepsDone ?? 0;
+      if (done < CREW_STEP_COUNT) {
+        warnings.push(`The crew checked off ${done} of ${CREW_STEP_COUNT} install steps on the app.`);
+      }
+      break;
+    }
+    case "invoiced":
+      if (job.priceCents === null) problems.push("The job has no contract price to invoice.");
+      break;
+    case "closed": {
+      const owed = balanceCents(job);
+      if (owed > 0) problems.push(`${formatDollars(owed)} is still owed. Record the final payment first.`);
+      break;
+    }
     default:
       break;
   }

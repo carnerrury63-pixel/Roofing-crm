@@ -18,3 +18,25 @@ export async function withOffer<T>(token: string, fn: (tx: TenantTx) => Promise<
   if (owner === null || !isDivision(owner.division)) return null;
   return db().withTenant(owner.tenant_id, fn, { division: owner.division });
 }
+
+/** Same as withOffer, for a homeowner's invoice link. */
+export async function withInvoice<T>(token: string, fn: (tx: TenantTx) => Promise<T>): Promise<T | null> {
+  if (!TOKEN.test(token)) return null;
+  const owner = await db().platform((tx) =>
+    tx.one<{ tenant_id: string; division: string }>(
+      "SELECT tenant_id, division FROM job_invoices WHERE token = $1 AND voided_at IS NULL",
+      [token],
+    ),
+  );
+  if (owner === null || !isDivision(owner.division)) return null;
+  return db().withTenant(owner.tenant_id, fn, { division: owner.division });
+}
+
+/** The company behind a homeowner link, for its name, colors and logo. */
+export async function tenantOfInvoice(token: string): Promise<string | null> {
+  if (!TOKEN.test(token)) return null;
+  const row = await db().platform((tx) =>
+    tx.one<{ tenant_id: string }>("SELECT tenant_id FROM job_invoices WHERE token = $1", [token]),
+  );
+  return row?.tenant_id ?? null;
+}

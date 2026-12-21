@@ -234,16 +234,27 @@ export async function expiringPriceLists(
 }
 
 export type SendRule = "auto" | "approve";
-export type SendRules = { homeowner_install_dates: SendRule; supplier_po: SendRule; supplier_rep_notice: SendRule };
+export type SendRules = {
+  homeowner_install_dates: SendRule;
+  supplier_po: SendRule;
+  supplier_rep_notice: SendRule;
+  homeowner_invoice: SendRule;
+};
 
 export async function getSendRules(tx: TenantTx): Promise<SendRules> {
-  const row = await tx.one<{ send_rules: SendRules }>("SELECT send_rules FROM tenant_settings");
+  const row = await tx.one<{ send_rules: Partial<SendRules> }>("SELECT send_rules FROM tenant_settings");
   if (row === null) throw new Error("Tenant settings are missing.");
-  return row.send_rules;
+  return {
+    homeowner_install_dates: "auto",
+    supplier_po: "auto",
+    supplier_rep_notice: "auto",
+    homeowner_invoice: "auto",
+    ...row.send_rules,
+  };
 }
 
 export async function setSendRule(tx: TenantTx, key: keyof SendRules, rule: SendRule, actorUserId?: string) {
-  if (!["homeowner_install_dates", "supplier_po", "supplier_rep_notice"].includes(key)) {
+  if (!["homeowner_install_dates", "supplier_po", "supplier_rep_notice", "homeowner_invoice"].includes(key)) {
     throw new Error("Unknown message type.");
   }
   if (rule !== "auto" && rule !== "approve") throw new Error("Choose automatic or approve first.");

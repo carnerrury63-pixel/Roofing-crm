@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  balanceCents,
   canMove,
+  formatDollars,
   insuranceGateProblems,
   MILESTONES,
   milestoneOf,
@@ -196,5 +198,34 @@ describe("milestones and custom statuses", () => {
       'Status "X" is under an unknown stage.',
       'Two statuses use "x".',
     ]);
+  });
+});
+
+describe("finishing a job", () => {
+  it("flags a job completed before the crew checked every step, but allows it", () => {
+    const partly = canMove(job({ stage: "in_progress", crewStepsDone: 4 }), "complete", SETTINGS, TODAY);
+    expect(partly.ok).toBe(true);
+    expect(partly.warnings).toEqual(["The crew checked off 4 of 6 install steps on the app."]);
+    expect(canMove(job({ stage: "in_progress", crewStepsDone: 6 }), "complete", SETTINGS, TODAY).warnings).toEqual([]);
+  });
+
+  it("invoices only a priced job", () => {
+    expect(canMove(job({ stage: "complete", priceCents: null }), "invoiced", SETTINGS, TODAY).problems).toEqual([
+      "The job has no contract price to invoice.",
+    ]);
+    expect(canMove(job({ stage: "complete", priceCents: 2_335_300 }), "invoiced", SETTINGS, TODAY).ok).toBe(true);
+  });
+
+  it("closes only when paid in full", () => {
+    const priced = { stage: "invoiced" as const, priceCents: 2_335_300 };
+    const owed = canMove(job({ ...priced, paidCents: 700_600 }), "closed", SETTINGS, TODAY);
+    expect(owed.problems).toEqual([`${formatDollars(1_634_700)} is still owed. Record the final payment first.`]);
+    expect(canMove(job({ ...priced, paidCents: 2_335_300 }), "closed", SETTINGS, TODAY).ok).toBe(true);
+    expect(balanceCents({ priceCents: 1000, paidCents: 1500 })).toBe(0);
+  });
+
+  it("insurance jobs can go through depreciation release before closing", () => {
+    const ins = job({ track: "insurance", stage: "invoiced" });
+    expect(nextStages(ins)).toEqual(["depreciation_release", "closed", "lost"]);
   });
 });

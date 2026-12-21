@@ -5,7 +5,12 @@ import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-const KEYS: (keyof SendRules)[] = ["homeowner_install_dates", "supplier_po", "supplier_rep_notice"];
+const KEYS: (keyof SendRules)[] = [
+  "homeowner_install_dates",
+  "supplier_po",
+  "supplier_rep_notice",
+  "homeowner_invoice",
+];
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });

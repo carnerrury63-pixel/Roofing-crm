@@ -102,4 +102,9 @@ const RULES = [
   },
   { key: "supplier_po", label: "Purchase order to the supplier", help: "The material order, by email to your rep." },
   { key: "supplier_rep_notice", label: "Text to the supplier rep", help: "A heads-up that a new order is coming." },
+  {
+    key: "homeowner_invoice",
+    label: "Final invoice to the homeowner",
+    help: "The balance due and a link to the invoice, when the job moves to Invoiced.",
+  },
 ] as const;

@@ -32,13 +32,18 @@ export async function loadSnapshot(
     has_measurement: boolean;
     measurement_checked: boolean;
     has_quote: boolean;
+    crew_steps: number;
+    paid_cents: string;
   }>(
     `SELECT j.track, j.stage, to_char(j.contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on,
             j.selected_option_key, j.selections, j.price_cents, j.deposit_verified_cents,
             j.crew_id, j.supplier_id, to_char(j.install_date, 'YYYY-MM-DD') AS install_date,
             s.time_zone, s.pricing->>'depositRate' AS deposit_rate,
             m.id IS NOT NULL AS has_measurement, m.checked_at IS NOT NULL AS measurement_checked,
-            EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id AND q.measurement_id = m.id) AS has_quote
+            EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id AND q.measurement_id = m.id) AS has_quote,
+            (SELECT count(*)::int FROM job_steps st WHERE st.job_id = j.id) AS crew_steps,
+            (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments jp
+              WHERE jp.job_id = j.id AND jp.voided_at IS NULL) AS paid_cents
        FROM jobs j CROSS JOIN tenant_settings s
        LEFT JOIN LATERAL (
          SELECT id, checked_at FROM roof_measurements WHERE job_id = j.id ORDER BY entered_at DESC, id DESC LIMIT 1
@@ -73,6 +78,8 @@ export async function loadSnapshot(
       fundingConfirmed: false,
       deductibleCollectedOrScheduled: false,
       mustHaveSupplementsSent: false,
+      crewStepsDone: row.crew_steps,
+      paidCents: Number(row.paid_cents),
     },
   };
 }

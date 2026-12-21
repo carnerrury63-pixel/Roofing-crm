@@ -347,6 +347,7 @@ const STATUS_LABELS: Record<string, string> = {
 const KIND_LABELS: Record<string, string> = {
   homeowner_install_dates: "Install dates to homeowner",
   supplier_po: "Purchase order to supplier",
+  homeowner_invoice: "Final invoice to homeowner",
   supplier_rep_notice: "Text to supplier rep",
 };
 
@@ -661,7 +662,9 @@ export function PaymentsPanel({
   canRecord,
   problems,
   today,
+  openForm = false,
 }: {
+  openForm?: boolean;
   jobId: string;
   payments: JobPayment[];
   priceCents: number | null;
@@ -740,7 +743,7 @@ export function PaymentsPanel({
         </table>
       )}
       {canRecord && (
-        <details className="redo" open={payments.length === 0 && depositNeededCents !== null}>
+        <details className="redo" open={openForm || (payments.length === 0 && depositNeededCents !== null)}>
           <summary>Record a payment</summary>
           <form className="pay-form" method="post" action={`/api/jobs/${jobId}/payments`}>
             <label>
@@ -898,6 +901,41 @@ export function FieldPanel({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** The final invoice: its number, the live balance, and the homeowner's link to copy. */
+export function InvoicePanel({
+  invoice,
+  link,
+  paidCents,
+}: {
+  invoice: { number: number; amountCents: number; issuedOn: string };
+  link: string;
+  paidCents: number;
+}) {
+  const due = Math.max(0, invoice.amountCents - paidCents);
+  return (
+    <section className="panel span-all" id="invoice">
+      <div className="panel-head">
+        <h2 className="section-title">Invoice {invoice.number}</h2>
+        <span className="muted small">Issued {invoice.issuedOn}</span>
+      </div>
+      <p className={`small ${due === 0 ? "status-ok" : "status-wait"}`}>
+        {due === 0
+          ? `Paid in full (${formatDollars(invoice.amountCents)}). The job can be closed.`
+          : `${formatDollars(due)} still due of ${formatDollars(invoice.amountCents)}. Record the final payment below when it comes in.`}
+      </p>
+      <label className="copy-link">
+        Homeowner&apos;s invoice link: it always shows the current balance
+        <input readOnly value={link} />
+      </label>
+      <p className="small">
+        <a href={link} target="_blank" rel="noreferrer">
+          Open the invoice
+        </a>
+      </p>
     </section>
   );
 }

@@ -2997,3 +2997,128 @@ input.color {
   border-radius: 10px;
   display: block;
 }
+
+/* ---------- Homeowner invoice ---------- */
+.inv {
+  max-width: 560px;
+}
+.inv-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.inv-logo {
+  max-height: 48px;
+  max-width: 200px;
+  object-fit: contain;
+}
+.inv-meta {
+  display: grid;
+  text-align: right;
+  font-size: 14px;
+  color: #64748b;
+}
+.inv-meta strong {
+  color: #0f172a;
+  font-size: 16px;
+}
+.inv-due {
+  margin: 22px 0;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--ho-brand, #16325c);
+  color: var(--ho-brand-text, #fff);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.inv-due strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.inv-due.is-paid {
+  background: #ecfdf5;
+  color: #065f46;
+}
+.inv-to {
+  font-size: 15px;
+}
+.inv-to span,
+.inv-meta span {
+  display: block;
+}
+.inv-to span {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+.inv-lines {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+  font-size: 15px;
+}
+.inv-lines td {
+  padding: 10px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.inv-lines td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-left: 12px;
+}
+.inv-paid td {
+  color: #475569;
+}
+.inv-total td {
+  font-weight: 700;
+  border-bottom: 0;
+  font-size: 17px;
+}
+.ho .inv-how,
+.ho .inv-thanks {
+  font-size: 15px;
+}
+.inv-foot {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: #64748b;
+}
+.inv-print {
+  margin-top: 18px;
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  cursor: pointer;
+}
+@media print {
+  .ho {
+    background: #fff;
+    padding: 0;
+  }
+  .ho-card {
+    border: 0;
+    box-shadow: none;
+    max-width: none;
+  }
+  .inv-print {
+    display: none;
+  }
+  .inv-due {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
