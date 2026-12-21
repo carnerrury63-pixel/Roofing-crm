@@ -11,6 +11,7 @@ import {
   type ShingleOption,
 } from "@reroof/pricing";
 import { activePriceList, importPriceList } from "./catalog.js";
+import { SAMPLE_OPTION_DETAILS } from "./presentation.js";
 import type { TenantTx } from "./tenant-db.js";
 
 // ---------- Measurements ----------
@@ -301,6 +302,14 @@ export async function loadSampleCatalog(
       [o.key, o.label, o.warranty, JSON.stringify(o.items), i],
     );
   }
+  // The sample options come with their product highlights for the presentation.
+  await tx.query(
+    `INSERT INTO presentation_content (content) VALUES ($1)
+     ON CONFLICT (tenant_id, division) DO UPDATE
+       SET content = presentation_content.content || jsonb_build_object('optionDetails', $1::jsonb -> 'optionDetails',
+                                                                     'recommendedOption', 'vista')`,
+    [JSON.stringify({ optionDetails: SAMPLE_OPTION_DETAILS, recommendedOption: "vista" })],
+  );
   return { imported: result.imported };
 }
 

@@ -37,9 +37,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
   });
   if (result === null) return new NextResponse("Not found", { status: 404 });
-  const back = new URL(`/jobs/${id}`, request.url);
-  if (result.ok) back.searchParams.set("m", "chosen");
+  // From the slideshow, go back to its last slide; from the job page, to the choice box.
+  const fromSlides = String(form.get("back") ?? "") === `/jobs/${id}/present`;
+  const back = new URL(fromSlides ? `/jobs/${id}/present` : `/jobs/${id}`, request.url);
+  if (result.ok) back.searchParams.set(fromSlides ? "saved" : "m", fromSlides ? "1" : "chosen");
   else back.searchParams.set("sp", JSON.stringify(result.problems));
-  back.hash = "choice";
+  if (!fromSlides) back.hash = "choice";
   return NextResponse.redirect(back, 303);
 }

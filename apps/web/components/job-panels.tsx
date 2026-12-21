@@ -308,12 +308,21 @@ export function QuotePanel({
           ))}
         </div>
       )}
-      {canQuote && (
-        <form method="post" action={`/api/jobs/${jobId}/quote`} className="form-actions">
-          <button className="btn btn-primary btn-sm" type="submit">
-            {quote === null ? "Build quote" : "Build again"}
-          </button>
-        </form>
+      {(canQuote || (quote !== null && showPrices)) && (
+        <div className="form-actions">
+          {quote !== null && showPrices && (
+            <a className="btn btn-primary btn-sm" href={`/jobs/${jobId}/present`}>
+              Present to homeowner
+            </a>
+          )}
+          {canQuote && (
+            <form method="post" action={`/api/jobs/${jobId}/quote`}>
+              <button className={`btn btn-sm ${quote === null ? "btn-primary" : "btn-quiet"}`} type="submit">
+                {quote === null ? "Build quote" : "Build again"}
+              </button>
+            </form>
+          )}
+        </div>
       )}
     </section>
   );

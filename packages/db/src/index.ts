@@ -116,3 +116,12 @@ export type {
 } from "./calendar.js";
 export { addRep, listReps, refreshSupplierMessages, removeRep } from "./reps.js";
 export type { RepInput, RepResult, SupplierRep } from "./reps.js";
+export {
+  DEFAULT_PRESENTATION,
+  getPresentationContent,
+  mergePresentation,
+  monthlyPaymentCents,
+  SAMPLE_OPTION_DETAILS,
+  savePresentationContent,
+} from "./presentation.js";
+export type { PresentationContent } from "./presentation.js";
