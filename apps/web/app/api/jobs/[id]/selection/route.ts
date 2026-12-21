@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { can } from "@reroof/auth";
+import { COLOR_ROLES, saveSelection, type ColorRole } from "@reroof/db";
+import { mayOpenJob, todayIn } from "@/lib/jobs";
+import { currentUser, db, sameOrigin } from "@/lib/server";
+
+export const dynamic = "force-dynamic";
+
+/** Saves the homeowner's option, colors and signed date. Colors come as color_<option>_<role>. */
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
+  const user = await currentUser();
+  if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
+  const { id } = await params;
+  const form = await request.formData();
+  const optionKey = String(form.get("option") ?? "").slice(0, 40);
+  const colors: Partial<Record<ColorRole, string>> = {};
+  for (const role of COLOR_ROLES) {
+    const v = String(form.get(`color_${optionKey}_${role}`) ?? "").slice(0, 40);
+    if (v) colors[role] = v;
+  }
+  const signedRaw = String(form.get("signed") ?? "").slice(0, 10);
+
+  const result = await db().withTenant(user.tenantId, async (tx) => {
+    if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
+    const stage = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1", [id]);
+    if (stage && !["lead", "needs_measurement", "measured", "presented"].includes(stage.stage)) {
+      return { ok: false as const, problems: ["This job is already sold. Changes after the sale come later."] };
+    }
+    const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
+    return saveSelection(tx, {
+      jobId: id,
+      today: todayIn(tz?.time_zone ?? "America/Chicago"),
+      selection: { optionKey, colors, signedOn: signedRaw === "" ? null : signedRaw },
+      actorUserId: user.userId,
+    });
+  });
+  if (result === null) return new NextResponse("Not found", { status: 404 });
+  const back = new URL(`/jobs/${id}`, request.url);
+  if (result.ok) back.searchParams.set("m", "chosen");
+  else back.searchParams.set("sp", JSON.stringify(result.problems));
+  back.hash = "choice";
+  return NextResponse.redirect(back, 303);
+}

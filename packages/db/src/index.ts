@@ -61,3 +61,15 @@ export type {
   SavedMeasurement,
   SavedQuote,
 } from "./quotes.js";
+export {
+  afterSold,
+  COLOR_ROLE_LABELS,
+  COLOR_ROLES,
+  colorChoices,
+  decideOutbox,
+  jobPurchaseOrders,
+  linesWithColors,
+  listOutbox,
+  saveSelection,
+} from "./sale.js";
+export type { ColorChoice, ColorRole, OutboxItem, PurchaseOrder, Selection, SelectionResult } from "./sale.js";

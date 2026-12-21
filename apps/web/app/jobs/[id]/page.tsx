@@ -1,6 +1,14 @@
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
-import { currentMeasurement, getJob, jobHistory, latestQuote } from "@reroof/db";
+import {
+  colorChoices,
+  currentMeasurement,
+  getJob,
+  jobHistory,
+  jobPurchaseOrders,
+  latestQuote,
+  listOutbox,
+} from "@reroof/db";
 import {
   canMove,
   formatDollars,
@@ -12,7 +20,7 @@ import {
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
-import { MeasurementPanel, QuotePanel } from "@/components/job-panels";
+import { ChoicePanel, MeasurementPanel, OutboxList, PurchaseOrderPanel, QuotePanel } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { db, requireUser, tenantBranding } from "@/lib/server";
@@ -55,10 +63,21 @@ export default async function JobPage({ params, searchParams }: Props) {
     const loaded = await loadSnapshot(tx, id);
     const measurement = await currentMeasurement(tx, id);
     const quote = await latestQuote(tx, id);
-    return { job, history, loaded, measurement, quote };
+    const colors = quote ? await colorChoices(tx, id) : {};
+    const choice = await tx.one<{
+      selected_option_key: string | null;
+      selections: Record<string, string>;
+      contract_signed_on: string | null;
+    }>(
+      "SELECT selected_option_key, selections, to_char(contract_signed_on, 'YYYY-MM-DD') AS contract_signed_on FROM jobs WHERE id = $1",
+      [id],
+    );
+    const orders = await jobPurchaseOrders(tx, id);
+    const outbox = await listOutbox(tx, { jobId: id });
+    return { job, history, loaded, measurement, quote, colors, choice, orders, outbox };
   });
   if (data === null || data.loaded === null) notFound();
-  const { job, history, loaded, measurement, quote } = data;
+  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox } = data;
   const branding = await tenantBranding(user.tenantId);
 
   const stage = job.stage as Stage;
@@ -81,6 +100,8 @@ export default async function JobPage({ params, searchParams }: Props) {
   const quoteProblems = parse<string[]>(query.qp, []);
   const measureErrors = parse<Record<string, string>>(query.me, {});
   const measureTyped = parse<Record<string, string> | null>(query.mv, null);
+  const selectionProblems = parse<string[]>(query.sp, []);
+  const beforeSale = ["lead", "needs_measurement", "measured", "presented"].includes(stage);
   const movedTo = query.to && query.to in STAGE_LABELS ? STAGE_LABELS[query.to as Stage] : null;
   const milestoneLine: readonly Milestone[] = MILESTONES.filter((m) => m !== "cancelled");
 
@@ -99,10 +120,16 @@ export default async function JobPage({ params, searchParams }: Props) {
       }
     >
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
-      {query.m === "moved" && movedTo && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
+      {query.m === "chosen" && <p className="notice notice-ok">Choice saved.</p>}
+      {query.m === "moved" && query.to === "sold" && orders[0] && (
+        <p className="notice notice-ok">
+          Sold. Job #{job.jobNumber} and PO {orders[0].poNumber} are made. Check the outbox below for what goes out.
+        </p>
+      )}
       {query.m === "stale" && (
         <p className="notice notice-error" role="alert">
           Someone else just moved this job. Here&apos;s where it is now.
@@ -266,6 +293,33 @@ export default async function JobPage({ params, searchParams }: Props) {
           problems={quoteProblems}
           timeZone={loaded.timeZone}
         />
+
+        {quote !== null && beforeSale && editable && can(user.role, "prices.view") && (
+          <ChoicePanel
+            jobId={job.id}
+            quote={quote}
+            colors={colors}
+            selectedKey={choice?.selected_option_key ?? null}
+            selections={choice?.selections ?? {}}
+            signedOn={choice?.contract_signed_on ?? null}
+            today={today}
+            problems={selectionProblems}
+          />
+        )}
+
+        {orders.length > 0 && <PurchaseOrderPanel orders={orders} showCosts={can(user.role, "costs.view")} />}
+
+        {outbox.length > 0 && (
+          <section className="panel span-all" id="outbox">
+            <h2 className="section-title">Messages for this job</h2>
+            <OutboxList
+              items={outbox}
+              canDecide={can(user.role, "outbox.approve")}
+              back={`/jobs/${job.id}#outbox`}
+              showJob={false}
+            />
+          </section>
+        )}
 
         <section className="panel span-all">
           <h2 className="section-title">Activity</h2>

@@ -2,9 +2,9 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing";
+type Section = "pipeline" | "new" | "pricing" | "outbox";
 
-const SOON = ["Install calendar", "Outbox", "Crews", "Company settings"];
+const SOON = ["Install calendar", "Crews", "Company settings"];
 
 /** The frame every office screen sits in: sidebar, top bar, then the page. */
 export function Shell({
@@ -35,6 +35,11 @@ export function Shell({
         {can(user.role, "jobs.edit") && (
           <a href="/jobs/new" aria-current={section === "new" ? "page" : undefined}>
             New lead
+          </a>
+        )}
+        {can(user.role, "outbox.approve") && (
+          <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>
+            Outbox
           </a>
         )}
         {can(user.role, "settings.manage") && (

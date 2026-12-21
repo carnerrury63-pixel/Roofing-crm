@@ -1,4 +1,5 @@
-import type { SavedMeasurement, SavedQuote } from "@reroof/db";
+import { COLOR_ROLE_LABELS } from "@reroof/db";
+import type { ColorChoice, OutboxItem, PurchaseOrder, SavedMeasurement, SavedQuote } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 
 const FIELDS = [
@@ -314,6 +315,212 @@ export function QuotePanel({
           </button>
         </form>
       )}
+    </section>
+  );
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  waiting_approval: "Waiting for your OK",
+  ready: "Ready to send",
+  needs_setup: "Needs setup",
+  sent: "Sent",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+const KIND_LABELS: Record<string, string> = {
+  homeowner_install_dates: "Install dates to homeowner",
+  supplier_po: "Purchase order to supplier",
+  supplier_rep_notice: "Text to supplier rep",
+};
+
+export function OutboxList({
+  items,
+  canDecide,
+  back,
+  showJob,
+}: {
+  items: OutboxItem[];
+  canDecide: boolean;
+  back: string;
+  showJob: boolean;
+}) {
+  return (
+    <ul className="outbox">
+      {items.map((o) => (
+        <li key={o.id} className="out-item">
+          <div className="out-head">
+            <strong>{KIND_LABELS[o.kind] ?? o.kind}</strong>
+            <span className={`out-status out-${o.status}`}>{STATUS_LABELS[o.status] ?? o.status}</span>
+          </div>
+          <p className="muted small">
+            {showJob && o.jobId && (
+              <>
+                <a href={`/jobs/${o.jobId}`}>{o.jobLabel}</a> ·{" "}
+              </>
+            )}
+            {o.channel === "sms" ? "Text" : "Email"} to {o.toName}
+            {o.toAddress ? ` (${o.toAddress})` : ""}
+          </p>
+          {o.reason && <p className="small out-reason">{o.reason}</p>}
+          <details className="out-body">
+            <summary>See the message</summary>
+            {o.subject && <p className="small">Subject: {o.subject}</p>}
+            <pre>{o.body}</pre>
+          </details>
+          {canDecide && ["waiting_approval", "ready", "needs_setup"].includes(o.status) && (
+            <div className="out-actions">
+              {o.status === "waiting_approval" && (
+                <form method="post" action="/api/outbox">
+                  <input type="hidden" name="id" value={o.id} />
+                  <input type="hidden" name="decision" value="approve" />
+                  <input type="hidden" name="back" value={back} />
+                  <button className="btn btn-sm btn-primary" type="submit">
+                    Approve
+                  </button>
+                </form>
+              )}
+              <form method="post" action="/api/outbox">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="decision" value="cancel" />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn btn-sm btn-quiet" type="submit">
+                  Don&apos;t send
+                </button>
+              </form>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PurchaseOrderPanel({ orders, showCosts }: { orders: PurchaseOrder[]; showCosts: boolean }) {
+  return (
+    <section className="panel span-all" id="orders">
+      <h2 className="section-title">Material order</h2>
+      {orders.map((po) => (
+        <div key={po.id} className="po">
+          <p className="po-head">
+            <strong>PO {po.poNumber}</strong>
+            <span className="muted small">
+              {po.supplierName}
+              {showCosts ? ` · ${formatDollars(po.totalCents)} before tax` : ""}
+            </span>
+          </p>
+          <table className="lines">
+            <thead>
+              <tr>
+                <th>Item #</th>
+                <th>Description</th>
+                <th className="num">Qty</th>
+                {showCosts && <th className="num">Total</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {po.lines.map((l) => (
+                <tr key={l.role}>
+                  <td className="mono">{l.itemNumber}</td>
+                  <td>{l.description}</td>
+                  <td className="num mono">
+                    {l.quantity} {l.uom}
+                  </td>
+                  {showCosts && <td className="num mono">{formatDollars(l.extendedCents)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function ChoicePanel({
+  jobId,
+  quote,
+  colors,
+  selectedKey,
+  selections,
+  signedOn,
+  today,
+  problems,
+}: {
+  jobId: string;
+  quote: SavedQuote;
+  colors: Record<string, ColorChoice[]>;
+  selectedKey: string | null;
+  selections: Partial<Record<string, string>>;
+  signedOn: string | null;
+  today: string;
+  problems: string[];
+}) {
+  const chosen = selectedKey ?? quote.options[quote.options.length - 1]?.key ?? "";
+  // Show only the color picks for the option that's checked (no script needed).
+  const css = quote.options
+    .map((o) => `.choice:has(input[name="option"][value="${o.key}"]:checked) .colors-${o.key}{display:grid}`)
+    .join("");
+  return (
+    <section className="panel span-all" id="choice">
+      <h2 className="section-title">Homeowner&apos;s choice</h2>
+      <style>{css}</style>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <form className="choice" method="post" action={`/api/jobs/${jobId}/selection`}>
+        <div className="choice-options">
+          {quote.options.map((o) => (
+            <label key={o.key} className="seg-option choice-option">
+              <input type="radio" name="option" value={o.key} defaultChecked={o.key === chosen} />
+              <span>
+                {o.label}
+                <span className="muted small mono"> {formatDollars(o.priceCents)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {quote.options.map((o) => (
+          <div key={o.key} className={`colors colors-${o.key}`}>
+            {(colors[o.key] ?? []).map((c) => (
+              <label key={c.role}>
+                {COLOR_ROLE_LABELS[c.role]}
+                <select
+                  name={`color_${o.key}_${c.role}`}
+                  defaultValue={o.key === selectedKey ? (selections[c.role] ?? "") : ""}
+                >
+                  <option value="">
+                    {c.role === "field"
+                      ? "Pick a color…"
+                      : c.role === "hipRidge"
+                        ? "Match the shingle"
+                        : "Same as quoted"}
+                  </option>
+                  {c.choices.map((x) => (
+                    <option key={x.itemNumber} value={x.itemNumber}>
+                      {x.description}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        ))}
+        <label className="signed">
+          Contract signed on <span className="hint">leave blank until it&apos;s signed</span>
+          <input type="date" name="signed" max={today} defaultValue={signedOn ?? ""} />
+        </label>
+        <div className="form-actions">
+          <button className="btn btn-primary btn-sm" type="submit">
+            Save choice
+          </button>
+        </div>
+      </form>
     </section>
   );
 }

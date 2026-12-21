@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { recordStageChange } from "@reroof/db";
+import { afterSold, recordStageChange } from "@reroof/db";
 import { canMove, STAGE_LABELS, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { currentUser, db, sameOrigin } from "@/lib/server";
@@ -35,6 +35,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const check = canMove(loaded.snapshot, to, loaded.settings, todayIn(loaded.timeZone));
     if (!check.ok) return { kind: "blocked" as const, problems: check.problems };
     await recordStageChange(tx, { jobId: id, from, to, warnings: check.warnings, actorUserId: user.userId });
+    // Sold sets off the order: the PO and the messages to the supplier, rep and homeowner.
+    if (to === "sold") await afterSold(tx, { jobId: id, actorUserId: user.userId });
     return { kind: "moved" as const };
   });
 
