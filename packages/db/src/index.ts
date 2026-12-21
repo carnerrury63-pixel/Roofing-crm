@@ -145,3 +145,7 @@ export {
 export type { CompanyFields, CompanyProfile, SetupStep, StoryQuestionId } from "./profile.js";
 export { inviteTeamMember, listTeam, OFFICE_ROLES, updateTeamMember } from "./team.js";
 export type { OfficeRole, TeamInvite, TeamInviteResult, TeamMember } from "./team.js";
+export { assignCrew, coiStatus, listCrews, removeCrewMember, retireCrew, saveCrew } from "./crews.js";
+export type { CoiStatus, CrewInput, CrewSummary } from "./crews.js";
+export { listPayments, PAYMENT_KINDS, PAYMENT_METHODS, recordPayment, voidPayment } from "./payments.js";
+export type { JobPayment, PaymentInput, PaymentKind, PaymentMethod } from "./payments.js";

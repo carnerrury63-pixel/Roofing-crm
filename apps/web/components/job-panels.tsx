@@ -1,5 +1,13 @@
-import { COLOR_ROLE_LABELS, dayLabel } from "@reroof/db";
-import type { ColorChoice, InstallOffer, OutboxItem, PurchaseOrder, SavedMeasurement, SavedQuote } from "@reroof/db";
+import { COLOR_ROLE_LABELS, dayLabel, PAYMENT_KINDS, PAYMENT_METHODS } from "@reroof/db";
+import type {
+  ColorChoice,
+  InstallOffer,
+  JobPayment,
+  OutboxItem,
+  PurchaseOrder,
+  SavedMeasurement,
+  SavedQuote,
+} from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 
 const FIELDS = [
@@ -541,6 +549,7 @@ export function InstallPanel({
   link,
   canOffer,
   problem,
+  children,
 }: {
   jobId: string;
   installDate: string | null;
@@ -548,6 +557,7 @@ export function InstallPanel({
   link: string | null;
   canOffer: boolean;
   problem: string | null;
+  children?: React.ReactNode;
 }) {
   const live = offer !== null && !offer.cancelled && offer.pickedDay === null && offer.expiresAt.getTime() > Date.now();
   return (
@@ -593,12 +603,189 @@ export function InstallPanel({
           )}
         </>
       )}
+      {children}
       {canOffer && !offer?.pickedDay && (
         <form method="post" action={`/api/jobs/${jobId}/dates`} className="form-actions">
           <button className="btn btn-sm btn-quiet" type="submit">
             {offer ? "Send new dates" : "Offer install dates"}
           </button>
         </form>
+      )}
+    </section>
+  );
+}
+
+export function CrewPicker({
+  jobId,
+  crews,
+  crewId,
+  problem,
+}: {
+  jobId: string;
+  crews: { id: string; name: string; coi: string }[];
+  crewId: string | null;
+  problem: string | null;
+}) {
+  return (
+    <form className="crew-pick" method="post" action={`/api/jobs/${jobId}/crew`}>
+      <label>
+        Crew
+        <select name="crew" defaultValue={crewId ?? ""}>
+          <option value="">No crew yet</option>
+          {crews.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {c.coi === "expired" ? " (insurance expired)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="btn btn-quiet btn-sm" type="submit">
+        Save crew
+      </button>
+      {crews.length === 0 && (
+        <span className="muted small">
+          Add crews on the <a href="/crews">Crews</a> page.
+        </span>
+      )}
+      {problem && <span className="field-error">{problem}</span>}
+    </form>
+  );
+}
+
+export function PaymentsPanel({
+  jobId,
+  payments,
+  priceCents,
+  depositNeededCents,
+  canRecord,
+  problems,
+  today,
+}: {
+  jobId: string;
+  payments: JobPayment[];
+  priceCents: number | null;
+  depositNeededCents: number | null;
+  canRecord: boolean;
+  problems: string[];
+  today: string;
+}) {
+  const received = payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0);
+  const deposits = payments.filter((p) => !p.voided && p.kind === "deposit").reduce((s, p) => s + p.amountCents, 0);
+  return (
+    <section className="panel span-all" id="payments">
+      <div className="panel-head">
+        <h2 className="section-title">Payments</h2>
+        <span className="muted small">
+          {formatDollars(received)} received
+          {priceCents !== null
+            ? ` of ${formatDollars(priceCents)} · ${formatDollars(Math.max(0, priceCents - received))} left`
+            : ""}
+        </span>
+      </div>
+      {depositNeededCents !== null && (
+        <p className={`small ${deposits >= depositNeededCents ? "status-ok" : "status-wait"}`}>
+          {deposits >= depositNeededCents
+            ? `Deposit received (${formatDollars(deposits)}). The job can move to Ready to schedule.`
+            : `Deposit needed to schedule: ${formatDollars(depositNeededCents)}. Received so far: ${formatDollars(deposits)}.`}
+        </p>
+      )}
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {payments.length > 0 && (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>For</th>
+              <th>How</th>
+              <th>Reference</th>
+              <th className="num">Amount</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {payments.map((p) => (
+              <tr key={p.id} className={p.voided ? "voided" : undefined}>
+                <td>{p.receivedOn}</td>
+                <td>{PAYMENT_KINDS[p.kind]}</td>
+                <td>{PAYMENT_METHODS[p.method]}</td>
+                <td>{p.reference}</td>
+                <td className="num mono">{formatDollars(p.amountCents)}</td>
+                <td className="num">
+                  {p.voided ? (
+                    <span className="muted small">Voided</span>
+                  ) : (
+                    canRecord && (
+                      <form method="post" action={`/api/jobs/${jobId}/payments`}>
+                        <input type="hidden" name="action" value="void" />
+                        <input type="hidden" name="payment" value={p.id} />
+                        <button className="link-btn" type="submit">
+                          Void
+                        </button>
+                      </form>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {canRecord && (
+        <details className="redo" open={payments.length === 0 && depositNeededCents !== null}>
+          <summary>Record a payment</summary>
+          <form className="pay-form" method="post" action={`/api/jobs/${jobId}/payments`}>
+            <label>
+              Amount
+              <span className="unit-input">
+                <input name="amount" inputMode="decimal" required maxLength={14} placeholder="0.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              For
+              <select name="kind" defaultValue={deposits > 0 ? "progress" : "deposit"}>
+                {Object.entries(PAYMENT_KINDS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              How
+              <select name="method" defaultValue="check">
+                {Object.entries(PAYMENT_METHODS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Received
+              <input name="received" type="date" max={today} defaultValue={today} required />
+            </label>
+            <label>
+              Check # or note <span className="hint">optional</span>
+              <input name="reference" maxLength={80} />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-sm" type="submit">
+                Record payment
+              </button>
+            </div>
+          </form>
+          <p className="muted small">Taking card and bank payments in the app comes with payment processing, later.</p>
+        </details>
       )}
     </section>
   );

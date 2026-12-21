@@ -7,6 +7,8 @@ import {
   jobHistory,
   jobPurchaseOrders,
   latestOffer,
+  listCrews,
+  listPayments,
   latestQuote,
   listOutbox,
 } from "@reroof/db";
@@ -17,13 +19,16 @@ import {
   MILESTONES,
   milestoneOf,
   nextStages,
+  requiredDepositCents,
   STAGE_LABELS,
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
 import {
   ChoicePanel,
+  CrewPicker,
   InstallPanel,
+  PaymentsPanel,
   MeasurementPanel,
   OutboxList,
   PurchaseOrderPanel,
@@ -84,10 +89,33 @@ export default async function JobPage({ params, searchParams }: Props) {
     const orders = await jobPurchaseOrders(tx, id);
     const outbox = await listOutbox(tx, { jobId: id });
     const offer = await latestOffer(tx, id);
-    return { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer };
+    const crews = can(user.role, "schedule.manage")
+      ? await listCrews(tx, todayIn(loaded?.timeZone ?? "America/Chicago"))
+      : [];
+    const crewRow = await tx.one<{ crew_id: string | null; crew_name: string | null }>(
+      "SELECT j.crew_id, c.name AS crew_name FROM jobs j LEFT JOIN crews c ON c.id = j.crew_id WHERE j.id = $1",
+      [id],
+    );
+    const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
+    return {
+      job,
+      history,
+      loaded,
+      measurement,
+      quote,
+      colors,
+      choice,
+      orders,
+      outbox,
+      offer,
+      crews,
+      crewRow,
+      payments,
+    };
   });
   if (data === null || data.loaded === null) notFound();
-  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer } = data;
+  const { job, history, loaded, measurement, quote, colors, choice, orders, outbox, offer, crews, crewRow, payments } =
+    data;
   const branding = await tenantBranding(user.tenantId);
 
   const stage = job.stage as Stage;
@@ -135,6 +163,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "chosen" && <p className="notice notice-ok">Choice saved.</p>}
+      {query.m === "crew" && <p className="notice notice-ok">Crew saved.</p>}
+      {query.m === "paid" && <p className="notice notice-ok">Payment recorded.</p>}
+      {query.m === "voided" && <p className="notice notice-ok">Payment voided. It stays in the history.</p>}
       {query.m === "dates" && (
         <p className="notice notice-ok">New install dates are ready. The old link stopped working.</p>
       )}
@@ -341,6 +372,33 @@ export default async function JobPage({ params, searchParams }: Props) {
             link={offer ? `${origin}/pick/${offer.token}` : null}
             canOffer={can(user.role, "schedule.manage") && stage !== "closed"}
             problem={query.dp ?? null}
+          >
+            {can(user.role, "schedule.manage") ? (
+              <CrewPicker
+                jobId={job.id}
+                crews={crews.map((c) => ({ id: c.id, name: c.name, coi: c.coi }))}
+                crewId={crewRow?.crew_id ?? null}
+                problem={query.cp ?? null}
+              />
+            ) : (
+              <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
+            )}
+          </InstallPanel>
+        )}
+
+        {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
+          <PaymentsPanel
+            jobId={job.id}
+            payments={payments}
+            priceCents={job.priceCents}
+            depositNeededCents={
+              job.track === "retail" && job.priceCents !== null && ["sold"].includes(stage)
+                ? requiredDepositCents({ priceCents: job.priceCents }, loaded.settings)
+                : null
+            }
+            canRecord={can(user.role, "books.edit")}
+            problems={parse<string[]>(query.pp, [])}
+            today={today}
           />
         )}
 

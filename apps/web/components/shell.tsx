@@ -2,9 +2,9 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
-type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "setup" | "search" | "more";
+type Section = "pipeline" | "new" | "pricing" | "outbox" | "calendar" | "crews" | "setup" | "search" | "more";
 
-const SOON = ["Crews"];
+const SOON: string[] = [];
 
 const icon = {
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
@@ -75,6 +75,7 @@ export function Shell({
   const canPrice = can(user.role, "settings.manage");
   const canOutbox = can(user.role, "outbox.approve");
   const canCalendar = can(user.role, "schedule.manage");
+  const canCrews = can(user.role, "crew.manage");
 
   return (
     <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
@@ -124,6 +125,11 @@ export function Shell({
             Install calendar
           </a>
         )}
+        {canCrews && (
+          <a href="/crews" aria-current={section === "crews" ? "page" : undefined}>
+            Crews
+          </a>
+        )}
         {canPrice && (
           <a href="/settings/pricing" aria-current={section === "pricing" ? "page" : undefined}>
             Pricing
@@ -134,12 +140,16 @@ export function Shell({
             Company setup
           </a>
         )}
-        <p className="side-label">Coming next</p>
-        <ul className="side-soon">
-          {SOON.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
+        {SOON.length > 0 && (
+          <>
+            <p className="side-label">Coming next</p>
+            <ul className="side-soon">
+              {SOON.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </>
+        )}
         <div className="side-foot">
           <span className="side-user">
             {user.name}
@@ -211,7 +221,11 @@ export function Shell({
         <a
           href="/more"
           aria-current={
-            section === "more" || section === "pricing" || section === "calendar" || section === "setup"
+            section === "more" ||
+            section === "pricing" ||
+            section === "calendar" ||
+            section === "crews" ||
+            section === "setup"
               ? "page"
               : undefined
           }

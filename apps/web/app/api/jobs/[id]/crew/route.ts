@@ -1,0 +1,27 @@
+import { NextResponse } from "next/server";
+import { can } from "@reroof/auth";
+import { assignCrew } from "@reroof/db";
+import { mayOpenJob, UUID } from "@/lib/jobs";
+import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  if (!can(user.role, "schedule.manage")) return new NextResponse("Forbidden", { status: 403 });
+  const { id } = await params;
+  const form = await request.formData();
+  const crew = String(form.get("crew") ?? "");
+  const problem = await inDivision(user, async (tx) => {
+    if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) {
+      return "That job wasn't found.";
+    }
+    return assignCrew(tx, { jobId: id, crewId: UUID.test(crew) ? crew : null, actorUserId: user.userId });
+  });
+  const url = new URL(`/jobs/${id}`, request.url);
+  url.searchParams.set(problem ? "cp" : "m", problem ?? "crew");
+  url.hash = "install";
+  return NextResponse.redirect(url, 303);
+}

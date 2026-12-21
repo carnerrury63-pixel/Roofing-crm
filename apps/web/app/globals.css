@@ -2568,3 +2568,69 @@ input.color {
   font-size: 14px;
   color: var(--text-strong);
 }
+
+.crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 14px;
+}
+.coi {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.coi-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.coi-soon {
+  background: #2b2410;
+  color: #fcd34d;
+}
+.coi-expired {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.crew-members {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.crew-members li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.crew-members .pill {
+  margin-left: 6px;
+}
+.crew-pick {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.crew-pick label {
+  flex: 0 1 280px;
+}
+.pay-form {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+.lines tr.voided td {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.lines tr.voided td:last-child {
+  text-decoration: none;
+}

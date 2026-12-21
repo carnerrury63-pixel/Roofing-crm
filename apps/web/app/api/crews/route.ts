@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+import { can } from "@reroof/auth";
+import { inviteCrewMember, removeCrewMember, retireCrew, saveCrew } from "@reroof/db";
+import { UUID } from "@/lib/jobs";
+import { currentWorkingUser, db, friendlyError, inDivision, sameOrigin } from "@/lib/server";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  if (!can(user.role, "crew.manage")) return new NextResponse("Forbidden", { status: 403 });
+  const f = await request.formData();
+  const t = (k: string, max = 200) => String(f.get(k) ?? "").slice(0, max);
+  const back = (q: Record<string, string>) => {
+    const url = new URL("/crews", request.url);
+    for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
+    return NextResponse.redirect(url, 303);
+  };
+  const crewId = t("crew", 40);
+
+  switch (t("action", 20)) {
+    case "save": {
+      const result = await inDivision(user, (tx) =>
+        saveCrew(
+          tx,
+          {
+            ...(UUID.test(crewId) ? { id: crewId } : {}),
+            name: t("name", 80),
+            isSubcontractor: f.get("sub") !== "no",
+            phone: t("phone", 30),
+            coiExpiresOn: t("coi", 10),
+            notes: t("notes", 500),
+          },
+          user.userId,
+        ),
+      );
+      return result.ok ? back({ m: "saved" }) : back({ e: JSON.stringify(result.problems) });
+    }
+    case "retire":
+      if (UUID.test(crewId)) await inDivision(user, (tx) => retireCrew(tx, crewId));
+      return back({ m: "retired" });
+    case "member": {
+      if (!UUID.test(crewId)) return back({ e: JSON.stringify(["Pick the crew."]) });
+      try {
+        // A crew can only be one of this division's: inDivision checks it exists here first.
+        const ok = await inDivision(user, (tx) => tx.one("SELECT 1 FROM crews WHERE id = $1 AND active", [crewId]));
+        if (ok === null) return back({ e: JSON.stringify(["That crew wasn't found."]) });
+        await inviteCrewMember(db(), {
+          tenantId: user.tenantId,
+          crewId,
+          name: t("name", 80),
+          phone: t("phone", 30),
+          isLead: f.get("lead") === "1",
+          locale: f.get("locale") === "es" ? "es" : "en",
+          invitedBy: user.userId,
+        });
+        return back({ m: "member" });
+      } catch (e) {
+        return back({ e: JSON.stringify([friendlyError(e, "That person couldn't be added.")]) });
+      }
+    }
+    case "remove-member": {
+      const member = t("user", 40);
+      if (UUID.test(crewId) && UUID.test(member)) await inDivision(user, (tx) => removeCrewMember(tx, crewId, member));
+      return back({ m: "removed" });
+    }
+  }
+  return new NextResponse("Bad request", { status: 400 });
+}

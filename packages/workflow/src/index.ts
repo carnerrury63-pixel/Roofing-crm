@@ -188,8 +188,12 @@ export function formatDollars(cents: number): string {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
-function requiredDepositCents(job: JobSnapshot, settings: GateSettings): number {
-  return job.priceCents === null ? Infinity : Math.round(job.priceCents * settings.depositRate);
+/** Rounded to the whole dollar, the same way the quote shows the deposit. */
+export function requiredDepositCents(
+  job: Pick<JobSnapshot, "priceCents">,
+  settings: Pick<GateSettings, "depositRate">,
+): number {
+  return job.priceCents === null ? Infinity : Math.round((job.priceCents * settings.depositRate) / 100) * 100;
 }
 
 /** The insurance production gate: five items, each in plain words when missing. */

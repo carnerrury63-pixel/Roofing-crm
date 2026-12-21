@@ -1,0 +1,126 @@
+import type { TenantTx } from "./tenant-db.js";
+
+export const PAYMENT_KINDS = {
+  deposit: "Deposit",
+  progress: "Progress payment",
+  final: "Final payment",
+  insurance: "Insurance check",
+  deductible: "Deductible",
+  other: "Other",
+} as const;
+export const PAYMENT_METHODS = {
+  check: "Check",
+  cash: "Cash",
+  card: "Card",
+  ach: "Bank transfer (ACH)",
+  financing: "Financing funded",
+  insurance_check: "Insurance check",
+  other: "Other",
+} as const;
+export type PaymentKind = keyof typeof PAYMENT_KINDS;
+export type PaymentMethod = keyof typeof PAYMENT_METHODS;
+
+export type JobPayment = {
+  id: string;
+  kind: PaymentKind;
+  method: PaymentMethod;
+  amountCents: number;
+  receivedOn: string;
+  reference: string;
+  recordedByName: string | null;
+  voided: boolean;
+};
+
+export async function listPayments(tx: TenantTx, jobId: string): Promise<JobPayment[]> {
+  const rows = await tx.query<{
+    id: string;
+    kind: PaymentKind;
+    method: PaymentMethod;
+    amount_cents: number;
+    received_on: string;
+    reference: string;
+    name: string | null;
+    voided: boolean;
+  }>(
+    `SELECT p.id, p.kind, p.method, p.amount_cents, to_char(p.received_on, 'YYYY-MM-DD') AS received_on, p.reference,
+            u.name, p.voided_at IS NOT NULL AS voided
+       FROM job_payments p LEFT JOIN users u ON u.id = p.recorded_by
+      WHERE p.job_id = $1 ORDER BY p.received_on, p.created_at`,
+    [jobId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    method: r.method,
+    amountCents: r.amount_cents,
+    receivedOn: r.received_on,
+    reference: r.reference,
+    recordedByName: r.name,
+    voided: r.voided,
+  }));
+}
+
+/** Keeps the job's verified deposit equal to the deposits on file (voided ones don't count). */
+async function syncDeposit(tx: TenantTx, jobId: string): Promise<void> {
+  await tx.query(
+    `UPDATE jobs SET deposit_verified_cents = COALESCE((SELECT sum(amount_cents) FROM job_payments
+       WHERE job_id = $1 AND kind = 'deposit' AND voided_at IS NULL), 0), updated_at = now() WHERE id = $1`,
+    [jobId],
+  );
+}
+
+export type PaymentInput = {
+  jobId: string;
+  kind: string;
+  method: string;
+  amount: string;
+  receivedOn: string;
+  reference: string;
+};
+
+/** Records money received on a job. Amounts are typed like "7,186.00". */
+export async function recordPayment(
+  tx: TenantTx,
+  input: PaymentInput,
+  options: { today: string; actorUserId?: string },
+): Promise<string[]> {
+  const problems: string[] = [];
+  if (!(input.kind in PAYMENT_KINDS)) problems.push("Pick what the payment is for.");
+  if (!(input.method in PAYMENT_METHODS)) problems.push("Pick how it was paid.");
+  const text = input.amount.replace(/[$,\s]/g, "");
+  const cents = /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : NaN;
+  if (!(cents > 0 && cents <= 100_000_000)) problems.push("Enter the amount, like 7,186.00.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn) || input.receivedOn > options.today) {
+    problems.push("Pick the day it was received (not in the future).");
+  }
+  if (problems.length > 0) return problems;
+  const job = await tx.one("SELECT 1 FROM jobs WHERE id = $1", [input.jobId]);
+  if (job === null) return ["That job wasn't found."];
+  await tx.query(
+    `INSERT INTO job_payments (job_id, kind, method, amount_cents, received_on, reference, recorded_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      input.jobId,
+      input.kind,
+      input.method,
+      cents,
+      input.receivedOn,
+      input.reference.trim().slice(0, 80),
+      options.actorUserId ?? null,
+    ],
+  );
+  await syncDeposit(tx, input.jobId);
+  return [];
+}
+
+/** Voids a payment entered by mistake. It stays in the history, crossed out. */
+export async function voidPayment(
+  tx: TenantTx,
+  input: { jobId: string; paymentId: string; actorUserId: string },
+): Promise<void> {
+  await tx.query(
+    "UPDATE job_payments SET voided_at = now(), voided_by = $3 WHERE id = $1 AND job_id = $2 AND voided_at IS NULL",
+    [input.paymentId, input.jobId, input.actorUserId],
+  );
+  await syncDeposit(tx, input.jobId);
+}

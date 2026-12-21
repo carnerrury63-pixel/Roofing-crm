@@ -143,8 +143,10 @@ export async function calendarDays(tx: TenantTx, from: string, days: number): Pr
     ),
     tx.query<{ day: string; job_id: string; label: string }>(
       `SELECT to_char(j.install_date, 'YYYY-MM-DD') AS day, j.id AS job_id,
-              COALESCE('#' || j.job_number::text || ' ', '') || c.name || ' · ' || p.city AS label
+              COALESCE('#' || j.job_number::text || ' ', '') || c.name || ' · ' || p.city
+                || COALESCE(' · ' || cr.name, '') AS label
          FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN properties p ON p.id = j.property_id
+         LEFT JOIN crews cr ON cr.id = j.crew_id
         WHERE j.install_date BETWEEN $1 AND $2 AND j.stage NOT IN ('lost')
         ORDER BY j.job_number NULLS LAST`,
       [from, to],
