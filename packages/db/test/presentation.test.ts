@@ -38,7 +38,12 @@ describe("presentation wording", () => {
   });
 
   it("ignores broken saved values instead of showing them", () => {
-    const merged = mergePresentation({ whyPoints: "oops", financeExampleApr: 9.99, financeTermsMonths: [0], welcomeTitle: " " });
+    const merged = mergePresentation({
+      whyPoints: "oops",
+      financeExampleApr: 9.99,
+      financeTermsMonths: [0],
+      welcomeTitle: " ",
+    });
     expect(merged.whyPoints).toEqual(DEFAULT_PRESENTATION.whyPoints);
     expect(merged.financeExampleApr).toBe(DEFAULT_PRESENTATION.financeExampleApr);
     expect(merged.financeTermsMonths).toEqual(DEFAULT_PRESENTATION.financeTermsMonths);
