@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createDatabase, type Database } from "@reroof/db";
+import { createDatabase, type Database, type Division, type TenantTx } from "@reroof/db";
 import { readSession, type SessionUser } from "@reroof/auth";
 import { resolveBranding, type Branding } from "@reroof/theme";
 
@@ -24,11 +24,39 @@ export async function currentUser(): Promise<SessionUser | null> {
   return readSession(db(), token);
 }
 
-/** For pages that need a signed-in person. */
-export async function requireUser(): Promise<SessionUser> {
+/** A signed-in person who is working inside one division. */
+export type WorkingUser = SessionUser & { division: Division };
+
+function isWorking(user: SessionUser | null): user is WorkingUser {
+  return user !== null && user.division !== null;
+}
+
+/** For API routes: the signed-in person, only once they're inside a division. */
+export async function currentWorkingUser(): Promise<WorkingUser | null> {
+  const user = await currentUser();
+  return isWorking(user) ? user : null;
+}
+
+/** For pages that need a signed-in person, before a division is picked (the picker itself). */
+export async function requireSignedIn(): Promise<SessionUser> {
   const user = await currentUser();
   if (user === null) redirect("/login");
   return user;
+}
+
+/** For every working screen: signed in and inside a division, or sent to log in / pick one. */
+export async function requireUser(): Promise<WorkingUser> {
+  const user = await requireSignedIn();
+  if (!isWorking(user)) redirect(user.divisions.length === 0 ? "/divisions?none=1" : "/divisions");
+  return user;
+}
+
+/**
+ * The only way screens read or write division data: one transaction limited to the
+ * signed-in company AND the division the person is working in.
+ */
+export function inDivision<T>(user: WorkingUser, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+  return db().withTenant(user.tenantId, fn, { division: user.division });
 }
 
 export async function tenantBranding(tenantId: string): Promise<Branding> {
@@ -78,12 +106,16 @@ export async function userAgent(): Promise<string | undefined> {
   return (await headers()).get("user-agent") ?? undefined;
 }
 
-/** People who can be the salesperson on a job: active office roles, not crew. */
-export async function salesPeople(tenantId: string): Promise<{ id: string; name: string }[]> {
-  return db().withTenant(tenantId, (tx) =>
+/** People who can be the salesperson on a job in this division: active office roles with access to it. */
+export async function salesPeople(user: WorkingUser): Promise<{ id: string; name: string }[]> {
+  return inDivision(user, (tx) =>
     tx.query<{ id: string; name: string }>(
-      `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id
-        WHERE m.role IN ('owner', 'manager', 'sales') AND m.status = 'active' ORDER BY u.name`,
+      `SELECT u.id, u.name FROM memberships m
+         JOIN users u ON u.id = m.user_id
+         JOIN membership_divisions md ON md.tenant_id = m.tenant_id AND md.user_id = m.user_id
+        WHERE m.role IN ('owner', 'manager', 'sales') AND m.status = 'active'
+          AND md.division = app.current_division()
+        ORDER BY u.name`,
     ),
   );
 }
@@ -92,4 +124,10 @@ export async function salesPeople(tenantId: string): Promise<{ id: string; name:
 export function friendlyError(e: unknown, fallback: string): string {
   if (e instanceof Error && !("code" in e)) return e.message.slice(0, 300);
   return fallback;
+}
+
+/** A same-site path to go to after an action; anything else falls back to home. */
+export function safeNext(raw: unknown): string {
+  const value = typeof raw === "string" ? raw : "";
+  return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value.slice(0, 300) : "/";
 }

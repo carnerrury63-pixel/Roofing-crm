@@ -1,5 +1,15 @@
-export { createDatabase, TenantAccessError } from "./tenant-db.js";
-export type { Database, PlatformTx, TenantTx } from "./tenant-db.js";
+export { createDatabase, DIVISION_LABELS, DIVISIONS, isDivision, TenantAccessError } from "./tenant-db.js";
+export type { Database, Division, PlatformTx, TenantOptions, TenantTx } from "./tenant-db.js";
+export {
+  activeDivisions,
+  disableDivision,
+  enableDivision,
+  grantDivision,
+  revokeDivision,
+  searchAllDivisions,
+  setCrossDivisionSearch,
+} from "./divisions.js";
+export type { DivisionInfo, DivisionSearchResult } from "./divisions.js";
 export { migrate } from "./migrate.js";
 export type { MigrationResult } from "./migrate.js";
 export { allocateJobNumber, FIRST_JOB_NUMBER } from "./job-numbers.js";

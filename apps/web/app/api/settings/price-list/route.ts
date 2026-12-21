@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { importPriceList } from "@reroof/db";
 import { UUID } from "@/lib/jobs";
-import { currentUser, db, friendlyError, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, friendlyError, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +11,8 @@ const MAX_BYTES = 2_000_000;
 /** Loads a new price list version for a supplier from a CSV file. A file with errors is refused whole. */
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
-  const user = await currentUser();
-  if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const user = await currentWorkingUser();
+  if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
   if (!can(user.role, "settings.manage")) return new NextResponse("Forbidden", { status: 403 });
   const back = (query: string) => NextResponse.redirect(new URL(`/settings/pricing?${query}#upload`, request.url), 303);
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   }
   const csv = await file.text();
   try {
-    const result = await db().withTenant(user.tenantId, async (tx) => {
+    const result = await inDivision(user, async (tx) => {
       let id = supplierId;
       if (!UUID.test(id)) {
         const row = await tx.one<{ id: string }>(

@@ -23,7 +23,7 @@ import {
 import { ChoicePanel, MeasurementPanel, OutboxList, PurchaseOrderPanel, QuotePanel } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
-import { db, requireUser, tenantBranding } from "@/lib/server";
+import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +55,7 @@ export default async function JobPage({ params, searchParams }: Props) {
   if (!UUID.test(id)) notFound();
   const query = await searchParams;
 
-  const data = await db().withTenant(user.tenantId, async (tx) => {
+  const data = await inDivision(user, async (tx) => {
     const job = await getJob(tx, id);
     if (job === null) return null;
     if (!can(user.role, "jobs.view_all") && job.salesRepId !== user.userId) return null;
@@ -273,26 +273,39 @@ export default async function JobPage({ params, searchParams }: Props) {
           </dl>
         </section>
 
-        <MeasurementPanel
-          jobId={job.id}
-          measurement={measurement}
-          editable={editable && stage !== "lost" && stage !== "closed"}
-          canCheck={editable && can(user.role, "jobs.view_all")}
-          errors={measureErrors}
-          typed={measureTyped}
-          timeZone={loaded.timeZone}
-        />
+        {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
+        {user.division === "roofing" ? (
+          <>
+            <MeasurementPanel
+              jobId={job.id}
+              measurement={measurement}
+              editable={editable && stage !== "lost" && stage !== "closed"}
+              canCheck={editable && can(user.role, "jobs.view_all")}
+              errors={measureErrors}
+              typed={measureTyped}
+              timeZone={loaded.timeZone}
+            />
 
-        <QuotePanel
-          jobId={job.id}
-          quote={quote}
-          stale={quote !== null && measurement !== null && quote.measurementId !== measurement.id}
-          canQuote={can(user.role, "quotes.create") && measurement?.checkedAt != null && stage !== "lost"}
-          showPrices={can(user.role, "prices.view")}
-          showCosts={can(user.role, "costs.view")}
-          problems={quoteProblems}
-          timeZone={loaded.timeZone}
-        />
+            <QuotePanel
+              jobId={job.id}
+              quote={quote}
+              stale={quote !== null && measurement !== null && quote.measurementId !== measurement.id}
+              canQuote={can(user.role, "quotes.create") && measurement?.checkedAt != null && stage !== "lost"}
+              showPrices={can(user.role, "prices.view")}
+              showCosts={can(user.role, "costs.view")}
+              problems={quoteProblems}
+              timeZone={loaded.timeZone}
+            />
+          </>
+        ) : (
+          <section className="panel span-all">
+            <h2 className="section-title">Room scans and estimate</h2>
+            <p className="muted small">
+              Scan rooms with the iPhone scanner app to measure walls, floors, doors and windows. The estimate for
+              paint, drywall, flooring, trim, tile and doors shows up here. Coming next.
+            </p>
+          </section>
+        )}
 
         {quote !== null && beforeSale && editable && can(user.role, "prices.view") && (
           <ChoicePanel

@@ -282,7 +282,7 @@ export async function loadSampleCatalog(
   if (existing !== null) throw new Error("Shingle options are already set up.");
   const supplier = await tx.one<{ id: string }>(
     `INSERT INTO suppliers (name) VALUES ('Sample supplier')
-     ON CONFLICT (tenant_id, name) DO UPDATE SET active = true RETURNING id`,
+     ON CONFLICT (tenant_id, division, name) DO UPDATE SET active = true RETURNING id`,
   );
   if (supplier === null) throw new Error("Supplier insert returned nothing.");
   const [y, m, d] = input.today.split("-");

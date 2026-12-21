@@ -1,0 +1,44 @@
+import { can, ROLE_LABELS } from "@reroof/auth";
+import { Shell } from "@/components/shell";
+import { requireUser, tenantBranding } from "@/lib/server";
+
+export const dynamic = "force-dynamic";
+
+/** Phone "More" tab: everything in the desktop sidebar that doesn't fit in the tab bar. */
+export default async function MorePage() {
+  const user = await requireUser();
+  const branding = await tenantBranding(user.tenantId);
+  const current = user.divisions.find((d) => d.division === user.division);
+
+  return (
+    <Shell user={user} branding={branding} section="more" title="More">
+      <ul className="more-list">
+        {user.divisions.length > 1 && (
+          <li>
+            <a href="/divisions">
+              Switch division
+              <span className="muted">{current?.label}</span>
+            </a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && (
+          <li>
+            <a href="/settings/pricing">Pricing</a>
+          </li>
+        )}
+      </ul>
+      <p className="muted small">Install calendar, crews and company settings are coming next.</p>
+      <div className="more-user">
+        <span>
+          {user.name}
+          <small className="muted"> · {ROLE_LABELS[user.role]}</small>
+        </span>
+        <form method="post" action="/api/auth/logout">
+          <button className="btn btn-quiet" type="submit">
+            Sign out
+          </button>
+        </form>
+      </div>
+    </Shell>
+  );
+}

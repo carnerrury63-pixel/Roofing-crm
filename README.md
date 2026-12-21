@@ -21,6 +21,22 @@ Phase 3, foundation step 1: database, tenant isolation, job numbers, theme. No a
 - No tenant in context means no rows. Writes into another tenant are rejected by the database.
 - `db.platform(fn)` is owner-level, for login, onboarding and platform admin only.
 
+## How divisions work (Roofing / Restoration)
+
+- A company can have one or both divisions (`tenant_divisions`). Each person has access to some of them (`membership_divisions`).
+- Division-scoped tables (customers, properties, jobs, stage history, checklists, site visits, crews, suppliers, reps, price lists, shingle options, statuses, roof measurements, quotes, purchase orders, outbox) have a `division` column. Row-level security requires both `app.tenant_id` and `app.division` to match, and links between rows include the division, so a Restoration job can never point at a Roofing customer.
+- `db.withTenant(tenantId, fn, { division })` sets the division. Web screens always go through `inDivision(user, fn)`, which uses the division from the signed-in session.
+- The all-divisions search runs only through `app.search_all_divisions()`, which checks the person's own switch in the database and writes an audit entry.
+- Shared across divisions: people, company settings and branding, markets, shifts and location, job numbers, audit log.
+
+Turn Restoration on for a company, or set who can use it:
+
+```bash
+DATABASE_URL=... npm run division -w @reroof/web -- --company your-roofing --enable restoration
+DATABASE_URL=... npm run division -w @reroof/web -- --company your-roofing --email person@example.com --grant restoration
+DATABASE_URL=... npm run division -w @reroof/web -- --company your-roofing --email person@example.com --search-all on
+```
+
 ## Commands
 
 ```bash
@@ -43,3 +59,4 @@ Names only, in `.env.example`. Never commit values.
 4. Deploy. Each build applies new database migrations before it builds the app.
 5. Create the first owner (prints a one-time password link):
    `DATABASE_URL=... APP_URL=https://<your-app>.vercel.app npm run create-owner -w @reroof/web -- --company "Your Roofing Company" --slug your-roofing --email you@example.com --name "Your Name"`
+   Add `--divisions roofing,restoration` to start with both divisions.

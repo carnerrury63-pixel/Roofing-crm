@@ -4,7 +4,7 @@ import { pricingSettings, quotingSupplier, shingleOptions } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
-import { db, requireUser, tenantBranding } from "@/lib/server";
+import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export default async function PricingPage({ searchParams }: Props) {
 
   const [branding, data] = await Promise.all([
     tenantBranding(user.tenantId),
-    db().withTenant(user.tenantId, async (tx) => {
+    inDivision(user, async (tx) => {
       const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
       const today = todayIn(tz?.time_zone ?? "America/Chicago");
       const [supplier, options, settings, suppliers, lists] = await Promise.all([

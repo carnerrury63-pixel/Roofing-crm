@@ -3,9 +3,9 @@
 //
 //   DATABASE_URL=... APP_URL=https://your-app.vercel.app node scripts/create-owner.ts \
 //     --company "Your Roofing Company" --slug your-roofing --email you@example.com --name "Your Name" \
-//     [--primary "#16325C"] [--secondary "#0A0A0B"] [--platform-admin]
+//     [--primary "#16325C"] [--secondary "#0A0A0B"] [--platform-admin] [--divisions roofing,restoration]
 import { parseArgs } from "node:util";
-import { createDatabase, createTenant } from "@reroof/db";
+import { createDatabase, createTenant, isDivision, type Division } from "@reroof/db";
 import { createPasswordSetupLink, SETUP_LINK_HOURS } from "@reroof/auth";
 import { checkBrandColors, isHexColor } from "@reroof/theme";
 
@@ -18,6 +18,7 @@ const { values } = parseArgs({
     primary: { type: "string" },
     secondary: { type: "string" },
     "platform-admin": { type: "boolean", default: false },
+    divisions: { type: "string", default: "roofing" },
   },
 });
 
@@ -36,9 +37,17 @@ for (const color of [values.primary, values.secondary]) {
   if (color !== undefined && !isHexColor(color)) fail(`${color} isn't a color like #16325C.`);
 }
 
+const divisions = (values.divisions ?? "roofing").split(",").map((d) => d.trim());
+for (const d of divisions) if (!isDivision(d)) fail(`${d} isn't a division. Use roofing, restoration or both.`);
+
 const db = createDatabase(url, { max: 1 });
 try {
-  const { tenantId, ownerId } = await createTenant(db, { slug, companyName: company, owner: { email, name } });
+  const { tenantId, ownerId } = await createTenant(db, {
+    slug,
+    companyName: company,
+    owner: { email, name },
+    divisions: divisions as Division[],
+  });
   if (values.primary || values.secondary) {
     await db.withTenant(tenantId, (tx) =>
       tx.query(
