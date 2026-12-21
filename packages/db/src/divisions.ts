@@ -191,3 +191,48 @@ export async function searchAllDivisions(
     city: r.city,
   }));
 }
+
+export type DivisionAccess = {
+  divisions: { division: Division; label: string; active: boolean }[];
+  people: { userId: string; name: string; role: string; divisions: Division[]; searchAll: boolean }[];
+};
+
+/** Which divisions are on, and which office people can use each one. Crews follow their crew's division. */
+export async function divisionAccess(db: Database, tenantId: string): Promise<DivisionAccess> {
+  return db.platform(async (tx) => {
+    const on = await tx.query<{ division: string; label: string; active: boolean }>(
+      "SELECT division, label, active FROM tenant_divisions WHERE tenant_id = $1",
+      [tenantId],
+    );
+    const divisions = (["roofing", "restoration"] as const).map((d) => {
+      const row = on.find((r) => r.division === d);
+      return { division: d, label: row?.label ?? DIVISION_LABELS[d], active: row?.active ?? false };
+    });
+    const people = await tx.query<{
+      user_id: string;
+      name: string;
+      role: string;
+      divisions: string[] | null;
+      can_search_all_divisions: boolean;
+    }>(
+      `SELECT m.user_id, u.name, m.role, m.can_search_all_divisions,
+              array_agg(md.division ORDER BY md.division) FILTER (WHERE md.division IS NOT NULL) AS divisions
+         FROM memberships m JOIN users u ON u.id = m.user_id
+         LEFT JOIN membership_divisions md ON md.tenant_id = m.tenant_id AND md.user_id = m.user_id
+        WHERE m.tenant_id = $1 AND m.role <> 'crew' AND m.status <> 'disabled'
+        GROUP BY m.user_id, u.name, m.role, m.can_search_all_divisions
+        ORDER BY (m.role = 'owner') DESC, u.name`,
+      [tenantId],
+    );
+    return {
+      divisions,
+      people: people.map((p) => ({
+        userId: p.user_id,
+        name: p.name,
+        role: p.role,
+        divisions: (p.divisions ?? []).filter(isDivision),
+        searchAll: p.can_search_all_divisions,
+      })),
+    };
+  });
+}

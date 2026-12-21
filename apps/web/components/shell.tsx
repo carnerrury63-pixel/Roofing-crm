@@ -10,6 +10,7 @@ type Section =
   | "photos"
   | "carriers"
   | "books"
+  | "divisionsettings"
   | "outbox"
   | "calendar"
   | "crews"
@@ -172,6 +173,11 @@ export function Shell({
             Insurance carriers
           </a>
         )}
+        {user.role === "owner" && (
+          <a href="/settings/divisions" aria-current={section === "divisionsettings" ? "page" : undefined}>
+            Divisions
+          </a>
+        )}
         {canPrice && (
           <a href="/onboarding" aria-current={section === "setup" ? "page" : undefined}>
             Company setup
@@ -269,7 +275,8 @@ export function Shell({
             section === "setup" ||
             section === "statuses" ||
             section === "carriers" ||
-            section === "books"
+            section === "books" ||
+            section === "divisionsettings"
               ? "page"
               : undefined
           }

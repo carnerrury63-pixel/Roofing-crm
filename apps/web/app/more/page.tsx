@@ -36,6 +36,11 @@ export default async function MorePage() {
             <a href="/crews">Crews</a>
           </li>
         )}
+        {user.role === "owner" && (
+          <li>
+            <a href="/settings/divisions">Divisions (turn on Restoration)</a>
+          </li>
+        )}
         {can(user.role, "settings.manage") && (
           <li>
             <a href="/onboarding">Company setup</a>

@@ -3550,3 +3550,32 @@ input.color {
 .pay-commission input {
   width: 96px;
 }
+.div-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.chip-toggle {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chip-toggle.is-on {
+  background: var(--ok-bg);
+  border-color: rgba(167, 243, 208, 0.35);
+  color: var(--ok);
+}
+.chip-toggle:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
