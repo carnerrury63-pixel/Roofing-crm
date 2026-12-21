@@ -1,0 +1,121 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { Database, PlatformTx } from "@reroof/db";
+import { isRole, type Role } from "./permissions.js";
+
+export type SignInMethod = "password" | "phone_code" | "platform_switch";
+
+/** How long a session lasts. Crew phones stay signed in longer so they rarely need a new text code. */
+export const SESSION_DAYS: Record<"office" | "crew", number> = { office: 14, crew: 30 };
+
+export type SessionUser = {
+  sessionId: string;
+  userId: string;
+  tenantId: string;
+  role: Role;
+  name: string;
+  locale: "en" | "es";
+  isPlatformAdmin: boolean;
+  expiresAt: Date;
+};
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Starts a session bound to one contractor. Returns the raw token for the cookie;
+ * only its hash is stored, so a database leak does not leak live sessions.
+ */
+export async function createSession(
+  tx: PlatformTx,
+  input: { userId: string; tenantId: string; role: Role; method: SignInMethod; userAgent?: string; now?: Date },
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString("base64url");
+  const now = input.now ?? new Date();
+  const days = input.role === "crew" ? SESSION_DAYS.crew : SESSION_DAYS.office;
+  const expiresAt = new Date(now.getTime() + days * 86_400_000);
+  await tx.query(
+    `INSERT INTO sessions (token_hash, user_id, tenant_id, method, created_at, last_seen_at, expires_at, user_agent)
+     VALUES ($1, $2, $3, $4, $5, $5, $6, $7)`,
+    [
+      hashToken(token),
+      input.userId,
+      input.tenantId,
+      input.method,
+      now,
+      expiresAt,
+      input.userAgent?.slice(0, 300) ?? null,
+    ],
+  );
+  await tx.query(
+    `INSERT INTO audit_log (tenant_id, actor_user_id, action, entity, entity_id, data)
+     VALUES ($1, $2, 'session.created', 'user', $3, $4)`,
+    [input.tenantId, input.userId, input.userId, JSON.stringify({ method: input.method })],
+  );
+  return { token, expiresAt };
+}
+
+/**
+ * Looks up a session on every request. It is only valid while the session is unexpired
+ * and unrevoked, the contractor is active, and the person's membership is still active.
+ * Disabling someone or suspending a contractor takes effect on their next click.
+ */
+export async function readSession(
+  db: Database,
+  token: string | undefined,
+  now = new Date(),
+): Promise<SessionUser | null> {
+  if (!token || token.length < 40 || token.length > 60) return null;
+  return db.platform(async (tx) => {
+    const row = await tx.one<{
+      id: string;
+      user_id: string;
+      tenant_id: string;
+      expires_at: Date;
+      last_seen_at: Date;
+      role: string;
+      name: string;
+      locale: "en" | "es";
+      is_platform_admin: boolean;
+    }>(
+      `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         JOIN tenants t ON t.id = s.tenant_id AND t.status = 'active'
+         LEFT JOIN memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id AND m.status = 'active'
+        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2`,
+      [hashToken(token), now],
+    );
+    if (row === null) return null;
+    // Platform staff switched into a tenant have no membership there; they act as owner, audited.
+    const role = row.role ?? (row.is_platform_admin ? "owner" : null);
+    if (!isRole(role)) return null;
+    if (now.getTime() - new Date(row.last_seen_at).getTime() > 5 * 60_000) {
+      await tx.query("UPDATE sessions SET last_seen_at = $2 WHERE id = $1", [row.id, now]);
+    }
+    return {
+      sessionId: row.id,
+      userId: row.user_id,
+      tenantId: row.tenant_id,
+      role,
+      name: row.name,
+      locale: row.locale,
+      isPlatformAdmin: row.is_platform_admin,
+      expiresAt: new Date(row.expires_at),
+    };
+  });
+}
+
+export async function revokeSession(db: Database, token: string): Promise<void> {
+  await db.platform((tx) =>
+    tx.query("UPDATE sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL", [hashToken(token)]),
+  );
+}
+
+/** Signs a person out everywhere, for example after a password change or when they leave. */
+export async function revokeAllSessions(db: Database, userId: string): Promise<number> {
+  const rows = await db.platform((tx) =>
+    tx.query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id", [userId]),
+  );
+  return rows.length;
+}

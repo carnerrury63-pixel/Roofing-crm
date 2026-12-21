@@ -1,4 +1,17 @@
 {
   "files": [],
-  "references": [{ "path": "packages/db" }, { "path": "packages/theme" }, { "path": "packages/i18n" }]
+  "references": [
+    {
+      "path": "packages/db"
+    },
+    {
+      "path": "packages/theme"
+    },
+    {
+      "path": "packages/i18n"
+    },
+    {
+      "path": "packages/auth"
+    }
+  ]
 }

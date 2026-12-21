@@ -1,6 +1,13 @@
+import path from "node:path";
 import { defineConfig } from "vitest/config";
 
+const pkg = (name: string) => path.resolve(import.meta.dirname, `packages/${name}/src/index.ts`);
+
 export default defineConfig({
+  resolve: {
+    // Tests run against package sources, not built output.
+    alias: { "@reroof/db": pkg("db"), "@reroof/i18n": pkg("i18n"), "@reroof/theme": pkg("theme") },
+  },
   test: {
     include: ["packages/*/test/**/*.test.ts"],
     globalSetup: ["./test-support/postgres.global.ts"],
