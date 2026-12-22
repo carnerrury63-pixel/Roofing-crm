@@ -1,4 +1,5 @@
 import type { OptionQuote } from "@reroof/pricing";
+import type { SoldTerms } from "./sale.js";
 import type { TenantTx } from "./tenant-db.js";
 
 export const COST_CATEGORIES = {
@@ -74,6 +75,8 @@ function costingFrom(input: {
   poTotalCents: number;
   live: { category: CostCategory; amountCents: number }[];
   collectedCents: number;
+  /** Set when the job sold at a price other than the quote: commission and override follow that price. */
+  terms?: { commissionCents: number; overrideCents: number } | null;
 }): Omit<JobCosting, "entries"> {
   const { option } = input;
   const estimate: Record<CostCategory, number> = {
@@ -94,8 +97,8 @@ function costingFrom(input: {
       usingEstimate: entered.length === 0,
     };
   });
-  const commissionCents = option?.commissionCents ?? 0;
-  const overrideCents = option?.overrideCents ?? 0;
+  const commissionCents = input.terms?.commissionCents ?? option?.commissionCents ?? 0;
+  const overrideCents = input.terms?.overrideCents ?? option?.overrideCents ?? 0;
   const estimatedCostCents = lines.reduce((sum, l) => sum + l.estimatedCents, 0) + commissionCents + overrideCents;
   const actualCostCents = lines.reduce((sum, l) => sum + l.actualCents, 0) + commissionCents + overrideCents;
   return {
@@ -116,7 +119,10 @@ function costingFrom(input: {
  * the plan from the sale stands in (materials use the purchase order total), and is marked so.
  */
 export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCosting | null> {
-  const job = await tx.one<{ price_cents: number | null }>("SELECT price_cents FROM jobs WHERE id = $1", [jobId]);
+  const job = await tx.one<{ price_cents: number | null; sold_terms: SoldTerms | null }>(
+    "SELECT price_cents, sold_terms FROM jobs WHERE id = $1",
+    [jobId],
+  );
   if (job === null) return null;
   const option = await soldOption(tx, jobId);
   const po = await tx.one<{ total: string | null }>(
@@ -149,6 +155,7 @@ export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCostin
       poTotalCents: Number(po?.total ?? 0),
       live: live.map((e) => ({ category: e.category, amountCents: e.amount_cents })),
       collectedCents: Number(paid?.paid ?? 0),
+      terms: job.sold_terms,
     }),
     entries: entries.map((e) => ({
       id: e.id,
@@ -268,10 +275,11 @@ export async function booksSummary(
     rep_name: string | null;
     price_cents: number;
     commission_paid: string;
+    sold_terms: SoldTerms | null;
   }>(
     `SELECT j.id, j.job_number, c.name AS customer_name, j.stage,
             (SELECT min(e.at AT TIME ZONE s.time_zone)::date::text FROM stage_events e WHERE e.job_id = j.id AND e.to_stage = 'sold') AS sold_on,
-            j.sales_rep_id AS rep_id, u.name AS rep_name, j.price_cents,
+            j.sales_rep_id AS rep_id, u.name AS rep_name, j.price_cents, j.sold_terms,
             (SELECT COALESCE(sum(cp.amount_cents), 0)::text FROM commission_payments cp
               WHERE cp.job_id = j.id AND cp.voided_at IS NULL) AS commission_paid
        FROM jobs j JOIN customers c ON c.id = j.customer_id LEFT JOIN users u ON u.id = j.sales_rep_id
@@ -332,6 +340,7 @@ export async function booksSummary(
       poTotalCents: poOf.get(j.id) ?? 0,
       live: spentOf.get(j.id) ?? [],
       collectedCents: paidOf.get(j.id) ?? 0,
+      terms: j.sold_terms,
     });
     rows.push({
       jobId: j.id,

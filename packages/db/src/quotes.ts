@@ -341,6 +341,8 @@ export type SavedQuote = {
   measurementId: string;
   priceListName: string;
   options: OptionQuote[];
+  /** The pricing settings frozen with this quote (margin floor, commission rates). */
+  settings: PricingSettings;
 };
 
 export type QuoteResult = { ok: true; quote: SavedQuote } | { ok: false; problems: string[] };
@@ -410,6 +412,7 @@ export async function buildQuote(
       measurementId: m.id,
       priceListName: supplier.priceList.name,
       options: priced,
+      settings,
     },
   };
 }
@@ -422,8 +425,10 @@ export async function latestQuote(tx: TenantTx, jobId: string): Promise<SavedQuo
     measurement_id: string;
     price_list_name: string;
     options: OptionQuote[];
+    settings: PricingSettings;
   }>(
-    `SELECT q.id, q.created_at, u.name AS created_by_name, q.measurement_id, p.name AS price_list_name, q.options
+    `SELECT q.id, q.created_at, u.name AS created_by_name, q.measurement_id, p.name AS price_list_name, q.options,
+            q.settings
        FROM quotes q JOIN price_lists p ON p.id = q.price_list_id LEFT JOIN users u ON u.id = q.created_by
       WHERE q.job_id = $1 ORDER BY q.created_at DESC, q.id DESC LIMIT 1`,
     [jobId],
@@ -436,5 +441,6 @@ export async function latestQuote(tx: TenantTx, jobId: string): Promise<SavedQuo
     measurementId: r.measurement_id,
     priceListName: r.price_list_name,
     options: r.options,
+    settings: r.settings,
   };
 }

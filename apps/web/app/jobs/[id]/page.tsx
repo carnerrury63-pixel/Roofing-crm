@@ -289,6 +289,12 @@ export default async function JobPage({ params, searchParams }: Props) {
                   ? quote.options.map((o) => formatDollars(o.priceCents)).join(" / ")
                   : "No quote yet"}
             </strong>
+            {job.soldTerms && (
+              <span className="muted small">
+                Quoted {formatDollars(job.soldTerms.listPriceCents)}
+                {job.soldTerms.belowFloor ? " · under the profit floor, approved" : ""}
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -501,6 +507,8 @@ export default async function JobPage({ params, searchParams }: Props) {
             signedOn={choice?.contract_signed_on ?? null}
             today={today}
             problems={selectionProblems}
+            soldPriceCents={job.priceCents}
+            canApproveBelowFloor={can(user.role, "jobs.override")}
           />
         )}
 

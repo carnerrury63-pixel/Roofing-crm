@@ -8,6 +8,7 @@ import type {
   SavedMeasurement,
   SavedQuote,
 } from "@reroof/db";
+import { checkPrice } from "@reroof/pricing";
 import { formatDollars } from "@reroof/workflow";
 
 const FIELDS = [
@@ -472,8 +473,12 @@ export function ChoicePanel({
   signedOn,
   today,
   problems,
+  soldPriceCents,
+  canApproveBelowFloor,
 }: {
   jobId: string;
+  soldPriceCents?: number | null;
+  canApproveBelowFloor?: boolean;
   quote: SavedQuote;
   colors: Record<string, ColorChoice[]>;
   selectedKey: string | null;
@@ -538,6 +543,38 @@ export function ChoicePanel({
             ))}
           </div>
         ))}
+        <div className="sell-price">
+          <label>
+            Selling price <span className="hint">blank = the quoted price</span>
+            <input
+              name="price"
+              inputMode="decimal"
+              placeholder="Quoted price"
+              defaultValue={
+                soldPriceCents && quote.options.every((o) => o.priceCents !== soldPriceCents)
+                  ? (soldPriceCents / 100).toFixed(2)
+                  : ""
+              }
+              aria-describedby="floor-hint"
+            />
+          </label>
+          <p id="floor-hint" className="hint small">
+            Lowest without manager approval:{" "}
+            {quote.options
+              .map((o) => `${o.label} ${formatDollars(checkPrice(o, quote.settings, o.priceCents).floorPriceCents)}`)
+              .join(" · ")}
+          </p>
+          {canApproveBelowFloor && (
+            <label>
+              Reason for a price under the floor <span className="hint">needed only when it&apos;s under</span>
+              <input
+                name="price_reason"
+                maxLength={300}
+                placeholder="Example: Matching a competitor bid; owner approved."
+              />
+            </label>
+          )}
+        </div>
         <label className="signed">
           Contract signed on <span className="hint">leave blank until it&apos;s signed</span>
           <input type="date" name="signed" max={today} defaultValue={signedOn ?? ""} />

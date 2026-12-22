@@ -19,47 +19,49 @@ Severity: CRITICAL · HIGH · MEDIUM · LOW
 
 ## Done
 
-| #   | Item                                                         | Severity | Status                                  | Tests                                          |
-| --- | ------------------------------------------------------------ | -------- | --------------------------------------- | ---------------------------------------------- |
-| 1   | Account takeover via team invite of another company's email  | CRITICAL | DONE (live)                             | pressure-fixes.test, attack.mjs                |
-| 2   | Double-tapped payments, costs, commissions saved twice       | HIGH     | DONE (live)                             | pressure-fixes.test, run.mjs                   |
-| 3   | Commission overpay, voided commissions counted               | HIGH     | DONE (live)                             | pressure-fixes.test                            |
-| 4   | Simultaneous stage moves showed an error page                | MEDIUM   | DONE (live)                             | run.mjs double_sold                            |
-| 5   | Simultaneous crew check-offs could be lost                   | HIGH     | DONE (live)                             | run.mjs concurrent_crew_steps                  |
-| 6   | Zero character crashed saves                                 | MEDIUM   | DONE (live)                             | pressure-fixes.test                            |
-| 7   | Job #1002: Books sale date in UTC, not company time          | HIGH     | DONE (live)                             | pressure-fixes.test (9pm, New Year's Eve, DST) |
-| 8   | Certificate completion and signature dates in UTC            | MEDIUM   | LOCAL                                   | —                                              |
-| 9   | Price-list "current" check in UTC                            | LOW      | LOCAL                                   | —                                              |
-| 10  | No way past 25 office seats                                  | HIGH     | DONE (live)                             | pressure-fixes.test                            |
-| 11  | Owner setup link in the URL (logs)                           | MEDIUM   | DONE (live)                             | attack.mjs                                     |
-| 12  | Missing HSTS header                                          | LOW      | DONE (live)                             | attack.mjs                                     |
-| 13  | RLS owner rule blocked index use (slowed with every company) | HIGH     | DONE (live)                             | perf.mjs                                       |
-| 14  | Books N+1 (16 s for a 3,000-job company)                     | HIGH     | DONE (live)                             | heavy.mjs                                      |
-| 15  | Restoration hidden behind a switch                           | —        | LOCAL; owner said not live yet (Dec 21) | divisions.test                                 |
+| #   | Item                                                                                   | Severity | Status                                  | Tests                                          |
+| --- | -------------------------------------------------------------------------------------- | -------- | --------------------------------------- | ---------------------------------------------- |
+| 1   | Account takeover via team invite of another company's email                            | CRITICAL | DONE (live)                             | pressure-fixes.test, attack.mjs                |
+| 2   | Double-tapped payments, costs, commissions saved twice                                 | HIGH     | DONE (live)                             | pressure-fixes.test, run.mjs                   |
+| 3   | Commission overpay, voided commissions counted                                         | HIGH     | DONE (live)                             | pressure-fixes.test                            |
+| 4   | Simultaneous stage moves showed an error page                                          | MEDIUM   | DONE (live)                             | run.mjs double_sold                            |
+| 5   | Simultaneous crew check-offs could be lost                                             | HIGH     | DONE (live)                             | run.mjs concurrent_crew_steps                  |
+| 6   | Zero character crashed saves                                                           | MEDIUM   | DONE (live)                             | pressure-fixes.test                            |
+| 7   | Job #1002: Books sale date in UTC, not company time                                    | HIGH     | DONE (live)                             | pressure-fixes.test (9pm, New Year's Eve, DST) |
+| 8   | Certificate completion and signature dates in UTC                                      | MEDIUM   | LOCAL                                   | —                                              |
+| 9   | Price-list "current" check in UTC                                                      | LOW      | LOCAL                                   | —                                              |
+| 10  | No way past 25 office seats                                                            | HIGH     | DONE (live)                             | pressure-fixes.test                            |
+| 11  | Owner setup link in the URL (logs)                                                     | MEDIUM   | DONE (live)                             | attack.mjs                                     |
+| 12  | Missing HSTS header                                                                    | LOW      | DONE (live)                             | attack.mjs                                     |
+| 13  | RLS owner rule blocked index use (slowed with every company)                           | HIGH     | DONE (live)                             | perf.mjs                                       |
+| 14  | Books N+1 (16 s for a 3,000-job company)                                               | HIGH     | DONE (live)                             | heavy.mjs                                      |
+| 16  | Moving a job back a step re-checked the deposit (blocked rain moves after an override) | HIGH     | LOCAL                                   | workflow.test, run.mjs                         |
+| 15  | Restoration hidden behind a switch                                                     | —        | LOCAL; owner said not live yet (Dec 21) | divisions.test                                 |
 
 ## Required before beta (10 companies)
 
-| Item                                                                                                                                       | Directive § | Status  | Depends on                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ------- | -------------------------------------------------------- |
-| Deploy restoration switch and dates fixes 8–9                                                                                              | 2, 4        | BLOCKED | Owner said not yet (Dec 21); ask before the next deploy  |
-| Stage overrides with a reason and audit trail (manager only)                                                                               | 7           | NEXT    | —                                                        |
-| Below-margin sale approval (manager approves instead of a hard block)                                                                      | 8           | TODO    | —                                                        |
-| Quote expiry and "approved estimate" lock shown on the job                                                                                 | 8           | TODO    | —                                                        |
-| Change orders (adds/deducts after Sold; price, PO, invoice and commission follow)                                                          | 8, 17       | TODO    | —                                                        |
-| Refunds and overpayment handling with traceable entries                                                                                    | 13, 17      | TODO    | —                                                        |
-| Insurance money breakdown: RCV, ACV, deductible, depreciation, supplements; close blocked while depreciation is outstanding (configurable) | 19          | TODO    | —                                                        |
-| Automation monitor: outbox failures visible, retry, cancel, audit; dependent automations off until setup is complete                       | 21          | TODO    | —                                                        |
-| Email sending (approve-first default) for date links, invoices, POs, password reset                                                        | 14          | BLOCKED | Owner creates Resend account and sets the domain records |
-| Forgot-password by email                                                                                                                   | 23          | BLOCKED | Email                                                    |
-| Branded PO document (PDF) and PO revise/cancel                                                                                             | 9           | TODO    | —                                                        |
-| Owner dashboard (real data, filters, drill-down) and role home pages                                                                       | 5           | TODO    | —                                                        |
-| Job page: summary bar (contract, status, rep, install date, payment status, next step) and tabs                                            | 6           | TODO    | —                                                        |
-| Navigation grouped: Dashboard, Sales, Production, Financials, Communications, Settings                                                     | 6           | TODO    | —                                                        |
-| Sign-in page branding; empty, loading and error states                                                                                     | 6           | TODO    | —                                                        |
-| CSV import of customers and open jobs (preview, duplicates, error report)                                                                  | 25          | TODO    | —                                                        |
-| Backups: verify restore on Neon, write restore steps                                                                                       | 27          | TODO    | Neon plan limits                                         |
-| Error alerts and uptime check                                                                                                              | 28          | TODO    | Free tier choice                                         |
-| Rerun pressure test (1,000 runs, security, speed) and update this file                                                                     | 32          | TODO    | All above                                                |
+| Item                                                                                                                                        | Directive § | Status                                   | Depends on                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------- | -------------------------------------------------------- |
+| Deploy restoration switch and dates fixes 8–9                                                                                               | 2, 4        | BLOCKED                                  | Owner said not yet (Dec 21); ask before the next deploy  |
+| Stage overrides with a reason and audit trail (manager only)                                                                                | 7           | LOCAL (workflow.test, run.mjs override)  | —                                                        |
+| Below-margin sale approval: selling price on the choice, rep within the floor, manager under it with a reason; commission follows the price | 8           | LOCAL (pricing.test, sale.test, run.mjs) | —                                                        |
+| Change orders (adds/deducts after Sold; price, PO, invoice and commission follow)                                                           | 8, 17       | NEXT                                     | —                                                        |
+| Quote expiry and "approved estimate" lock shown on the job                                                                                  | 8           | TODO                                     | —                                                        |
+| Change orders (adds/deducts after Sold; price, PO, invoice and commission follow)                                                           | 8, 17       | TODO                                     | —                                                        |
+| Refunds and overpayment handling with traceable entries                                                                                     | 13, 17      | TODO                                     | —                                                        |
+| Insurance money breakdown: RCV, ACV, deductible, depreciation, supplements; close blocked while depreciation is outstanding (configurable)  | 19          | TODO                                     | —                                                        |
+| Automation monitor: outbox failures visible, retry, cancel, audit; dependent automations off until setup is complete                        | 21          | TODO                                     | —                                                        |
+| Email sending (approve-first default) for date links, invoices, POs, password reset                                                         | 14          | BLOCKED                                  | Owner creates Resend account and sets the domain records |
+| Forgot-password by email                                                                                                                    | 23          | BLOCKED                                  | Email                                                    |
+| Branded PO document (PDF) and PO revise/cancel                                                                                              | 9           | TODO                                     | —                                                        |
+| Owner dashboard (real data, filters, drill-down) and role home pages                                                                        | 5           | TODO                                     | —                                                        |
+| Job page: summary bar (contract, status, rep, install date, payment status, next step) and tabs                                             | 6           | TODO                                     | —                                                        |
+| Navigation grouped: Dashboard, Sales, Production, Financials, Communications, Settings                                                      | 6           | TODO                                     | —                                                        |
+| Sign-in page branding; empty, loading and error states                                                                                      | 6           | TODO                                     | —                                                        |
+| CSV import of customers and open jobs (preview, duplicates, error report)                                                                   | 25          | TODO                                     | —                                                        |
+| Backups: verify restore on Neon, write restore steps                                                                                        | 27          | TODO                                     | Neon plan limits                                         |
+| Error alerts and uptime check                                                                                                               | 28          | TODO                                     | Free tier choice                                         |
+| Rerun pressure test (1,000 runs, security, speed) and update this file                                                                      | 32          | TODO                                     | All above                                                |
 
 ## Required before charging $299 a month
 

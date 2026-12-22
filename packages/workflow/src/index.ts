@@ -242,6 +242,9 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
       warnings,
     };
   }
+  // Going back a step (rain day, re-measure, more supplement work) never re-checks the way forward:
+  // the job already got past those requirements once, by meeting them or by a manager's override.
+  if (isBackward(job.stage, to)) return { ok: true, problems, warnings };
   switch (to) {
     case "measured":
       if (!job.hasMeasurement) problems.push("Add the roof measurement first.");
@@ -318,4 +321,11 @@ export function overrideProblem(input: { allowed: boolean; to: Stage; reason: st
     return `Write the reason for the override (at least ${OVERRIDE_REASON_MIN} characters).`;
   }
   return null;
+}
+
+const STAGE_ORDER = Object.keys(STAGE_LABELS) as Stage[];
+
+/** True when a move goes to an earlier step of the same job (never "lost"). */
+export function isBackward(from: Stage, to: Stage): boolean {
+  return to !== "lost" && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(from);
 }

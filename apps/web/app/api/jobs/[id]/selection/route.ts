@@ -22,6 +22,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (v) colors[role] = v;
   }
   const signedRaw = String(form.get("signed") ?? "").slice(0, 10);
+  // Optional selling price in dollars ("14,250" or "$14,250.00"); blank means the quoted price.
+  const priceText = String(form.get("price") ?? "")
+    .replace(/[$,\s]/g, "")
+    .slice(0, 20);
+  const priceCents =
+    priceText === "" ? undefined : /^\d+(\.\d{1,2})?$/.test(priceText) ? Math.round(Number(priceText) * 100) : -1;
+  const price = {
+    ...(priceCents === undefined ? {} : { priceCents }),
+    reason: String(form.get("price_reason") ?? "").slice(0, 300),
+    mayGoBelowFloor: can(user.role, "jobs.override"),
+  };
 
   const result = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
@@ -35,6 +46,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       today: todayIn(tz?.time_zone ?? "America/Chicago"),
       selection: { optionKey, colors, signedOn: signedRaw === "" ? null : signedRaw },
       actorUserId: user.userId,
+      price,
     });
     if (saved.ok) {
       // The homeowner has seen the options and picked one, so the job is at least Presented.

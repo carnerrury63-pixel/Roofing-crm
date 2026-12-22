@@ -13,7 +13,7 @@ import {
   type JobSnapshot,
   type Stage,
 } from "../src/index.js";
-import { overrideProblem } from "../src/index.js";
+import { isBackward, overrideProblem } from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
 const TODAY = "2027-01-10";
@@ -249,5 +249,34 @@ describe("manager overrides", () => {
     expect(overrideProblem({ allowed: true, to: "sold", reason })).toMatch(/can't be overridden/);
     expect(overrideProblem({ allowed: true, to: "scheduled", reason })).toMatch(/can't be overridden/);
     expect(overrideProblem({ allowed: true, to: "ready", reason: "   ok   " })).toMatch(/reason/);
+  });
+});
+
+describe("moving back a step", () => {
+  it("doesn't re-check the deposit when rain moves a scheduled job back to Ready", () => {
+    expect(isBackward("scheduled", "ready")).toBe(true);
+    expect(isBackward("ready", "scheduled")).toBe(false);
+    expect(isBackward("sold", "lost")).toBe(false);
+    const job = {
+      track: "retail" as const,
+      stage: "scheduled" as const,
+      hasMeasurement: true,
+      measurementChecked: true,
+      hasQuote: true,
+      contractSigned: true,
+      signedOn: "2027-01-02",
+      selectedOptionKey: "a",
+      colorsChosen: true,
+      priceCents: 1_000_000,
+      depositVerifiedCents: 0,
+      crewAssigned: true,
+      supplierAssigned: true,
+      installDate: "2027-02-01",
+      cancellationWindowEndsOn: null,
+      fundingConfirmed: false,
+      deductibleCollectedOrScheduled: false,
+      mustHaveSupplementsSent: false,
+    };
+    expect(canMove(job, "ready", { depositRate: 0.3, insuranceGateBlocking: false }, "2027-01-20").ok).toBe(true);
   });
 });

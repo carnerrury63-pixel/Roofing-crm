@@ -12,6 +12,7 @@ import {
   type PricingSettings,
   type RoofMeasurement,
   type ShingleOption,
+  checkPrice,
 } from "../src/index.js";
 
 // Test price list with the prototype's unit prices (cents).
@@ -280,5 +281,33 @@ describe("coverage comes from each item's own description", () => {
     const [q] = quoteRoof(ROOF, [GOOD], list, ORIGINAL);
     // 52 ft ridge + 40 ft hip = 92 ft at 31 ft a bundle = 3 bundles (20 ft a bundle would be 5)
     expect(q!.materialLines.find((l) => l.role === "hipRidge")?.quantity).toBe(3);
+  });
+});
+
+describe("selling at a different price", () => {
+  const s = { commissionRate: 0.1, overrideRate: 0.03, gpFloor: 0.25, marginBasis: "stacked" as const };
+  const option = { directCents: 1_000_000, priceCents: 1_800_000 };
+
+  it("moves commission, override and profit with the price", () => {
+    const c = checkPrice(option, s, 1_700_000);
+    expect(c.commissionCents).toBe(170_000);
+    expect(c.overrideCents).toBe(51_000);
+    expect(c.gpCents).toBe(1_700_000 - 1_000_000 - 170_000 - 51_000);
+    expect(c.belowFloor).toBe(false);
+  });
+
+  it("finds the cheapest whole-dollar price that keeps the floor, and flags anything under it", () => {
+    const c = checkPrice(option, s, 1_000_000);
+    // 1,000,000 / (1 - 0.13 - 0.25) = 1,612,903.2 -> $16,130
+    expect(c.floorPriceCents).toBe(1_613_000);
+    expect(c.belowFloor).toBe(true);
+    expect(checkPrice(option, s, c.floorPriceCents).belowFloor).toBe(false);
+    expect(checkPrice(option, s, c.floorPriceCents - 100).belowFloor).toBe(true);
+  });
+
+  it("refuses a zero, negative or fractional-cent price", () => {
+    expect(() => checkPrice(option, s, 0)).toThrow(PricingError);
+    expect(() => checkPrice(option, s, -5)).toThrow(PricingError);
+    expect(() => checkPrice(option, s, 10.5)).toThrow(PricingError);
   });
 });

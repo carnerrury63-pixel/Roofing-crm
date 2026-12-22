@@ -92,6 +92,8 @@ export {
   linesWithColors,
   listOutbox,
   saveSelection,
+  type PriceChange,
+  type SoldTerms,
 } from "./sale.js";
 export type { ColorChoice, ColorRole, OutboxItem, PurchaseOrder, Selection, SelectionResult } from "./sale.js";
 export {

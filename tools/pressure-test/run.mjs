@@ -12,7 +12,7 @@ const ck = existsSync(CK) ? JSON.parse(readFileSync(CK, 'utf8')) : { totalRuns: 
 const { password: PW, companies } = JSON.parse(readFileSync(`${STATE}/companies.json`, 'utf8'));
 const started = Date.now();
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCjRRRXzZ9mFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//9k=', 'base64');
-const PNG = Buffer.from(readFileSync(`${STATE}/sig.b64`, 'utf8'), 'base64');
+const PNG = readFileSync(new URL('./fixtures/signature.png', import.meta.url));
 const file = (bytes, type, name) => new File([bytes], name, { type });
 
 const sessions = new Map(); // email -> Client
@@ -201,11 +201,35 @@ async function oneRun(runNo) {
     assert(qp(r, 'sp'), 'contract signed in the future was accepted'); cover('future_signed_date');
   }
   const color = colorRows.length ? R.pick(colorRows).item_number : '';
-  r = await sales.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
+  // Selling price: usually the quote; sometimes a discount within the floor; sometimes a manager-approved price under it.
+  const share = s.marginBasis === 'stacked' ? s.commissionRate + s.overrideRate : 0;
+  const marginAt = (p) => (s.marginBasis === 'stacked' ? p - opt.directCents - Math.round(p * s.commissionRate) - Math.round(p * s.overrideRate) : p - opt.directCents) / p;
+  let floorPrice = Math.round(Math.ceil(opt.directCents / (1 - share - s.gpFloor)) / 100) * 100;
+  while (marginAt(floorPrice) + 1e-9 < s.gpFloor) floorPrice += 100;
+  let sellPrice = opt.priceCents; let sellBy = sales; let extra = {};
+  const roll = R.next();
+  if (roll < 0.12 && floorPrice < opt.priceCents) { // a discount the rep may give
+    sellPrice = floorPrice + Math.round(R.next() * (opt.priceCents - floorPrice) / 100) * 100;
+    extra = { price: (sellPrice / 100).toLocaleString('en-US') }; cover('discount_within_floor');
+  } else if (roll < 0.17) { // under the floor: the rep is refused, a manager approves with a reason
+    sellPrice = Math.max(100, floorPrice - 100 * R.int(1, 20));
+    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+      r = await sales.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, price: (sellPrice / 100).toFixed(2), ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
+      assert(qp(r, 'sp')?.includes('profit floor'), 'a rep sold under the profit floor', decodeURIComponent(r.location?.href ?? '')); cover('below_floor_refused_rep');
+    }
+    sellBy = await usersIn(by(['manager', 'owner']));
+    extra = { price: `$${(sellPrice / 100).toFixed(2)}`, price_reason: 'Matching a competitor bid; owner approved.' }; cover('below_floor_approved');
+  }
+  r = await sellBy.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, ...extra, ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
   assert(ok303(r) && qp(r, 'm') === 'chosen', 'selection not saved', decodeURIComponent(r.location?.href ?? ''));
-  j = await q1('SELECT stage, price_cents, selected_option_key FROM jobs WHERE id = $1', [jobId]);
+  j = await q1('SELECT stage, price_cents, selected_option_key, sold_terms FROM jobs WHERE id = $1', [jobId]);
   assert(j.stage === 'presented', 'not Presented after the choice', j);
-  assert(j.price_cents === opt.priceCents && j.selected_option_key === opt.key, 'contract price is not the chosen option price', { job: j.price_cents, opt: opt.priceCents });
+  assert(j.price_cents === sellPrice && j.selected_option_key === opt.key, 'contract price is not the agreed price', { job: j.price_cents, want: sellPrice });
+  const sell = { price: sellPrice, commission: sellPrice === opt.priceCents ? opt.commissionCents : Math.round(sellPrice * s.commissionRate), override: sellPrice === opt.priceCents ? opt.overrideCents : Math.round(sellPrice * s.overrideRate) };
+  if (sellPrice !== opt.priceCents) {
+    assert(j.sold_terms?.commissionCents === sell.commission && j.sold_terms?.overrideCents === sell.override, 'discounted commission wrong', { terms: j.sold_terms, want: sell });
+    assert(j.sold_terms.belowFloor === (marginAt(sellPrice) + 1e-9 < s.gpFloor), 'floor flag wrong', j.sold_terms);
+  }
   if (endLost && lostAt === 'presented') return await loseJob(sales, jobId, 'presented', ctx);
 
   // 6. Wrong order and stale moves are refused; then Sold, sometimes from two tabs at once.
@@ -229,7 +253,7 @@ async function oneRun(runNo) {
 
   // 7. Money in: deposit for retail; claim path for insurance.
   const books = await usersIn(by(['office', 'owner', 'manager']));
-  const price = opt.priceCents;
+  const price = sell.price;
   if (track === 'retail' && R.chance(0.08)) {
     // Financing job: a manager moves it to Ready without the deposit, with a reason. A rep can't.
     const mgrEmail = by(['manager', 'owner']);
@@ -464,7 +488,7 @@ async function oneRun(runNo) {
   assert(ip.status === 200 && ip.text.includes('$0.00'), 'invoice page balance wrong', ip.status);
   // Commission: pay it once (double tap sometimes), overpaying is refused.
   const hasRep = (await q1('SELECT sales_rep_id FROM jobs WHERE id = $1', [jobId])).sales_rep_id !== null;
-  const comm = hasRep ? opt.commissionCents : 0;
+  const comm = hasRep ? sell.commission : 0;
   if (!hasRep) {
     const nr = await books.post('/api/books', { job: jobId, amount: '10.00', date: todayChicago(), back: '/books' });
     assert(qp(nr, 'e')?.includes('no salesperson'), 'commission paid on a job with no salesperson'); cover('commission_no_rep');
@@ -487,7 +511,7 @@ async function oneRun(runNo) {
   const cells = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, ''));
   const head = csv.split('\n')[0].split(',');
   const col = (name) => Math.round(Number(cells[head.indexOf(name)]) * 100);
-  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + opt.commissionCents + opt.overrideCents;
+  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + sell.commission + sell.override;
   assert(col('Contract') === price, 'books contract wrong', { app: col('Contract'), want: price });
   assert(col('Costs') === expCosts, 'books costs wrong', { app: col('Costs'), want: expCosts });
   assert(col('Profit') === price - expCosts, 'books profit wrong', { app: col('Profit'), want: price - expCosts });

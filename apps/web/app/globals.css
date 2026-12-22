@@ -3959,3 +3959,16 @@ input.color {
 .override-form textarea {
   width: 100%;
 }
+
+/* ---------- Selling price on the homeowner's choice ---------- */
+.sell-price {
+  display: grid;
+  gap: 6px;
+  max-width: 460px;
+}
+.sell-price input {
+  max-width: 220px;
+}
+.sell-price label:last-child input {
+  max-width: 100%;
+}
