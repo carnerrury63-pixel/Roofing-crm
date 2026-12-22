@@ -20,6 +20,7 @@ import {
   jobCosting,
   latestQuote,
   listOutbox,
+  listRoomScans,
 } from "@reroof/db";
 import {
   canMove,
@@ -50,6 +51,7 @@ import {
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
@@ -127,6 +129,7 @@ export default async function JobPage({ params, searchParams }: Props) {
             certificateProblems: await certificateProblems(tx, id),
           }
         : null;
+    const rooms = user.division === "restoration" ? await listRoomScans(tx, id) : [];
     return {
       job,
       history,
@@ -147,6 +150,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       insurance,
       costing,
       payments,
+      rooms,
     };
   });
   if (data === null || data.loaded === null) notFound();
@@ -170,6 +174,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     photos,
     insurance,
     costing,
+    rooms,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -217,6 +222,12 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
+      {query.m === "room_removed" && <p className="notice notice-ok">Room taken off the estimate.</p>}
+      {query.m === "room_error" && query.p && (
+        <p className="notice notice-error" role="alert">
+          {query.p.slice(0, 200)}
+        </p>
+      )}
       {query.m === "chosen" && <p className="notice notice-ok">Choice saved.</p>}
       {query.m === "crew" && <p className="notice notice-ok">Crew saved.</p>}
       {query.m === "paid" && <p className="notice notice-ok">Payment recorded.</p>}
@@ -436,13 +447,13 @@ export default async function JobPage({ params, searchParams }: Props) {
             />
           </>
         ) : (
-          <section className="panel span-all">
-            <h2 className="section-title">Room scans and estimate</h2>
-            <p className="muted small">
-              Scan rooms with the iPhone scanner app to measure walls, floors, doors and windows. The estimate for
-              paint, drywall, flooring, trim, tile and doors shows up here. Coming next.
-            </p>
-          </section>
+          <RoomPanel
+            jobId={job.id}
+            rooms={rooms}
+            editable={editable && stage !== "lost" && stage !== "closed"}
+            showPrices={can(user.role, "prices.view")}
+            canSetUp={can(user.role, "settings.manage")}
+          />
         )}
 
         {quote !== null && beforeSale && editable && can(user.role, "prices.view") && (

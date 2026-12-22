@@ -16,7 +16,8 @@ type Section =
   | "crews"
   | "setup"
   | "search"
-  | "more";
+  | "more"
+  | "scanner";
 
 const SOON: string[] = [];
 
@@ -189,6 +190,11 @@ export function Shell({
             Company setup
           </a>
         )}
+        {canPrice && user.division === "restoration" && (
+          <a href="/settings/scanner" aria-current={section === "scanner" ? "page" : undefined}>
+            Scanner app
+          </a>
+        )}
         {SOON.length > 0 && (
           <>
             <p className="side-label">Coming next</p>
@@ -286,7 +292,8 @@ export function Shell({
             section === "statuses" ||
             section === "carriers" ||
             section === "books" ||
-            section === "divisionsettings"
+            section === "divisionsettings" ||
+            section === "scanner"
               ? "page"
               : undefined
           }
