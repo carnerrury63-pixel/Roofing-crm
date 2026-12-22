@@ -1,3 +1,4 @@
+import { linkPage } from "@/lib/link-page";
 import { NextResponse } from "next/server";
 import { createPasswordSetupLink } from "@reroof/auth";
 import { activateOwner, createTenant, hasPassword, isDivision, saveLogo, type Division } from "@reroof/db";
@@ -71,11 +72,19 @@ export async function POST(request: Request) {
   const existing = await hasPassword(db(), ownerEmail);
   back.searchParams.set("m", "created");
   back.searchParams.set("name", company);
-  if (existing) await activateOwner(db(), created.tenantId, existing.userId);
-  else {
-    const link = await createPasswordSetupLink(db(), { userId: created.ownerId, baseUrl: appUrl(request) });
-    back.searchParams.set("link", link.url);
-  }
   if (logoProblem) back.searchParams.set("e", JSON.stringify([`Logo not saved: ${logoProblem}`]));
-  return NextResponse.redirect(back, 303);
+  if (existing) {
+    await activateOwner(db(), created.tenantId, existing.userId);
+    return NextResponse.redirect(back, 303);
+  }
+  // The password link is shown on a page, never put in a web address (addresses end up in logs).
+  const link = await createPasswordSetupLink(db(), { userId: created.ownerId, baseUrl: appUrl(request) });
+  return linkPage({
+    title: `${company} is set up`,
+    body: `Send this link to ${ownerName}. It works once, for 24 hours, and lets them choose their password.${
+      logoProblem ? ` The logo wasn't saved: ${logoProblem}` : ""
+    }`,
+    url: link.url,
+    back: { href: "/admin", label: "Back to companies" },
+  });
 }

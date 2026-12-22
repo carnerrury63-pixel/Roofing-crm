@@ -352,7 +352,7 @@ export async function setupStatus(tx: TenantTx): Promise<SetupStep[]> {
   }>(
     `SELECT array(SELECT step FROM onboarding_steps) AS marked,
             (SELECT count(*)::int FROM shingle_options WHERE active) AS options,
-            (SELECT count(*)::int FROM price_lists WHERE effective_to >= current_date) AS lists,
+            (SELECT count(*)::int FROM price_lists WHERE effective_to >= (now() AT TIME ZONE (SELECT time_zone FROM tenant_settings))::date) AS lists,
             (SELECT count(*)::int FROM supplier_reps WHERE active) AS reps,
             EXISTS (SELECT 1 FROM install_calendar) AS calendar,
             (SELECT count(*)::int FROM memberships WHERE status <> 'disabled' AND role <> 'crew') AS people,

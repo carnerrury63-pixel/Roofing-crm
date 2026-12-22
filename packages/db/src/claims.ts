@@ -216,8 +216,9 @@ export type Certificate = {
   completedOn: string;
   homeownerName: string;
   address: string;
-  homeownerSigned: { name: string; at: string } | null;
-  repSigned: { name: string; title: string; at: string } | null;
+  /** `at` is the moment; `on` is that day on the company's own clock (what the certificate shows). */
+  homeownerSigned: { name: string; at: string; on: string } | null;
+  repSigned: { name: string; title: string; at: string; on: string } | null;
   sentAt: string | null;
 };
 
@@ -235,6 +236,8 @@ type CertRow = {
   address: string;
   homeowner_signed_name: string | null;
   homeowner_signed_at: Date | null;
+  homeowner_signed_on: string | null;
+  rep_signed_on: string | null;
   rep_name: string | null;
   rep_title: string | null;
   rep_signed_at: Date | null;
@@ -243,7 +246,9 @@ type CertRow = {
 
 const CERT_COLS = `id, token, carrier_name, carrier_email, claim_number, policy_number, date_of_loss::text AS date_of_loss,
   scope_total_cents, completed_on::text AS completed_on, homeowner_name, address, homeowner_signed_name,
-  homeowner_signed_at, rep_name, rep_title, rep_signed_at, sent_at`;
+  homeowner_signed_at, rep_name, rep_title, rep_signed_at, sent_at,
+  (homeowner_signed_at AT TIME ZONE (SELECT time_zone FROM tenant_settings))::date::text AS homeowner_signed_on,
+  (rep_signed_at AT TIME ZONE (SELECT time_zone FROM tenant_settings))::date::text AS rep_signed_on`;
 
 const toCert = (r: CertRow): Certificate => ({
   id: r.id,
@@ -258,10 +263,19 @@ const toCert = (r: CertRow): Certificate => ({
   homeownerName: r.homeowner_name,
   address: r.address,
   homeownerSigned: r.homeowner_signed_at
-    ? { name: r.homeowner_signed_name ?? r.homeowner_name, at: new Date(r.homeowner_signed_at).toISOString() }
+    ? {
+        name: r.homeowner_signed_name ?? r.homeowner_name,
+        at: new Date(r.homeowner_signed_at).toISOString(),
+        on: r.homeowner_signed_on ?? "",
+      }
     : null,
   repSigned: r.rep_signed_at
-    ? { name: r.rep_name ?? "", title: r.rep_title ?? "", at: new Date(r.rep_signed_at).toISOString() }
+    ? {
+        name: r.rep_name ?? "",
+        title: r.rep_title ?? "",
+        at: new Date(r.rep_signed_at).toISOString(),
+        on: r.rep_signed_on ?? "",
+      }
     : null,
   sentAt: r.sent_at ? new Date(r.sent_at).toISOString() : null,
 });
@@ -328,8 +342,10 @@ export async function createCertificate(
     done: string | null;
   }>(
     `SELECT c.name AS customer_name, p.street, p.city, p.state, p.zip,
-            (SELECT max(e.at)::date::text FROM stage_events e WHERE e.job_id = j.id AND e.to_stage = 'complete') AS done
-       FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN properties p ON p.id = j.property_id WHERE j.id = $1`,
+            (SELECT max(e.at AT TIME ZONE s.time_zone)::date::text FROM stage_events e
+              WHERE e.job_id = j.id AND e.to_stage = 'complete') AS done
+       FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN properties p ON p.id = j.property_id
+       CROSS JOIN tenant_settings s WHERE j.id = $1`,
     [input.jobId],
   );
   if (job === null || claim === null || claim.scopeTotalCents === null || !claim.carrierEmail || !claim.carrierName) {

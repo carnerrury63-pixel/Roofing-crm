@@ -5,7 +5,7 @@ import { db, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-type Query = { m?: string; e?: string; link?: string; name?: string };
+type Query = { m?: string; e?: string; name?: string };
 
 /** Platform staff only: every contractor company, add a new one, or open one to set it up. */
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Query> }) {
@@ -25,13 +25,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <Shell user={user} branding={branding} section="more" title="Companies">
       {query.m === "created" && (
         <div className="notice notice-ok">
-          {query.name ?? "The company"} is set up.
-          {query.link
-            ? " Send the owner this link so they can choose their password (it works once, for 72 hours):"
-            : " The owner already has a password, so they can sign in now and pick it."}
-          {query.link && <input className="copy-link" readOnly value={query.link} aria-label="Setup link" />}
+          {query.name ?? "The company"} is set up. The owner already has a password, so they can sign in now and pick
+          it.
         </div>
       )}
+      {query.m === "seats" && <div className="notice notice-ok">Office logins saved.</div>}
       {errors.length > 0 && (
         <div className="notice notice-error">
           <ul className="tight">
@@ -50,6 +48,23 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <div>
                 <strong>{c.companyName}</strong>
                 <span className="muted small"> · {c.owners.join(", ") || "no owner yet"}</span>
+                <form className="seat-form" method="post" action="/api/admin/seats">
+                  <input type="hidden" name="tenant" value={c.id} />
+                  <label className="small muted">
+                    Office logins {c.seatsUsed} of
+                    <input
+                      name="seats"
+                      type="number"
+                      min={Math.max(1, c.seatsUsed)}
+                      max={5000}
+                      defaultValue={c.seats}
+                      aria-label={`Office logins for ${c.companyName}`}
+                    />
+                  </label>
+                  <button className="btn btn-sm" type="submit">
+                    Save
+                  </button>
+                </form>
               </div>
               {c.id === user.tenantId ? (
                 <span className="muted small">You're in this one</span>

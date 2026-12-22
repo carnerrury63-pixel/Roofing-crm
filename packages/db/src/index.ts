@@ -14,7 +14,7 @@ export type { DivisionAccess, DivisionInfo, DivisionSearchResult } from "./divis
 export { migrate } from "./migrate.js";
 export type { MigrationResult } from "./migrate.js";
 export { allocateJobNumber, FIRST_JOB_NUMBER } from "./job-numbers.js";
-export { activateOwner, createTenant, hasPassword, listCompanies } from "./onboarding.js";
+export { activateOwner, createTenant, hasPassword, listCompanies, setSeatLimit } from "./onboarding.js";
 export { inviteCrewMember, normalizeUsPhone } from "./crew.js";
 export {
   activePriceList,

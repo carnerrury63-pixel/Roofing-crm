@@ -240,6 +240,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
       });
       if (problem) return back({ e: JSON.stringify([problem]) });
       if (form.get("relink") === "1") {
+        // A new password link resets the password everywhere, so only for people who belong to this company alone.
+        const elsewhere = await db().platform((tx) =>
+          tx.one("SELECT 1 FROM memberships WHERE user_id = $1 AND tenant_id <> $2", [target, user.tenantId]),
+        );
+        if (elsewhere) {
+          return back({
+            e: JSON.stringify(["This person also works for another company, so they reset their own password."]),
+          });
+        }
         const link = await createPasswordSetupLink(db(), { userId: target, baseUrl: appUrl(request) });
         return teamLinkPage(text(form, "who", 80), link.url, "relinked");
       }

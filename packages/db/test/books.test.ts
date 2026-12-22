@@ -78,7 +78,7 @@ beforeAll(async () => {
       [jobId],
     );
     await tx.query(
-      "INSERT INTO stage_events (tenant_id, division, job_id, from_stage, to_stage, at) VALUES ($1, 'roofing', $2, 'presented', 'sold', '2027-02-01')",
+      "INSERT INTO stage_events (tenant_id, division, job_id, from_stage, to_stage, at) VALUES ($1, 'roofing', $2, 'presented', 'sold', '2027-02-01 18:00+00')",
       [a.tenantId, jobId],
     );
   });

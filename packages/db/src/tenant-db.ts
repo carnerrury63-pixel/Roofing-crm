@@ -53,14 +53,25 @@ export type Database = {
   readonly pool: pg.Pool;
 };
 
+/** Postgres text can't hold the zero character; a pasted or typed one would crash the save, so it's dropped. */
+function clean(params: readonly unknown[]): unknown[] {
+  return params.map((p) =>
+    typeof p === "string"
+      ? p.replaceAll("\u0000", "")
+      : Array.isArray(p)
+        ? p.map((x: unknown) => (typeof x === "string" ? x.replaceAll("\u0000", "") : x))
+        : p,
+  );
+}
+
 function handle(client: PoolClient) {
   return {
     async query<R extends QueryResultRow>(text: string, params: readonly unknown[] = []) {
-      const result = await client.query<R>(text, params as unknown[]);
+      const result = await client.query<R>(text, clean(params));
       return result.rows;
     },
     async one<R extends QueryResultRow>(text: string, params: readonly unknown[] = []) {
-      const result = await client.query<R>(text, params as unknown[]);
+      const result = await client.query<R>(text, clean(params));
       return result.rows[0] ?? null;
     },
   };

@@ -1,0 +1,20 @@
+# Pressure test
+
+Runs the whole app against a private, throwaway copy on this computer (embedded Postgres on port 54340,
+the built app on port 3140). Nothing reaches the internet; every person, company and homeowner is made up.
+The tests act only through the app's own web routes and read the database just to check results.
+
+Needs: `npm install embedded-postgres pg puppeteer-core` in this folder, Google Chrome for `screens.mjs`,
+and the app built (`npm run build`).
+
+1. `node env.mjs --fresh` — new private database and app (keep it running).
+2. `node setup-companies.mjs` — 10 roofing companies from 3 to 105 people, made through the Companies page.
+3. `node run.mjs --target 1000` — randomized jobs from lead to closed, with money checked by independent math,
+   double taps, dropped connections, two people at once, weather, lost jobs, removed users and company walls.
+   Any failure resets the count; `state/checkpoint.json` lets it resume.
+4. `node attack.mjs` — sign-in, roles, company walls on every route, forged requests, injection, headers.
+5. `node perf.mjs --companies 1000` and `node heavy.mjs --jobs 3000` — speed with many companies, and with
+   one very busy company.
+6. `node screens.mjs` — main screens at phone, tablet and desktop sizes.
+
+To clean up, stop `env.mjs` and delete `/tmp/simpg` and `state/`.

@@ -62,13 +62,30 @@ export async function createTenant(db: Database, input: NewTenant): Promise<{ te
   });
 }
 
-export type CompanyRow = { id: string; slug: string; companyName: string; createdAt: Date; owners: string[] };
+export type CompanyRow = {
+  id: string;
+  slug: string;
+  companyName: string;
+  createdAt: Date;
+  owners: string[];
+  seats: number;
+  seatsUsed: number;
+};
 
 /** Every contractor company on the platform, newest first. Platform staff only (caller checks). */
 export async function listCompanies(db: Database): Promise<CompanyRow[]> {
   const rows = await db.platform((tx) =>
-    tx.query<{ id: string; slug: string; company_name: string; created_at: Date; owners: string[] | null }>(
-      `SELECT t.id, t.slug, s.company_name, t.created_at,
+    tx.query<{
+      id: string;
+      slug: string;
+      company_name: string;
+      created_at: Date;
+      owners: string[] | null;
+      seats: number;
+      seats_used: number;
+    }>(
+      `SELECT t.id, t.slug, s.company_name, t.created_at, t.user_limit AS seats,
+              count(m.user_id) FILTER (WHERE m.role <> 'crew' AND m.status <> 'disabled')::int AS seats_used,
               array_agg(u.email ORDER BY u.email) FILTER (WHERE m.role = 'owner') AS owners
          FROM tenants t
          JOIN tenant_settings s ON s.tenant_id = t.id
@@ -85,7 +102,27 @@ export async function listCompanies(db: Database): Promise<CompanyRow[]> {
     companyName: r.company_name,
     createdAt: r.created_at,
     owners: r.owners ?? [],
+    seats: r.seats,
+    seatsUsed: r.seats_used,
   }));
+}
+
+/** Platform staff set how many office logins (not crew) a company's plan allows. */
+export async function setSeatLimit(db: Database, input: { tenantId: string; seats: number }): Promise<string | null> {
+  if (!Number.isInteger(input.seats) || input.seats < 1 || input.seats > 5000)
+    return "Seats must be a whole number from 1 to 5,000.";
+  return db.platform(async (tx) => {
+    const used = await tx.one<{ n: number }>(
+      "SELECT count(*)::int AS n FROM memberships WHERE tenant_id = $1 AND role <> 'crew' AND status <> 'disabled'",
+      [input.tenantId],
+    );
+    if ((used?.n ?? 0) > input.seats) return `This company already uses ${used?.n} seats. Turn people off first.`;
+    const row = await tx.one("UPDATE tenants SET user_limit = $2 WHERE id = $1 RETURNING id", [
+      input.tenantId,
+      input.seats,
+    ]);
+    return row ? null : "That company wasn't found.";
+  });
 }
 
 /** True when this email already belongs to someone who can sign in with a password. */
