@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { safeNext, sameOrigin } from "@/lib/server";
-import { isTheme, THEME_COOKIE } from "@/lib/theme-choice";
+import { applyThemeChoice } from "@/lib/theme-choice";
 
 export const dynamic = "force-dynamic";
 
@@ -13,16 +13,5 @@ export async function POST(request: Request) {
     new URL(safeNext(form.get("next") ?? "/settings/appearance?m=saved"), request.url),
     303,
   );
-  if (isTheme(theme)) {
-    response.cookies.set(THEME_COOKIE, theme, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365 * 5,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      httpOnly: true,
-    });
-  } else {
-    response.cookies.delete(THEME_COOKIE);
-  }
-  return response;
+  return applyThemeChoice(response, theme);
 }

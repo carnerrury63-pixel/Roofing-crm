@@ -5054,3 +5054,10 @@ button.job-check:hover {
   font-size: 13px;
   color: var(--muted);
 }
+.theme-legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
