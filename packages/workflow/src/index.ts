@@ -425,6 +425,10 @@ export type ApprovalRules = {
   creditRoles: string[];
   refundRoles: string[];
   overpayment: "confirm" | "block";
+  /** Days a quote's prices hold before it has to be rebuilt; 0 = never expires. */
+  quoteValidDays: number;
+  /** Sold waits for the homeowner's signature on the agreement written up in the CRM. */
+  requireAgreement: boolean;
 };
 
 export const APPROVAL_ROLES = ["owner", "manager", "office", "production", "sales"] as const;
@@ -438,6 +442,8 @@ export const DEFAULT_APPROVAL_RULES: ApprovalRules = {
   creditRoles: ["owner", "manager"],
   refundRoles: ["owner", "manager"],
   overpayment: "confirm",
+  quoteValidDays: 30,
+  requireAgreement: false,
 };
 
 /** Cleans saved rules: unknown values dropped, the owner always kept (nobody can lock the owner out). */
@@ -461,7 +467,19 @@ export function normalizeApprovalRules(raw: Partial<ApprovalRules> | null | unde
     creditRoles: roles(r.creditRoles),
     refundRoles: roles(r.refundRoles),
     overpayment: r.overpayment === "block" ? "block" : "confirm",
+    quoteValidDays: Number.isFinite(Number(r.quoteValidDays))
+      ? Math.min(365, Math.max(0, Math.round(Number(r.quoteValidDays))))
+      : 30,
+    requireAgreement: r.requireAgreement === true,
   };
+}
+
+/** The last day a quote made on `madeOn` (YYYY-MM-DD, company time) can be sold at; null if it never expires. */
+export function quoteGoodThrough(madeOn: string, validDays: number): string | null {
+  if (validDays <= 0) return null;
+  const d = new Date(`${madeOn.slice(0, 10)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + validDays);
+  return d.toISOString().slice(0, 10);
 }
 
 /**

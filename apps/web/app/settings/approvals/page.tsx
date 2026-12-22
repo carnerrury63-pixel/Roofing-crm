@@ -44,7 +44,7 @@ export default async function ApprovalsPage({ searchParams }: Props) {
     tenantBranding(user.tenantId),
   ]);
   return (
-    <Shell user={user} branding={branding} section="more" title="Money and approval rules">
+    <Shell user={user} branding={branding} section="company" title="Money and approval rules">
       <p className="muted">
         Your company decides who can bend the usual rules. Every override, discount under the floor, credit and refund
         is saved with who did it and why. The profit floor itself is set under <a href="/settings/pricing">Pricing</a>.
@@ -107,6 +107,24 @@ export default async function ApprovalsPage({ searchParams }: Props) {
           </div>
           <p className="small">Who may approve a price under the profit floor (with a reason):</p>
           <RoleBoxes name="floor_role" picked={rules.belowFloorRoles} />
+        </section>
+        <section className="panel">
+          <h2 className="section-title">Quotes</h2>
+          <label>
+            Quote prices are good for
+            <span className="unit-input">
+              <input name="quote_days" inputMode="numeric" defaultValue={String(rules.quoteValidDays)} />
+              <span className="unit">days</span>
+            </span>
+          </label>
+          <p className="small muted">
+            After that the quote has to be built again at today&apos;s prices before it can be sold. 0 means quotes
+            never expire. Once a job is sold, its quote is locked as the approved estimate.
+          </p>
+          <label className="check-line">
+            <input type="checkbox" name="require_agreement" defaultChecked={rules.requireAgreement} /> A job can&apos;t
+            be marked Sold until the homeowner signs the agreement in the CRM
+          </label>
         </section>
         <section className="panel">
           <h2 className="section-title">Credits, refunds and overpayments</h2>

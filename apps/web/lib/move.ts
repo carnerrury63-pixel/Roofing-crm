@@ -2,6 +2,7 @@ import "server-only";
 import { can } from "@reroof/auth";
 import {
   afterInvoiced,
+  agreementProblem,
   afterSold,
   cancelJobMessages,
   getApprovalRules,
@@ -40,6 +41,11 @@ export async function moveJob(
   if (loaded.snapshot.stage !== input.from) return { kind: "stale" };
   const today = todayIn(loaded.timeZone);
   const check = canMove(loaded.snapshot, input.to, loaded.settings, today);
+  // A company can require the homeowner's signature on the CRM's agreement before Sold. Never overridable.
+  if (input.to === "sold") {
+    const unsigned = await agreementProblem(tx, input.jobId);
+    if (unsigned) return { kind: "blocked", problems: [...check.problems, unsigned] };
+  }
   let warnings = check.warnings;
   let overridden = false;
   if (!check.ok) {

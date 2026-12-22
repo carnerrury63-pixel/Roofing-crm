@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { BrandMark, brandStyle } from "@/lib/brand";
-import { currentUser } from "@/lib/server";
+import { currentUser, loginBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,7 @@ export default async function LoginPage({ searchParams }: Props) {
   if (await currentUser()) redirect("/");
   const params = await searchParams;
   const error = params.e ? ERRORS[params.e] : undefined;
+  const company = await loginBranding(params.c);
   const choices = (params.t ?? "")
     .split(",")
     .filter(Boolean)
@@ -27,12 +28,16 @@ export default async function LoginPage({ searchParams }: Props) {
     });
 
   return (
-    <main className="auth" style={brandStyle()}>
+    <main className="auth" style={brandStyle(company?.branding)}>
       <div className="auth-card">
-        <div className="brand">
-          <BrandMark />
-          Roofing CRM
-        </div>
+        {company?.branding.logoUrl ? (
+          <img className="auth-logo" src={company.branding.logoUrl} alt={company.branding.companyName} />
+        ) : (
+          <div className="brand">
+            <BrandMark />
+            {company?.branding.companyName ?? "Roofing CRM"}
+          </div>
+        )}
         <div>
           <h1>Welcome back</h1>
           <p className="sub">Sign in to see today&apos;s jobs.</p>
@@ -45,6 +50,12 @@ export default async function LoginPage({ searchParams }: Props) {
           </p>
         )}
         <form className="stack" method="post" action="/api/auth/login">
+          {company && params.c && choices.length === 0 && (
+            <>
+              <input type="hidden" name="tenant" value={company.slug} />
+              <input type="hidden" name="c" value={company.slug} />
+            </>
+          )}
           <label>
             Email
             <input name="email" type="email" autoComplete="username" required maxLength={320} />

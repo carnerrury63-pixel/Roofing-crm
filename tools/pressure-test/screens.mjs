@@ -9,7 +9,7 @@ const job = await q1("SELECT id FROM jobs WHERE tenant_id = $1 AND stage = 'clos
 const open = await q1("SELECT id FROM jobs WHERE tenant_id = $1 AND stage = 'presented' ORDER BY created_at DESC LIMIT 1", [co.tenantId]);
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const sizes = [['phone', 390, 844, true], ['tablet', 820, 1180, true], ['desktop', 1440, 900, false]];
-const pages = ['/', `/jobs/${job.id}`, ...(open ? [`/jobs/${open.id}`, `/jobs/${open.id}/present`] : []), '/jobs/new', '/calendar', '/crews', '/books', '/photos', '/search?q=Sim', '/settings/pricing', '/outbox', '/more', '/onboarding/team', '/settings/carriers', '/settings/company', '/settings/commissions', '/dashboard'];
+const pages = ['/', `/jobs/${job.id}`, ...(open ? [`/jobs/${open.id}`, `/jobs/${open.id}/present`] : []), '/jobs/new', '/calendar', '/crews', '/books', '/photos', '/search?q=Sim', '/settings/pricing', '/outbox', '/more', '/onboarding/team', '/settings/carriers', '/settings/company', '/settings/commissions', '/dashboard', '/outbox?show=setup', '/outbox?show=sent', '/settings/agreement'];
 const results = [];
 for (const [name, w, h, mobile] of sizes) {
   const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();

@@ -210,7 +210,7 @@ input {
   background: none;
 }
 .side-label {
-  margin: 20px 10px 4px;
+  margin: 14px 10px 2px;
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -4163,4 +4163,119 @@ input.color {
 }
 .po-history {
   margin-top: 12px;
+}
+
+/* Job page: summary line and jump bar */
+.job-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.job-sum .muted {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+.job-jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 0;
+  margin: 0 0 8px;
+  background: var(--bg);
+  scrollbar-width: none;
+}
+.job-jump::-webkit-scrollbar {
+  display: none;
+}
+.job-jump a {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.job-jump a[aria-current="true"] {
+  border-color: var(--brand-primary);
+  background: var(--brand-tint);
+  color: var(--text-strong);
+}
+.job-grid > section[id] {
+  scroll-margin-top: 56px;
+}
+
+/* Outbox monitor */
+.seg-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-bottom: 12px;
+  flex-wrap: nowrap;
+}
+.seg-scroll a {
+  white-space: nowrap;
+}
+.setup-reasons li {
+  margin-bottom: 4px;
+}
+.auth-logo {
+  max-height: 64px;
+  max-width: 220px;
+  object-fit: contain;
+  align-self: flex-start;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Agreement */
+.agr-h {
+  font-size: 15px;
+  color: #0f172a;
+  margin: 22px 0 6px;
+}
+.agr-terms {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+.agr-terms p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.agr-signed img {
+  max-width: 320px;
+  height: auto;
+  border-bottom: 1px solid #cbd5e1;
+}
+@media print {
+  .no-print {
+    display: none;
+  }
+}
+.terms-box {
+  width: 100%;
+  min-height: 360px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-strong);
+  border: 1px solid var(--border-strong);
 }

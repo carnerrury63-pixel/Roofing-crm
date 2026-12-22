@@ -194,3 +194,25 @@ export async function pageOrigin(): Promise<string> {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
 }
+
+/**
+ * Branding for the sign-in page. A company's own link (/login?c=their-slug) shows their logo and
+ * colors; a site that serves a single company shows that company's. Otherwise the plain look.
+ */
+export async function loginBranding(
+  slug: string | undefined,
+): Promise<{ slug: string; branding: CompanyBranding } | null> {
+  const wanted = slug && /^[a-z0-9-]{1,48}$/.test(slug) ? slug : null;
+  const row = await db().platform((tx) =>
+    wanted
+      ? tx.one<{ id: string; slug: string }>("SELECT id, slug FROM tenants WHERE slug = $1 AND status = 'active'", [
+          wanted,
+        ])
+      : tx.one<{ id: string; slug: string }>(
+          `SELECT id, slug FROM tenants WHERE status = 'active' AND NOT is_demo
+            AND (SELECT count(*) FROM tenants WHERE status = 'active' AND NOT is_demo) = 1`,
+        ),
+  );
+  if (row === null) return null;
+  return { slug: row.slug, branding: await tenantBranding(row.id) };
+}

@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { divisionEnabled, RESTORABLE, type RestorableSection } from "@reroof/db";
 import { readErrors } from "@/components/onboarding";
 import { Shell } from "@/components/shell";
-import { requireUser, tenantBranding } from "@/lib/server";
+import { db, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 type Props = { searchParams: Promise<Record<string, string | undefined>> };
@@ -25,6 +25,12 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
   const errors = readErrors(query.e);
   const manage = can(user.role, "settings.manage");
   const restored = query.m?.startsWith("restored-") ? query.m.slice("restored-".length) : null;
+  const slug = manage
+    ? ((
+        await db().platform((tx) => tx.one<{ slug: string }>("SELECT slug FROM tenants WHERE id = $1", [user.tenantId]))
+      )?.slug ?? null)
+    : null;
+  const origin = await pageOrigin();
 
   const sections: { title: string; items: Item[] }[] = [
     {
@@ -82,6 +88,13 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           about: "Price lists, shingle options, labor rates, commission, profit target and floor",
           show: manage,
           restore: "pricing",
+        },
+        {
+          href: "/settings/agreement",
+          title: "Agreement terms",
+          about: "The terms on the agreement homeowners sign on screen",
+          show: manage,
+          restore: "agreement",
         },
         {
           href: "/settings/commissions",
@@ -155,11 +168,20 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
   ];
 
   return (
-    <Shell user={user} branding={branding} section="more" title="Company Settings">
+    <Shell user={user} branding={branding} section="company" title="Company Settings">
       <p className="muted">
         Everything here starts with sensible defaults, so you can work right away and change things when you&apos;re
         ready. Settings never skip required steps or change how prices and profit are calculated.
       </p>
+      {slug && (
+        <section className="panel">
+          <h2 className="section-title">Your team&apos;s sign-in link</h2>
+          <p className="small muted">Share this with your team. It opens the sign-in page with your logo and colors.</p>
+          <p className="mono">
+            {origin}/login?c={slug}
+          </p>
+        </section>
+      )}
       {restored && restored in RESTORABLE && (
         <p className="notice notice-ok">
           Restored the defaults for {RESTORABLE[restored as RestorableSection].split(":")[0]}.

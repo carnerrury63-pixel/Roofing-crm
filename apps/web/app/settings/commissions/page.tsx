@@ -22,7 +22,7 @@ export default async function CommissionsPage({ searchParams }: Props) {
   const branding = await tenantBranding(user.tenantId);
   const rateOf = (id: string) => plan.repRates.find((r) => r.userId === id)?.rate ?? null;
   return (
-    <Shell user={user} branding={branding} section="more" title="Commission plans">
+    <Shell user={user} branding={branding} section="company" title="Commission plans">
       <p className="muted">
         Quotes are priced with the {show(pricingRate)}% commission under <a href="/settings/pricing">Pricing</a>. This
         page decides what each salesperson is actually owed. It&apos;s set on each job when it sells, so changing it

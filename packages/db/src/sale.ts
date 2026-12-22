@@ -1,7 +1,9 @@
 import { checkPrice, type MaterialLine, type MaterialRole, type OptionQuote } from "@reroof/pricing";
+import { quoteGoodThrough } from "@reroof/workflow";
 import { getSendRules, type SendRules } from "./catalog.js";
 import { dayLabel, offerInstallDates } from "./calendar.js";
 import { freezeCommission } from "./commission-plan.js";
+import { getApprovalRules } from "./approval-rules.js";
 import { latestQuote } from "./quotes.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -95,6 +97,13 @@ export async function saveSelection(
   if (quote === null) return { ok: false, problems: ["Build the quote first."] };
   const option = quote.options.find((o) => o.key === input.selection.optionKey);
   if (!option) return { ok: false, problems: ["Pick one of the quoted options."] };
+  // Prices hold for the company's quote period; after that the quote has to be rebuilt at today's prices.
+  const goodThrough = quoteGoodThrough(quote.madeOn, (await getApprovalRules(tx)).quoteValidDays);
+  if (goodThrough !== null && input.today > goodThrough)
+    return {
+      ok: false,
+      problems: [`This quote expired after ${goodThrough}. Rebuild the quote so the prices are current.`],
+    };
   const offered = (await colorChoices(tx, input.jobId))[option.key] ?? [];
   const problems: string[] = [];
   const colors: Partial<Record<ColorRole, string>> = {};
@@ -386,7 +395,20 @@ export type OutboxItem = {
   createdAt: Date;
 };
 
-export async function listOutbox(tx: TenantTx, options: { jobId?: string } = {}): Promise<OutboxItem[]> {
+export async function listOutbox(
+  tx: TenantTx,
+  options: { jobId?: string; statuses?: readonly string[] } = {},
+): Promise<OutboxItem[]> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (options.jobId) {
+    params.push(options.jobId);
+    where.push(`o.job_id = $${params.length}`);
+  }
+  if (options.statuses) {
+    params.push(options.statuses);
+    where.push(`o.status = ANY($${params.length}::text[])`);
+  }
   const rows = await tx.query<{
     id: string;
     job_id: string | null;
@@ -404,9 +426,9 @@ export async function listOutbox(tx: TenantTx, options: { jobId?: string } = {})
     `SELECT o.id, o.job_id, COALESCE('#' || j.job_number::text || ' ', '') || c.name AS job_label, o.kind, o.channel,
             o.to_name, o.to_address, o.subject, o.body, o.status, o.reason, o.created_at
        FROM outbox o LEFT JOIN jobs j ON j.id = o.job_id LEFT JOIN customers c ON c.id = j.customer_id
-      ${options.jobId ? "WHERE o.job_id = $1" : ""}
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY o.created_at DESC LIMIT 200`,
-    options.jobId ? [options.jobId] : [],
+    params,
   );
   return rows.map((r) => ({
     id: r.id,
@@ -424,19 +446,35 @@ export async function listOutbox(tx: TenantTx, options: { jobId?: string } = {})
   }));
 }
 
-/** Approve or cancel a message that's waiting. Only waiting messages change. */
+/**
+ * Approve or cancel a message that's waiting, or put a failed one back in line.
+ * Only messages in the right state change, and every decision is in the audit log.
+ */
 export async function decideOutbox(
   tx: TenantTx,
-  input: { id: string; decision: "approve" | "cancel"; actorUserId: string },
+  input: { id: string; decision: "approve" | "cancel" | "retry"; actorUserId: string },
 ): Promise<boolean> {
-  const rows = await tx.query(
-    input.decision === "approve"
-      ? `UPDATE outbox SET status = 'ready', reason = 'Goes out once email or texting is connected.',
-           approved_by = $2, approved_at = now() WHERE id = $1 AND status = 'waiting_approval' RETURNING id`
-      : `UPDATE outbox SET status = 'cancelled', reason = '' WHERE id = $1
-           AND status IN ('waiting_approval', 'ready', 'needs_setup') AND $2::uuid IS NOT NULL RETURNING id`,
-    [input.id, input.actorUserId],
-  );
+  let sql: string;
+  if (input.decision === "approve") {
+    sql = `UPDATE outbox SET status = 'ready', reason = 'Goes out once email or texting is connected.',
+             approved_by = $2, approved_at = now() WHERE id = $1 AND status = 'waiting_approval' RETURNING id`;
+  } else if (input.decision === "retry") {
+    sql = `UPDATE outbox SET status = CASE WHEN to_address IS NULL THEN 'needs_setup' ELSE 'ready' END,
+             reason = CASE WHEN to_address IS NULL THEN 'Add the contact details to send this.'
+                           ELSE 'Trying again once email or texting is connected.' END
+            WHERE id = $1 AND status = 'failed' AND $2::uuid IS NOT NULL RETURNING id`;
+  } else {
+    sql = `UPDATE outbox SET status = 'cancelled', reason = '' WHERE id = $1
+             AND status IN ('waiting_approval', 'ready', 'needs_setup', 'failed') AND $2::uuid IS NOT NULL RETURNING id`;
+  }
+  const rows = await tx.query(sql, [input.id, input.actorUserId]);
+  if (rows.length > 0) {
+    await tx.query("INSERT INTO audit_log (actor_user_id, action, entity, entity_id) VALUES ($1, $2, 'outbox', $3)", [
+      input.actorUserId,
+      `outbox.${input.decision}`,
+      input.id,
+    ]);
+  }
   return rows.length > 0;
 }
 

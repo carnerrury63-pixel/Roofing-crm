@@ -5,6 +5,7 @@ import { BrandMark, brandStyle } from "@/lib/brand";
 type Section =
   | "pipeline"
   | "dashboard"
+  | "company"
   | "new"
   | "pricing"
   | "statuses"
@@ -135,6 +136,7 @@ export function Shell({
             />
           </form>
         )}
+        <p className="side-label">Sales</p>
         <a href="/" aria-current={section === "pipeline" ? "page" : undefined}>
           Pipeline
         </a>
@@ -143,14 +145,26 @@ export function Shell({
             New lead
           </a>
         )}
-        <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
-          FieldCam
-        </a>
         {(can(user.role, "books.view") || user.role === "sales") && (
           <a href="/dashboard" aria-current={section === "dashboard" ? "page" : undefined}>
             {can(user.role, "books.view") ? "Dashboard" : "My numbers"}
           </a>
         )}
+        <p className="side-label">Production</p>
+        {canCalendar && (
+          <a href="/calendar" aria-current={section === "calendar" ? "page" : undefined}>
+            Install calendar
+          </a>
+        )}
+        {canCrews && (
+          <a href="/crews" aria-current={section === "crews" ? "page" : undefined}>
+            Crews
+          </a>
+        )}
+        <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
+          FieldCam
+        </a>
+        {(can(user.role, "books.view") || canOutbox) && <p className="side-label">Office</p>}
         {can(user.role, "books.view") && (
           <a href="/books" aria-current={section === "books" ? "page" : undefined}>
             Books
@@ -161,14 +175,10 @@ export function Shell({
             Outbox
           </a>
         )}
-        {canCalendar && (
-          <a href="/calendar" aria-current={section === "calendar" ? "page" : undefined}>
-            Install calendar
-          </a>
-        )}
-        {canCrews && (
-          <a href="/crews" aria-current={section === "crews" ? "page" : undefined}>
-            Crews
+        {canPrice && <p className="side-label">Settings</p>}
+        {canPrice && (
+          <a href="/settings/company" aria-current={section === "company" ? "page" : undefined}>
+            Company settings
           </a>
         )}
         {canPrice && (
@@ -299,6 +309,7 @@ export function Shell({
             section === "carriers" ||
             section === "books" ||
             section === "dashboard" ||
+            section === "company" ||
             section === "divisionsettings" ||
             section === "scanner"
               ? "page"

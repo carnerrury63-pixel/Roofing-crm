@@ -1,5 +1,6 @@
 import { COLOR_ROLE_LABELS, dayLabel, PAYMENT_KINDS, PAYMENT_METHODS } from "@reroof/db";
 import type {
+  Agreement,
   ChangeOrder,
   ColorChoice,
   InstallOffer,
@@ -216,6 +217,9 @@ export function QuotePanel({
   showCosts,
   problems,
   timeZone,
+  goodThrough = null,
+  today = "",
+  locked = false,
 }: {
   jobId: string;
   quote: SavedQuote | null;
@@ -225,7 +229,17 @@ export function QuotePanel({
   showCosts: boolean;
   problems: string[];
   timeZone: string;
+  /** Last day the quote's prices hold (company time), or null if quotes don't expire. */
+  goodThrough?: string | null;
+  today?: string;
+  /** Sold: the quote is the approved estimate and can't be rebuilt. */
+  locked?: boolean;
 }) {
+  const expired = !locked && quote !== null && goodThrough !== null && today > goodThrough;
+  const longDay = (iso: string) =>
+    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${iso}T12:00:00Z`),
+    );
   return (
     <section className="panel span-all" id="quote">
       <div className="panel-head">
@@ -257,8 +271,22 @@ export function QuotePanel({
       {quote === null && problems.length === 0 && (
         <p className="muted">No quote yet. It&apos;s built from the checked measurement and your price list.</p>
       )}
-      {quote !== null && stale && (
+      {quote !== null && stale && !locked && (
         <p className="notice notice-warn">The measurement changed since this quote. Build it again.</p>
+      )}
+      {quote !== null && locked && (
+        <p className="small muted">
+          Approved estimate. It&apos;s locked now that the job is sold; changes go through change orders.
+        </p>
+      )}
+      {expired && goodThrough && (
+        <p className="notice notice-warn">
+          This quote expired after {longDay(goodThrough)}. Build it again so the prices are current before it&apos;s
+          sold.
+        </p>
+      )}
+      {quote !== null && !locked && !expired && goodThrough && (
+        <p className="small muted">Prices good through {longDay(goodThrough)}.</p>
       )}
       {quote !== null && showPrices && (
         <div className="options">
@@ -396,6 +424,26 @@ export function OutboxList({
             {o.subject && <p className="small">Subject: {o.subject}</p>}
             <pre>{o.body}</pre>
           </details>
+          {canDecide && o.status === "failed" && (
+            <div className="out-actions">
+              <form method="post" action="/api/outbox">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="decision" value="retry" />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn btn-sm btn-primary" type="submit">
+                  Try again
+                </button>
+              </form>
+              <form method="post" action="/api/outbox">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="decision" value="cancel" />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn btn-sm btn-quiet" type="submit">
+                  Don&apos;t send
+                </button>
+              </form>
+            </div>
+          )}
           {canDecide && ["waiting_approval", "ready", "needs_setup"].includes(o.status) && (
             <div className="out-actions">
               {o.status === "waiting_approval" && (
@@ -1937,6 +1985,124 @@ export function ChangeOrdersPanel({
             </div>
           </form>
         </details>
+      )}
+    </section>
+  );
+}
+
+export function AgreementPanel({
+  jobId,
+  agreement,
+  canPrepare,
+  canVoid,
+  ready,
+  required,
+  problems,
+  timeZone,
+}: {
+  jobId: string;
+  agreement: Agreement | null;
+  /** Before the sale, for people who sell. */
+  canPrepare: boolean;
+  canVoid: boolean;
+  /** An option, colors and price are saved, so there's something to write up. */
+  ready: boolean;
+  /** The company requires a signed agreement before Sold. */
+  required: boolean;
+  problems: string[];
+  timeZone: string;
+}) {
+  const stamp = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(d);
+  return (
+    <section className="panel span-all" id="agreement">
+      <h2 className="section-title">Agreement</h2>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {agreement === null ? (
+        <>
+          <p className="muted small">
+            {ready
+              ? "Write up the agreement with the option, colors and price you saved, and have the homeowner sign on this screen."
+              : "Once the homeowner picks the option, colors and price, write up the agreement here for them to sign."}
+            {required ? " Your company requires a signed agreement before the job is sold." : ""}
+          </p>
+          {canPrepare && ready && (
+            <form method="post" action={`/api/jobs/${jobId}/agreement`}>
+              <input type="hidden" name="action" value="prepare" />
+              <button className="btn btn-primary btn-sm" type="submit">
+                Write up the agreement
+              </button>
+            </form>
+          )}
+        </>
+      ) : agreement.signedAt ? (
+        <>
+          <p>
+            <strong>Signed</strong> by {agreement.signedName} · {stamp(agreement.signedAt)} ·{" "}
+            {formatDollars(agreement.priceCents)}
+          </p>
+          <p>
+            <a className="btn btn-quiet btn-sm" href={`/jobs/${jobId}/agreement`}>
+              View or print
+            </a>
+          </p>
+          {canVoid && (
+            <details className="redo">
+              <summary>Void it (to write up a new one)</summary>
+              <form method="post" action={`/api/jobs/${jobId}/agreement`} className="stack">
+                <input type="hidden" name="action" value="void" />
+                <input type="hidden" name="agreement" value={agreement.id} />
+                <label>
+                  Why?
+                  <input
+                    name="reason"
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    placeholder="e.g. Homeowner changed colors"
+                  />
+                </label>
+                <button className="btn btn-danger btn-sm" type="submit">
+                  Void the signed agreement
+                </button>
+              </form>
+            </details>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Written up {stamp(agreement.createdAt)} for {formatDollars(agreement.priceCents)}.{" "}
+            <strong>Waiting for the homeowner&apos;s signature.</strong>
+          </p>
+          <div className="out-actions">
+            <a className="btn btn-primary btn-sm" href={`/jobs/${jobId}/agreement`}>
+              Open for signing
+            </a>
+            {canPrepare && (
+              <form method="post" action={`/api/jobs/${jobId}/agreement`}>
+                <input type="hidden" name="action" value="prepare" />
+                <button className="btn btn-quiet btn-sm" type="submit">
+                  Write it up again
+                </button>
+              </form>
+            )}
+          </div>
+        </>
       )}
     </section>
   );

@@ -22,6 +22,7 @@ import {
   listOutbox,
   listRoomScans,
   listChangeOrders,
+  currentAgreement,
   getApprovalRules,
   CHANGE_ORDER_STAGES,
 } from "@reroof/db";
@@ -39,6 +40,7 @@ import {
   type Stage,
   OVERRIDABLE_STAGES,
   OVERRIDE_REASON_MIN,
+  quoteGoodThrough,
 } from "@reroof/workflow";
 import {
   ChangeOrdersPanel,
@@ -54,10 +56,12 @@ import {
   CostingPanel,
   MeasurementPanel,
   OutboxList,
+  AgreementPanel,
   PurchaseOrderPanel,
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { JobJump } from "@/components/job-jump";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
@@ -124,6 +128,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
     const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
     const rules = await getApprovalRules(tx);
+    const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -152,6 +157,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       offer,
       crews,
       crewRow,
+      agreement,
       field,
       invoice,
       status,
@@ -178,6 +184,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     offer,
     crews,
     crewRow,
+    agreement,
     payments,
     changeOrders,
     rules,
@@ -214,6 +221,12 @@ export default async function JobPage({ params, searchParams }: Props) {
   const measureTyped = parse<Record<string, string> | null>(query.mv, null);
   const selectionProblems = parse<string[]>(query.sp, []);
   const beforeSale = ["lead", "needs_measurement", "measured", "presented"].includes(stage);
+  const crewName = crewRow?.crew_name ?? null;
+  // What the homeowner still owes: the contract (change orders included) less live payments, refunds counted back.
+  const balanceCents =
+    !beforeSale && stage !== "lost" && job.priceCents !== null && can(user.role, "prices.view")
+      ? job.priceCents - payments.filter((p) => !p.voided).reduce((sum, p) => sum + p.amountCents, 0)
+      : null;
   const movedTo = query.to && query.to in STAGE_LABELS ? STAGE_LABELS[query.to as Stage] : null;
   const milestoneLine: readonly Milestone[] = MILESTONES.filter((m) => m !== "cancelled");
 
@@ -234,6 +247,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "agreement_voided" && (
+        <p className="notice notice-ok">Agreement voided. Write up a new one when the homeowner is ready.</p>
+      )}
       {query.m === "po_revised" && (
         <p className="notice notice-ok">Revised PO saved. It&apos;s in the outbox for the supplier.</p>
       )}
@@ -299,6 +315,30 @@ export default async function JobPage({ params, searchParams }: Props) {
           <p className="job-addr">
             {job.street}, {job.city}, {job.state} {job.zip}
           </p>
+          <p className="job-sum">
+            <span>
+              <span className="muted">Customer</span> {job.customerName}
+            </span>
+            <span>
+              <span className="muted">Rep</span> {job.salesRepName ?? "none yet"}
+            </span>
+            {crewName && (
+              <span>
+                <span className="muted">Crew</span> {crewName}
+              </span>
+            )}
+            {job.installDate && (
+              <span>
+                <span className="muted">Install</span>{" "}
+                {new Intl.DateTimeFormat("en-US", {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  timeZone: "UTC",
+                }).format(new Date(`${job.installDate.slice(0, 10)}T12:00:00Z`))}
+              </span>
+            )}
+          </p>
         </div>
         {can(user.role, "prices.view") && (
           <div className="job-price">
@@ -310,6 +350,15 @@ export default async function JobPage({ params, searchParams }: Props) {
                   ? quote.options.map((o) => formatDollars(o.priceCents)).join(" / ")
                   : "No quote yet"}
             </strong>
+            {balanceCents !== null && (
+              <span className={balanceCents > 0 ? "small" : "small muted"}>
+                {balanceCents > 0
+                  ? `Balance due ${formatDollars(balanceCents)}`
+                  : balanceCents < 0
+                    ? `Overpaid ${formatDollars(-balanceCents)}`
+                    : "Paid in full"}
+              </span>
+            )}
             {job.soldTerms && (
               <span className="muted small">
                 Quoted {formatDollars(job.soldTerms.listPriceCents)}
@@ -337,8 +386,10 @@ export default async function JobPage({ params, searchParams }: Props) {
         )}
       </ol>
 
+      <JobJump />
+
       <div className="job-grid">
-        <section className="panel">
+        <section className="panel" id="next" data-jump="Next steps">
           <h2 className="section-title">Next steps</h2>
           {moves.length === 0 ? (
             <p className="muted">This job is {stage === "lost" ? "cancelled" : "closed"}. Nothing left to do.</p>
@@ -447,7 +498,7 @@ export default async function JobPage({ params, searchParams }: Props) {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel" id="homeowner" data-jump="Homeowner">
           <h2 className="section-title">Homeowner</h2>
           <dl className="facts">
             <dt>Name</dt>
@@ -509,6 +560,9 @@ export default async function JobPage({ params, searchParams }: Props) {
               showCosts={can(user.role, "costs.view")}
               problems={quoteProblems}
               timeZone={loaded.timeZone}
+              goodThrough={quote ? quoteGoodThrough(quote.madeOn, rules.quoteValidDays) : null}
+              today={todayIn(loaded.timeZone)}
+              locked={!beforeSale}
             />
           </>
         ) : (
@@ -537,6 +591,18 @@ export default async function JobPage({ params, searchParams }: Props) {
           />
         )}
 
+        {can(user.role, "prices.view") && quote !== null && (beforeSale || agreement !== null) && stage !== "lost" && (
+          <AgreementPanel
+            jobId={job.id}
+            agreement={agreement}
+            canPrepare={beforeSale && editable && can(user.role, "quotes.create")}
+            canVoid={beforeSale && rules.creditRoles.includes(user.role)}
+            ready={choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)}
+            required={rules.requireAgreement}
+            problems={parse<string[]>(query.agp, [])}
+            timeZone={loaded.timeZone}
+          />
+        )}
         {!beforeSale && stage !== "lost" && (
           <InstallPanel
             jobId={job.id}
@@ -691,7 +757,7 @@ export default async function JobPage({ params, searchParams }: Props) {
           </section>
         )}
 
-        <section className="panel span-all">
+        <section className="panel span-all" id="activity" data-jump="History">
           <h2 className="section-title">Activity</h2>
           <ul className="activity">
             {history.map((e, i) => (
