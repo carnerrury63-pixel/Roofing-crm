@@ -7,6 +7,7 @@ import {
   resolveItem,
   takeoff,
   wasteRateFor,
+  coverageFromDescription,
   type PriceItem,
   type PricingSettings,
   type RoofMeasurement,
@@ -253,5 +254,31 @@ describe("settings checks", () => {
       overrideRate: 0.05,
     });
     expect(tight.some((m) => m.includes("leave too little"))).toBe(true);
+  });
+});
+
+describe("coverage comes from each item's own description", () => {
+  it("reads feet per bundle or stick and squares per roll, so each brand orders right", () => {
+    const c = coverageFromDescription;
+    expect(c("hipRidge", '12" Malarkey Ridgeflex 227 H&R Brilliant Black 31LF')).toBe(31);
+    expect(c("hipRidge", "GAF SG S-A-R Charcoal 25LF")).toBe(25);
+    expect(c("hipRidge", "CT Shadow H&R Eng AR Moire Blk 30LF")).toBe(30);
+    expect(c("hipRidge", "OC Proedge H&R AR Onyx Black 33LF")).toBe(33);
+    expect(c("hipRidge", '12" Malarkey Ridgeflex 227 H&R Black Oak')).toBeNull();
+    expect(c("starter", "Mal 210 Smart Start 114.9LF")).toBe(114.9);
+    expect(c("starter", "Cert SwiftStart Starter 116'4\" LF/Bd")).toBeCloseTo(116.33, 2);
+    expect(c("ridgeVent", "Lomanco PRO4-N Omniridge Pro 4'W/NL")).toBe(4);
+    expect(c("ridgeVent", "GAF 12\" Cobra Snow Country 4' Adv")).toBe(4);
+    expect(c("underlayment", "Mal 1029 Secure Start Lite Synthetc 10SQ")).toBe(10);
+    expect(c("iceWater", "Mal Arctic Seal 401 Undrly 2SQ")).toBe(200);
+    expect(c("iceWater", "GAF Weatherwatch 36\"X66.7' 2SQ/RL")).toBe(200);
+    expect(c("field", "Mal Vista AR 252 Black Oak 3BDL/SQ")).toBeNull();
+  });
+
+  it("orders hip and ridge by the bundle's own length", () => {
+    const list = PRICE_LIST.map((i) => (i.itemNumber === "HR-1" ? { ...i, description: "Ridge cap 31LF" } : i));
+    const [q] = quoteRoof(ROOF, [GOOD], list, ORIGINAL);
+    // 52 ft ridge + 40 ft hip = 92 ft at 31 ft a bundle = 3 bundles (20 ft a bundle would be 5)
+    expect(q!.materialLines.find((l) => l.role === "hipRidge")?.quantity).toBe(3);
   });
 });

@@ -43,7 +43,7 @@ export const DEFAULT_ROLE_MATCH: Record<MaterialRole, string[]> = {
   underlayment: ["underlayment"],
   iceWater: ["ice"],
   dripEdge: ["drip edge"],
-  ridgeVent: ["ridge vent"],
+  ridgeVent: ["ridge", "4'"],
   nails: ["coil nail"],
   pipeBoot: ["pipe"],
   sealant: ["sealant"],
@@ -234,39 +234,111 @@ export function assertGp(settings: PricingSettings, gp: number): void {
   if (share >= 1) throw new PricingError("Commission, override and gross profit add up to 100% or more.");
 }
 
-/** Quantities for every material role, from the measurement. Shared by quotes and purchase orders. */
+/** How much of each role the roof needs, before rounding to whole units. */
+type Amounts = {
+  orderSquares: number;
+  perimeterFt: number;
+  capFt: number;
+  ventFt: number;
+  iceSqft: number;
+  penetrations: number;
+};
+
+function amountsFor(m: RoofMeasurement, settings: PricingSettings): Amounts {
+  if (!(m.squares > 0)) throw new PricingError("The roof needs a measurement before it can be priced.");
+  const waste = m.wasteRate ?? wasteRateFor(settings, m.pitch);
+  const r = settings.rules;
+  const penetrations = m.penetrations ?? r.pipeBoots;
+  return {
+    orderSquares: Math.round(m.squares * (1 + waste) * 100) / 100,
+    perimeterFt: m.eaveFt + m.rakeFt,
+    capFt: m.ridgeFt + m.hipFt,
+    // Vent goes on ridges only; hips get cap but no vent.
+    ventFt: m.ridgeFt,
+    iceSqft:
+      (r.iceWaterAtEaves ? m.eaveFt * r.iceWaterEaveWidthFt : 0) +
+      m.valleyFt * r.iceWaterValleyWidthFt +
+      penetrations * r.iceWaterSqftPerPenetration,
+    penetrations,
+  };
+}
+
+/**
+ * What one unit of an item covers, read from its supplier description, so a GAF 25 LF ridge
+ * bundle and a Malarkey 31 LF one each order right: "31LF", "116'4\"", "4'" for feet;
+ * "10SQ", "2SQ" for rolls. Null when the description doesn't say (then settings decide).
+ */
+export function coverageFromDescription(role: MaterialRole, description: string): number | null {
+  const d = description.toUpperCase();
+  const num = (v: string | undefined) => (v === undefined ? NaN : Number(v));
+  const positive = (n: number) => (Number.isFinite(n) && n > 0 ? n : null);
+  const feet = (): number | null => {
+    const lf = /(\d+(?:\.\d+)?)\s*LF\b/.exec(d);
+    if (lf) return positive(num(lf[1]));
+    const ftIn = /(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*")?/.exec(d);
+    if (ftIn) return positive(num(ftIn[1]) + (ftIn[2] === undefined ? 0 : num(ftIn[2]) / 12));
+    return null;
+  };
+  const squares = (): number | null => {
+    const sq = /(\d+(?:\.\d+)?)\s*SQ\b/.exec(d);
+    return sq ? positive(num(sq[1])) : null;
+  };
+  switch (role) {
+    case "starter":
+    case "hipRidge":
+    case "ridgeVent":
+      return feet();
+    case "underlayment":
+      return squares();
+    case "iceWater": {
+      const sq = squares();
+      return sq === null ? null : sq * 100;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Quantities for every material role, using the settings' coverage. Shared by quotes and tests. */
 export function takeoff(
   m: RoofMeasurement,
   settings: PricingSettings,
 ): Record<MaterialRole, number> & { orderSquares: number } {
-  if (!(m.squares > 0)) throw new PricingError("The roof needs a measurement before it can be priced.");
-  const waste = m.wasteRate ?? wasteRateFor(settings, m.pitch);
-  const orderSquares = Math.round(m.squares * (1 + waste) * 100) / 100;
-  const { coverage: c, rules: r } = settings;
-  const perimeter = m.eaveFt + m.rakeFt;
-  const capFt = m.ridgeFt + m.hipFt;
-  // Vent goes on ridges only; hips get cap but no vent.
-  const ventFt = m.ridgeFt;
-  const penetrations = m.penetrations ?? r.pipeBoots;
-  const iceSqft =
-    (r.iceWaterAtEaves ? m.eaveFt * r.iceWaterEaveWidthFt : 0) +
-    m.valleyFt * r.iceWaterValleyWidthFt +
-    penetrations * r.iceWaterSqftPerPenetration;
+  const a = amountsFor(m, settings);
+  const c = settings.coverage;
   return {
-    orderSquares,
-    field: units(orderSquares, c.fieldSquaresPerUnit),
-    starter: units(perimeter, c.starterFtPerUnit),
-    hipRidge: units(capFt, c.hipRidgeFtPerUnit),
-    underlayment: units(orderSquares, c.underlaymentSquaresPerUnit),
-    iceWater: units(iceSqft, c.iceWaterSqftPerUnit),
-    dripEdge: units(perimeter, c.dripEdgeFtPerUnit),
-    ridgeVent: units(ventFt, c.ridgeVentFtPerUnit),
-    nails: units(orderSquares, c.nailsSquaresPerUnit),
-    pipeBoot: penetrations,
-    sealant: r.sealantPerJob,
-    paint: r.paintPerJob,
+    orderSquares: a.orderSquares,
+    field: units(a.orderSquares, c.fieldSquaresPerUnit),
+    starter: units(a.perimeterFt, c.starterFtPerUnit),
+    hipRidge: units(a.capFt, c.hipRidgeFtPerUnit),
+    underlayment: units(a.orderSquares, c.underlaymentSquaresPerUnit),
+    iceWater: units(a.iceSqft, c.iceWaterSqftPerUnit),
+    dripEdge: units(a.perimeterFt, c.dripEdgeFtPerUnit),
+    ridgeVent: units(a.ventFt, c.ridgeVentFtPerUnit),
+    nails: units(a.orderSquares, c.nailsSquaresPerUnit),
+    pipeBoot: a.penetrations,
+    sealant: settings.rules.sealantPerJob,
+    paint: settings.rules.paintPerJob,
     decking: m.deckingSheets ?? 0,
   };
+}
+
+/** The amount each description-sized role covers, so the item's own coverage can re-count it. */
+function amountForRole(role: MaterialRole, a: Amounts): number | null {
+  switch (role) {
+    case "starter":
+      return a.perimeterFt;
+    case "hipRidge":
+      return a.capFt;
+    case "ridgeVent":
+      return a.ventFt;
+    case "underlayment":
+      return a.orderSquares;
+    case "iceWater":
+      return a.iceSqft;
+    default:
+      return null;
+  }
 }
 
 export function laborCents(m: RoofMeasurement, settings: PricingSettings): number {
@@ -294,16 +366,19 @@ export function quoteOption(
 ): OptionQuote {
   assertGp(settings, gp);
   const quantities = takeoff(m, settings);
+  const amounts = amountsFor(m, settings);
   const problems: string[] = [];
   const materialLines: MaterialLine[] = [];
   for (const role of MATERIAL_ROLES) {
-    const quantity = quantities[role];
-    if (quantity === 0) continue;
+    if (quantities[role] === 0) continue;
     const item = resolveItem(option.items[role], priceList);
     if (item === null) {
       problems.push(`${option.label}: no price-list item for ${role}.`);
       continue;
     }
+    const perUnit = coverageFromDescription(role, item.description);
+    const amount = amountForRole(role, amounts);
+    const quantity = perUnit !== null && amount !== null ? units(amount, perUnit) : quantities[role];
     materialLines.push({
       role,
       itemNumber: item.itemNumber,

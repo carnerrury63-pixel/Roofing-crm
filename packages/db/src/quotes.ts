@@ -257,7 +257,7 @@ export const SAMPLE_OPTIONS: ShingleOption[] = (() => {
     starter: { itemNumber: "04MLSS210" },
     hipRidge: { itemNumber: "04MLHR12BB" },
     dripEdge: { itemNumber: "ADE15BK" },
-    ridgeVent: { itemNumber: "17LO750BK" },
+    ridgeVent: { itemNumber: "17LOORPR4N" },
     nails: { itemNumber: "0150080011" },
     pipeBoot: { itemNumber: "14IP81709" },
     sealant: { itemNumber: "7923966103" },
