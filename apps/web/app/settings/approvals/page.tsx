@@ -44,7 +44,7 @@ export default async function ApprovalsPage({ searchParams }: Props) {
     tenantBranding(user.tenantId),
   ]);
   return (
-    <Shell user={user} branding={branding} section="more" title="Money and approval rules">
+    <Shell user={user} branding={branding} section="company" title="Money and approval rules">
       <p className="muted">
         Your company decides who can bend the usual rules. Every override, discount under the floor, credit and refund
         is saved with who did it and why. The profit floor itself is set under <a href="/settings/pricing">Pricing</a>.

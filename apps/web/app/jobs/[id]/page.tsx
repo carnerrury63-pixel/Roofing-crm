@@ -58,6 +58,7 @@ import {
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { JobJump } from "@/components/job-jump";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
@@ -214,6 +215,12 @@ export default async function JobPage({ params, searchParams }: Props) {
   const measureTyped = parse<Record<string, string> | null>(query.mv, null);
   const selectionProblems = parse<string[]>(query.sp, []);
   const beforeSale = ["lead", "needs_measurement", "measured", "presented"].includes(stage);
+  const crewName = crewRow?.crew_name ?? null;
+  // What the homeowner still owes: the contract (change orders included) less live payments, refunds counted back.
+  const balanceCents =
+    !beforeSale && stage !== "lost" && job.priceCents !== null && can(user.role, "prices.view")
+      ? job.priceCents - payments.filter((p) => !p.voided).reduce((sum, p) => sum + p.amountCents, 0)
+      : null;
   const movedTo = query.to && query.to in STAGE_LABELS ? STAGE_LABELS[query.to as Stage] : null;
   const milestoneLine: readonly Milestone[] = MILESTONES.filter((m) => m !== "cancelled");
 
@@ -299,6 +306,30 @@ export default async function JobPage({ params, searchParams }: Props) {
           <p className="job-addr">
             {job.street}, {job.city}, {job.state} {job.zip}
           </p>
+          <p className="job-sum">
+            <span>
+              <span className="muted">Customer</span> {job.customerName}
+            </span>
+            <span>
+              <span className="muted">Rep</span> {job.salesRepName ?? "none yet"}
+            </span>
+            {crewName && (
+              <span>
+                <span className="muted">Crew</span> {crewName}
+              </span>
+            )}
+            {job.installDate && (
+              <span>
+                <span className="muted">Install</span>{" "}
+                {new Intl.DateTimeFormat("en-US", {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  timeZone: "UTC",
+                }).format(new Date(`${job.installDate.slice(0, 10)}T12:00:00Z`))}
+              </span>
+            )}
+          </p>
         </div>
         {can(user.role, "prices.view") && (
           <div className="job-price">
@@ -310,6 +341,15 @@ export default async function JobPage({ params, searchParams }: Props) {
                   ? quote.options.map((o) => formatDollars(o.priceCents)).join(" / ")
                   : "No quote yet"}
             </strong>
+            {balanceCents !== null && (
+              <span className={balanceCents > 0 ? "small" : "small muted"}>
+                {balanceCents > 0
+                  ? `Balance due ${formatDollars(balanceCents)}`
+                  : balanceCents < 0
+                    ? `Overpaid ${formatDollars(-balanceCents)}`
+                    : "Paid in full"}
+              </span>
+            )}
             {job.soldTerms && (
               <span className="muted small">
                 Quoted {formatDollars(job.soldTerms.listPriceCents)}
@@ -337,8 +377,10 @@ export default async function JobPage({ params, searchParams }: Props) {
         )}
       </ol>
 
+      <JobJump />
+
       <div className="job-grid">
-        <section className="panel">
+        <section className="panel" id="next" data-jump="Next steps">
           <h2 className="section-title">Next steps</h2>
           {moves.length === 0 ? (
             <p className="muted">This job is {stage === "lost" ? "cancelled" : "closed"}. Nothing left to do.</p>
@@ -447,7 +489,7 @@ export default async function JobPage({ params, searchParams }: Props) {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel" id="homeowner" data-jump="Homeowner">
           <h2 className="section-title">Homeowner</h2>
           <dl className="facts">
             <dt>Name</dt>
@@ -691,7 +733,7 @@ export default async function JobPage({ params, searchParams }: Props) {
           </section>
         )}
 
-        <section className="panel span-all">
+        <section className="panel span-all" id="activity" data-jump="History">
           <h2 className="section-title">Activity</h2>
           <ul className="activity">
             {history.map((e, i) => (

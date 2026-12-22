@@ -155,7 +155,7 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
   ];
 
   return (
-    <Shell user={user} branding={branding} section="more" title="Company Settings">
+    <Shell user={user} branding={branding} section="company" title="Company Settings">
       <p className="muted">
         Everything here starts with sensible defaults, so you can work right away and change things when you&apos;re
         ready. Settings never skip required steps or change how prices and profit are calculated.
