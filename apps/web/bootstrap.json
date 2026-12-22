@@ -1,0 +1,9 @@
+{
+  "BOOTSTRAP_COMPANY": "Generations Roofing and Restoration",
+  "BOOTSTRAP_SLUG": "generations",
+  "BOOTSTRAP_PRIMARY": "#F7931E",
+  "BOOTSTRAP_SECONDARY": "#D9261C",
+  "BOOTSTRAP_DIVISIONS": "roofing,restoration",
+  "BOOTSTRAP_LOGO": "brand/generations-logo.webp",
+  "APP_URL": "https://generations-crm.vercel.app"
+}
