@@ -1,4 +1,4 @@
--- 0025: the owner's see-everything rule applies to the owner role only.
+-- 0026: the owner's see-everything rule applies to the owner role only.
 --
 -- Every tenant table had "owner_all USING (current_user <> 'app_user')" for all roles. Postgres ORs
 -- it into the app_user's tenant rule, which stops the planner from using the tenant_id indexes:

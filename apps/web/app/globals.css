@@ -3756,3 +3756,187 @@ input.color {
 .seat-form input[type="number"] {
   width: 84px;
 }
+
+/* ---------- Restoration: scanned rooms and estimate ---------- */
+
+.rooms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.room-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-total {
+  margin-left: auto;
+  color: var(--text-strong);
+  font-size: 14px;
+}
+.room-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.room-facts b {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.warn-inline {
+  color: #fcd34d;
+  font-style: normal;
+}
+.room-work {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-plain {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #12302a;
+  color: #bbf7d0;
+  font-size: 12px;
+}
+.room form {
+  margin-top: auto;
+}
+.estimate-total {
+  font-size: 22px;
+  color: var(--text-strong);
+}
+.trade-totals {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.trade-totals div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.trade-totals dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.trade-totals dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  color: var(--text-strong);
+}
+.room-lines {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.room-lines summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 6px 0;
+}
+.table-wrap {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table-wrap th,
+.table-wrap td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.table-wrap th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.table-wrap .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.block {
+  display: block;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.scanner-steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.scanner-steps code,
+.key-box {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.new-key {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.key-box {
+  display: block;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  user-select: all;
+}
+.key-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.key-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+@media (max-width: 820px) {
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rooms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .estimate-total {
+    font-size: 20px;
+  }
+}
