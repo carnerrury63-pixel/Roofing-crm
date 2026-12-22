@@ -9,6 +9,7 @@ import {
   buildQuote,
   checkMeasurement,
   createLead,
+  dashboardSummary,
   freezeCommission,
   payCommission,
   saveCommissionPlan,
@@ -182,5 +183,51 @@ describe("change orders", () => {
       payCommission(tx, { jobId, amount: "100", paidOn: TODAY }, { today: TODAY }),
     );
     expect(early[0]).toMatch(/paid in full/);
+  });
+
+  it("dashboard agrees with Books, counts money in, flags stuck jobs, and stays inside the company", async () => {
+    const all = { from: "2000-01-01", to: "2100-01-01" };
+    const { jobId } = await soldJob();
+    await db.withTenant(a.tenantId, (tx) =>
+      tx.query(
+        "INSERT INTO job_payments (job_id, kind, method, amount_cents, received_on) VALUES ($1, 'deposit', 'check', 50000, $2)",
+        [jobId, TODAY],
+      ),
+    );
+    // An old lead that never moved.
+    const stale = await db.withTenant(a.tenantId, async (tx) => {
+      const { jobId: id } = await createLead(tx, {
+        customer: { name: "Stale Lead" },
+        property: { street: "9 Old Rd", city: "Nashville", state: "TN", zip: "37201" },
+        track: "retail",
+        salesRepId: a.ownerId,
+      });
+      return id;
+    });
+    await db.platform(async (tx) => {
+      await tx.query("UPDATE jobs SET created_at = now() - interval '40 days' WHERE id = $1", [stale]);
+      await tx.query("UPDATE stage_events SET at = now() - interval '40 days' WHERE job_id = $1", [stale]);
+    });
+    const d = await db.withTenant(a.tenantId, (tx) => dashboardSummary(tx, all));
+    const books = await db.withTenant(a.tenantId, (tx) => booksSummary(tx, all));
+    expect(d.books.revenueCents).toBe(books.revenueCents);
+    const owner = d.reps.find((r) => r.repId === a.ownerId);
+    expect(owner?.sold).toBe(books.rows.filter((r) => r.repId === a.ownerId).length);
+    expect(owner?.revenueCents).toBe(
+      books.rows.filter((r) => r.repId === a.ownerId).reduce((s, r) => s + r.priceCents, 0),
+    );
+    const paid = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ s: number }>("SELECT COALESCE(sum(amount_cents),0)::int s FROM job_payments WHERE voided_at IS NULL"),
+    );
+    expect(d.cashInCents).toBe(paid?.s);
+    expect(d.stuck.map((x) => x.jobId)).toContain(stale);
+    expect(d.stuck.map((x) => x.jobId)).not.toContain(jobId);
+    expect(d.pipeline.reduce((s, p) => s + p.jobs, 0)).toBeGreaterThanOrEqual(2);
+    // The other company sees none of it.
+    const other = await db.withTenant(b.tenantId, (tx) => dashboardSummary(tx, all));
+    expect(other.books.jobs).toBe(0);
+    expect(other.cashInCents).toBe(0);
+    expect(other.stuck).toEqual([]);
+    expect(other.reps).toEqual([]);
   });
 });

@@ -70,7 +70,7 @@ for (const r of routes) {
   const res = r.method === 'GET' ? await anon.get(fill(r.path, openJobB.id)) : await anon.post(fill(r.path, openJobB.id), { a: '1' });
   check(`signed out ${r.method} ${r.path}`, res.status === 303 || res.status === 401 || res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.pathname });
 }
-for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/commissions', '/admin', '/crews', '/outbox', '/photos', `/jobs/${openJobB.id}`]) {
+for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/commissions', '/dashboard', '/admin', '/crews', '/outbox', '/photos', `/jobs/${openJobB.id}`]) {
   const res = await anon.get(page);
   check(`signed out page ${page.replace(openJobB.id, ':id')}`, res.status === 307 || res.status === 303 || res.status === 302 || res.status === 404 || (res.status === 200 && res.text.includes('name="password"')), res.status);
 }
