@@ -1,4 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from "@reroof/auth";
+import { PRODUCT_NAME } from "@/lib/product";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export default async function SetupPage({ params, searchParams }: Props) {
       <div className="auth-card">
         <div className="brand">
           <BrandMark />
-          Onejob
+          {PRODUCT_NAME}
         </div>
         <div>
           <h1>Choose your password</h1>

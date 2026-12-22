@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { PRODUCT_NAME } from "@/lib/product";
 
 export const metadata: Metadata = {
-  title: "Onejob",
+  title: PRODUCT_NAME,
   robots: { index: false, follow: false },
   // Added to a phone's home screen, it opens full screen like an app.
-  appleWebApp: { capable: true, title: "Onejob", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: PRODUCT_NAME, statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

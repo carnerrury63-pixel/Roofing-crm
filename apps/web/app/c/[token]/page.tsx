@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PRODUCT_NAME } from "@/lib/product";
 import { t } from "@reroof/i18n";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
@@ -22,7 +23,7 @@ export default async function CrewLinkPage({ params, searchParams }: Props) {
       <div className="auth-card">
         <div className="brand">
           <BrandMark />
-          Onejob
+          {PRODUCT_NAME}
         </div>
         <div>
           <h1>{t("en", "crew.signinTitle")}</h1>
