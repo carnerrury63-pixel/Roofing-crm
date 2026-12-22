@@ -264,3 +264,23 @@ export {
   voidAgreement,
 } from "./agreements.js";
 export type { Agreement, AgreementScope } from "./agreements.js";
+export {
+  archiveDocumentTemplate,
+  contractTemplate,
+  createDocumentTemplate,
+  DOCUMENT_PDF_MAX_BYTES,
+  documentTemplate,
+  documentTemplatePdf,
+  fillFields,
+  jobDocument,
+  jobDocumentSignature,
+  jobFieldValues,
+  listDocumentTemplates,
+  listJobDocuments,
+  MERGE_FIELDS,
+  prepareJobDocument,
+  signJobDocument,
+  updateDocumentTemplate,
+  voidJobDocument,
+} from "./documents.js";
+export type { DocumentTemplate, JobDocument } from "./documents.js";

@@ -3,7 +3,9 @@ import type {
   Agreement,
   ChangeOrder,
   ColorChoice,
+  DocumentTemplate,
   InstallOffer,
+  JobDocument,
   JobPayment,
   OutboxItem,
   PurchaseOrder,
@@ -2104,6 +2106,111 @@ export function AgreementPanel({
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+export function DocumentsPanel({
+  jobId,
+  docs,
+  templates,
+  canPrepare,
+  canVoid,
+  problems,
+  timeZone,
+}: {
+  jobId: string;
+  docs: JobDocument[];
+  templates: DocumentTemplate[];
+  canPrepare: boolean;
+  canVoid: boolean;
+  problems: string[];
+  timeZone: string;
+}) {
+  const day = (d: Date) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone }).format(d);
+  const status = (d: JobDocument) => {
+    if (d.voidedAt) return "Voided";
+    const home = d.homeownerSignedAt !== null;
+    const co = !d.companySigns || d.companySignedAt !== null;
+    if (home && co) return `Signed ${day(d.homeownerSignedAt as Date)}`;
+    if (home) return "Waiting for the company's signature";
+    return "Waiting for the homeowner";
+  };
+  return (
+    <section className="panel span-all" id="documents">
+      <h2 className="section-title">Documents</h2>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {docs.length === 0 ? (
+        <p className="muted small">No documents on this job yet.</p>
+      ) : (
+        <ul className="doc-list">
+          {docs.map((d) => (
+            <li key={d.id} className={d.voidedAt ? "muted" : undefined}>
+              <div className="doc-row">
+                <a href={`/jobs/${jobId}/documents/${d.id}`}>
+                  <strong>{d.title}</strong>
+                </a>
+                <span className="small muted">{status(d)}</span>
+                {!d.voidedAt && (
+                  <a className="small" href={`/api/jobs/${jobId}/documents/${d.id}/pdf`} target="_blank" rel="noopener">
+                    PDF
+                  </a>
+                )}
+              </div>
+              {canVoid && !d.voidedAt && (
+                <details className="redo">
+                  <summary>Void</summary>
+                  <form method="post" action={`/api/jobs/${jobId}/documents`} className="stack">
+                    <input type="hidden" name="action" value="void" />
+                    <input type="hidden" name="doc" value={d.id} />
+                    <label>
+                      Why?
+                      <input name="reason" required minLength={5} maxLength={300} />
+                    </label>
+                    <button className="btn btn-danger btn-sm" type="submit">
+                      Void this document
+                    </button>
+                  </form>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canPrepare &&
+        (templates.length > 0 ? (
+          <form method="post" action={`/api/jobs/${jobId}/documents`} className="doc-add">
+            <input type="hidden" name="action" value="prepare" />
+            <label>
+              Add a document to sign
+              <select name="template" required defaultValue="">
+                <option value="" disabled>
+                  Pick one
+                </option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn btn-primary btn-sm" type="submit">
+              Write it up
+            </button>
+          </form>
+        ) : (
+          <p className="small muted">
+            Add your own contracts and forms under Company Settings, Contracts and documents.
+          </p>
+        ))}
     </section>
   );
 }

@@ -263,8 +263,14 @@ async function oneRun(runNo) {
     assert(page.status === 200 && page.text.includes('Sign the agreement'), 'agreement page did not open for signing', page.status);
     const sg = await sellBy.post(`/api/jobs/${jobId}/agreement/sign`, { agreement: ag.id, name: hoName.replace(/<[^>]+>/g, '').trim() || 'Home Owner', signature: file(PNG, 'image/png', 'sig.png') });
     assert(sg.status === 200, 'agreement signing failed', sg.text.slice(0, 200));
-    const signed = await q1('SELECT homeowner_signed_at IS NOT NULL AS ok FROM job_agreements WHERE id = $1', [ag.id]);
+    const signed = await q1('SELECT homeowner_signed_at IS NOT NULL AS ok, contract_template_id FROM job_agreements WHERE id = $1', [ag.id]);
     assert(signed.ok, 'agreement signature not saved');
+    if (signed.contract_template_id) {
+      assert(ag.terms.startsWith('Contract between ') && ag.terms.includes((sellPrice / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })), "company's own contract not used or not filled in", ag.terms.slice(0, 160));
+      cover('agreement_own_contract');
+    }
+    const agPdf = await sellBy.get(`/api/jobs/${jobId}/agreement/pdf`);
+    assert(agPdf.status === 200 && agPdf.text.startsWith('%PDF-'), 'agreement PDF did not build', agPdf.status);
     cover('agreement_signed');
   }
 
@@ -418,6 +424,27 @@ async function oneRun(runNo) {
     cover('weather_reschedule');
   }
   step('scheduled');
+
+  // Company documents: any of the company's own papers written up and signed on screen, then the signed PDF.
+  if (R.chance(0.3)) {
+    const tpls = await q('SELECT id, kind, company_signs FROM document_templates WHERE tenant_id = $1 AND archived_at IS NULL AND NOT is_contract', [co.tenantId]);
+    const tpl = R.pick(tpls);
+    r = await office.post(`/api/jobs/${jobId}/documents`, { action: 'prepare', template: tpl.id });
+    const docId = r.location?.pathname.split('/').pop();
+    assert(r.status === 303 && r.location?.pathname.startsWith(`/jobs/${jobId}/documents/`), 'document not written up', decodeURIComponent(r.location?.href ?? ''));
+    const doc = await q1('SELECT body FROM job_documents WHERE id = $1', [docId]);
+    if (tpl.kind === 'text') assert(!/\{\{(customer|company|address|job_number)\}\}/.test(doc.body), 'fill-in fields left unfilled', doc.body);
+    let sg = await office.post(`/api/jobs/${jobId}/documents/${docId}/sign`, { who: 'homeowner', name: 'Home Owner', signature: file(PNG, 'image/png', 'sig.png') });
+    assert(sg.status === 200, 'homeowner could not sign the document', sg.text.slice(0, 200));
+    if (tpl.company_signs) {
+      sg = await office.post(`/api/jobs/${jobId}/documents/${docId}/sign`, { who: 'company', signature: file(PNG, 'image/png', 'sig.png') });
+      assert(sg.status === 200, 'company could not sign the document', sg.text.slice(0, 200));
+    }
+    const pdf = await office.get(`/api/jobs/${jobId}/documents/${docId}/pdf`);
+    assert(pdf.status === 200 && pdf.text.startsWith('%PDF-'), 'signed PDF did not build', pdf.status);
+    if (tpl.kind === 'pdf') assert(pdf.text.length > 2000, 'signed PDF lost the uploaded pages', pdf.text.length);
+    cover(`document_signed_${tpl.kind}`);
+  }
 
   // Material order change: the office adds pipe boots and one more of the first item; a salesperson can't.
   if (R.chance(0.25)) {

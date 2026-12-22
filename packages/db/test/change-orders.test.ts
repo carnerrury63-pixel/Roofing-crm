@@ -16,7 +16,15 @@ import {
   buildQuote,
   checkMeasurement,
   cancelPurchaseOrder,
+  createDocumentTemplate,
   createLead,
+  fillFields,
+  jobDocument,
+  listDocumentTemplates,
+  prepareJobDocument,
+  signJobDocument,
+  updateDocumentTemplate,
+  voidJobDocument,
   decideOutbox,
   outboxSummary,
   recheckOutbox,
@@ -559,5 +567,108 @@ describe("change orders", () => {
     expect(await db.withTenant(a.tenantId, (tx) => agreementProblem(tx, jobId))).toMatch(/hasn't signed/);
     expect((await prep()).ok).toBe(true);
     await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, {}, a.ownerId));
+  });
+
+  it("company documents: no limit, text with fill-ins, PDFs kept as uploaded, signed copies frozen and private", async () => {
+    const SIG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(800).fill(7)]);
+    const make = (title: string, extra: Partial<Parameters<typeof createDocumentTemplate>[1]> = {}) =>
+      db.withTenant(a.tenantId, (tx) =>
+        createDocumentTemplate(tx, {
+          title,
+          body: "Customer {{customer}} at {{address}} agrees. Price {{price}}. Unknown {{nope}}.",
+          companySigns: false,
+          isContract: false,
+          actorUserId: a.ownerId,
+          ...extra,
+        }),
+      );
+    // No cap: forty documents all go in.
+    for (let i = 0; i < 40; i++) expect((await make(`Form ${i}`)).ok).toBe(true);
+    expect((await make("x")).ok).toBe(false);
+    expect((await make("Bad PDF", { pdf: { bytes: new Uint8Array(200).fill(65), name: "a.pdf", pages: 1 } })).ok).toBe(
+      false,
+    );
+    const fakePdf = new Uint8Array([...Buffer.from("%PDF-1.4\n"), ...new Array(300).fill(32)]);
+    const pdfDoc = await make("Work authorization", {
+      pdf: { bytes: fakePdf, name: "auth.pdf", pages: 2 },
+      companySigns: true,
+    });
+    if (!pdfDoc.ok) throw new Error(pdfDoc.problems.join(" "));
+    const contractA = await make("Contract A", {
+      isContract: true,
+      body: "Our contract for {{customer}}. Price {{price}}.",
+    });
+    const contractB = await make("Contract B", {
+      isContract: true,
+      body: "Newer contract for {{customer}}, total {{price}}.",
+    });
+    if (!contractA.ok || !contractB.ok) throw new Error("fixture");
+    const list = await db.withTenant(a.tenantId, (tx) => listDocumentTemplates(tx));
+    expect(list.length).toBeGreaterThanOrEqual(43);
+    expect(list.filter((t) => t.isContract).map((t) => t.title)).toEqual(["Contract B"]);
+    expect(await db.withTenant(b.tenantId, (tx) => listDocumentTemplates(tx))).toEqual([]);
+    // An uploaded PDF can't be swapped out from under signed copies.
+    await expect(
+      db.withTenant(a.tenantId, (tx) =>
+        tx.query("UPDATE document_templates SET pdf = $2 WHERE id = $1", [pdfDoc.id, fakePdf]),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    expect(fillFields("Hi {{ customer }} {{x}}", { customer: "Pat", x: "" })).toBe("Hi Pat {{x}}");
+
+    const { jobId } = await soldJob();
+    const textTpl = list.find((t) => t.title === "Form 0");
+    const prep = (templateId: string) =>
+      db.withTenant(a.tenantId, (tx) =>
+        prepareJobDocument(tx, { jobId, templateId, today: TODAY, depositRate: 0.5, actorUserId: a.ownerId }),
+      );
+    const t1 = await prep(textTpl!.id);
+    const t2 = await prep(pdfDoc.id);
+    if (!t1.ok || !t2.ok) throw new Error("fixture");
+    const d1 = await db.withTenant(a.tenantId, (tx) => jobDocument(tx, t1.id));
+    expect(d1?.body).toMatch(/^Customer .+ at .+ agrees\. Price \$[\d,]+\.\d\d\. Unknown \{\{nope\}\}\.$/);
+    // Editing the template later doesn't touch the copy.
+    await db.withTenant(a.tenantId, (tx) =>
+      updateDocumentTemplate(tx, {
+        id: textTpl!.id,
+        title: "Form 0",
+        body: "Completely different text now, long enough.",
+        companySigns: false,
+        isContract: false,
+        actorUserId: a.ownerId,
+      }),
+    );
+    expect((await db.withTenant(a.tenantId, (tx) => jobDocument(tx, t1.id)))?.body).toBe(d1?.body);
+
+    const sign = (docId: string, who: "homeowner" | "company", name = "Pat Homeowner") =>
+      db.withTenant(a.tenantId, (tx) =>
+        signJobDocument(tx, { jobId, documentId: docId, who, signature: SIG, typedName: name, userId: a.ownerId }),
+      );
+    expect(await sign(t1.id, "company")).toMatch(/homeowner only/);
+    expect(await sign(t1.id, "homeowner")).toBeNull();
+    expect(await sign(t1.id, "homeowner")).toMatch(/already signed/);
+    expect(await sign(t2.id, "homeowner")).toBeNull();
+    expect(await sign(t2.id, "company", "Owner Person")).toBeNull();
+    const d2 = await db.withTenant(a.tenantId, (tx) => jobDocument(tx, t2.id));
+    expect(d2?.companySignedName).toBe("Owner Person");
+    // The other company sees nothing and can't sign.
+    expect(await db.withTenant(b.tenantId, (tx) => jobDocument(tx, t1.id))).toBeNull();
+    expect(
+      await db.withTenant(b.tenantId, (tx) =>
+        signJobDocument(tx, {
+          jobId,
+          documentId: t2.id,
+          who: "homeowner",
+          signature: SIG,
+          typedName: "Eve",
+          userId: b.ownerId,
+        }),
+      ),
+    ).toMatch(/wasn't found/);
+    expect(
+      await db.withTenant(a.tenantId, (tx) =>
+        voidJobDocument(tx, { jobId, documentId: t1.id, reason: "Wrong form used", actorUserId: a.ownerId }),
+      ),
+    ).toBeNull();
+    expect(await sign(t1.id, "homeowner")).toMatch(/voided/);
   });
 });

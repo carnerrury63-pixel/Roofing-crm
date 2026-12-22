@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { currentAgreement } from "@reroof/db";
+import { currentAgreement, documentTemplate } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 import { PrintButton } from "@/components/print-button";
 import { SignaturePad } from "@/components/signature-pad";
@@ -31,10 +31,13 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
     const tz =
       (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
-    return { agreement: await currentAgreement(tx, id), tz };
+    const agreement = await currentAgreement(tx, id);
+    const contract = agreement?.contractTemplateId ? await documentTemplate(tx, agreement.contractTemplateId) : null;
+    return { agreement, tz, contractPages: contract?.kind === "pdf" ? (contract.pdfPages ?? 1) : null };
   });
   if (data === null) notFound();
   const a = data.agreement;
+  const contractPages = data.contractPages;
   const branding = await tenantBranding(user.tenantId);
   if (a === null) {
     return (
@@ -121,6 +124,18 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
           </tbody>
         </table>
         <h2 className="agr-h">Terms</h2>
+        {a.contractTemplateId && contractPages !== null && (
+          <p>
+            <a
+              className="btn btn-quiet"
+              href={`/api/documents/${a.contractTemplateId}/pdf`}
+              target="_blank"
+              rel="noopener"
+            >
+              Read the contract ({contractPages} page{contractPages === 1 ? "" : "s"})
+            </a>
+          </p>
+        )}
         <div className="agr-terms">
           {a.terms.split(/\n{2,}/).map((p, i) => (
             <p key={i}>{p}</p>
@@ -145,6 +160,11 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
         )}
         <p className="inv-foot">
           Agreement {a.number} · written up {when(a.createdAt, data.tz)}
+        </p>
+        <p className="no-print">
+          <a className="btn btn-primary" href={`/api/jobs/${id}/agreement/pdf`} target="_blank" rel="noopener">
+            Download as PDF{a.signedAt ? " (signed)" : ""}
+          </a>
         </p>
         <PrintButton />
       </div>

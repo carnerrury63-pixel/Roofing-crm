@@ -90,6 +90,12 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           restore: "pricing",
         },
         {
+          href: "/settings/documents",
+          title: "Contracts and documents",
+          about: "Your own contract and any papers homeowners sign. Upload PDFs or paste text; no limit",
+          show: manage,
+        },
+        {
           href: "/settings/agreement",
           title: "Agreement terms",
           about: "The terms on the agreement homeowners sign on screen",
