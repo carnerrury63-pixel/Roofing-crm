@@ -617,6 +617,7 @@ export default async function JobPage({ params, searchParams }: Props) {
                 : null
             }
             canRecord={can(user.role, "books.edit")}
+            canRefund={can(user.role, "books.edit") && can(user.role, "jobs.override")}
             problems={parse<string[]>(query.pp, [])}
             today={today}
             openForm={

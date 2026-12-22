@@ -32,7 +32,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         receivedOn: t("received", 10),
         reference: t("reference", 80),
       },
-      { today: todayIn(tz?.time_zone ?? "America/Chicago"), actorUserId: user.userId },
+      {
+        today: todayIn(tz?.time_zone ?? "America/Chicago"),
+        actorUserId: user.userId,
+        mayRefund: can(user.role, "jobs.override"),
+        allowOverpay: f.get("overpay") === "1",
+      },
     );
   });
   const url = new URL(`/jobs/${id}`, request.url);

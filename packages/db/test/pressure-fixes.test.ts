@@ -105,6 +105,41 @@ describe("pressure-test fixes", () => {
     expect(n?.n).toBe(1);
   });
 
+  it("refuses an accidental overpayment, records a confirmed one, and refunds only what came in", async () => {
+    const pay = (
+      kind: string,
+      amount: string,
+      extra: { mayRefund?: boolean; allowOverpay?: boolean } = {},
+      reference = "x" + amount,
+    ) =>
+      db.withTenant(a.tenantId, (tx) =>
+        recordPayment(
+          tx,
+          { jobId, kind, method: "check", amount, receivedOn: "2027-03-03", reference },
+          { today: TODAY, ...extra },
+        ),
+      );
+    // The job is $10,000 with $3,000 already in (from the double-tap test above).
+    expect((await pay("final", "7,500"))[0]).toMatch(/more than the \$7,000.00 still owed/);
+    expect(await pay("final", "7,500", { allowOverpay: true })).toEqual([]);
+    expect((await pay("refund", "500"))[0]).toMatch(/owner or manager/);
+    expect((await pay("refund", "11,000", { mayRefund: true }, "Overpaid by mistake"))[0]).toMatch(
+      /can't be more than/,
+    );
+    expect(await pay("refund", "500", { mayRefund: true }, "Overpaid by mistake")).toEqual([]);
+    const net = await db.platform((tx) =>
+      tx.one<{ s: number; r: number }>(
+        "SELECT sum(amount_cents)::int AS s, min(amount_cents)::int AS r FROM job_payments WHERE job_id = $1 AND voided_at IS NULL",
+        [jobId],
+      ),
+    );
+    expect(net).toEqual({ s: 1_000_000, r: -50_000 });
+    const audit = await db.platform((tx) =>
+      tx.query("SELECT action FROM audit_log WHERE entity_id = $1 AND action LIKE 'payment.%' ORDER BY id", [jobId]),
+    );
+    expect(audit.map((r) => (r as { action: string }).action)).toEqual(["payment.overpaid", "payment.refund"]);
+  });
+
   it("records a double-tapped cost once", async () => {
     const add = () =>
       db.withTenant(a.tenantId, (tx) =>

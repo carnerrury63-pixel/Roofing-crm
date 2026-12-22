@@ -3972,3 +3972,10 @@ input.color {
 .sell-price label:last-child input {
   max-width: 100%;
 }
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-direction: row;
+}

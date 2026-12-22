@@ -707,6 +707,7 @@ export function PaymentsPanel({
   priceCents,
   depositNeededCents,
   canRecord,
+  canRefund = false,
   problems,
   today,
   openForm = false,
@@ -717,6 +718,7 @@ export function PaymentsPanel({
   priceCents: number | null;
   depositNeededCents: number | null;
   canRecord: boolean;
+  canRefund?: boolean;
   problems: string[];
   today: string;
 }) {
@@ -729,7 +731,9 @@ export function PaymentsPanel({
         <span className="muted small">
           {formatDollars(received)} received
           {priceCents !== null
-            ? ` of ${formatDollars(priceCents)} · ${formatDollars(Math.max(0, priceCents - received))} left`
+            ? received > priceCents
+              ? ` of ${formatDollars(priceCents)} · ${formatDollars(received - priceCents)} paid over; refund it`
+              : ` of ${formatDollars(priceCents)} · ${formatDollars(priceCents - received)} left`
             : ""}
         </span>
       </div>
@@ -803,11 +807,13 @@ export function PaymentsPanel({
             <label>
               For
               <select name="kind" defaultValue={deposits > 0 ? "progress" : "deposit"}>
-                {Object.entries(PAYMENT_KINDS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                {Object.entries(PAYMENT_KINDS)
+                  .filter(([k]) => k !== "refund" || canRefund)
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {k === "refund" ? "Refund (money back to the homeowner)" : v}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -825,8 +831,11 @@ export function PaymentsPanel({
               <input name="received" type="date" max={today} defaultValue={today} required />
             </label>
             <label>
-              Check # or note <span className="hint">optional</span>
+              Check # or note <span className="hint">optional; for a refund, why</span>
               <input name="reference" maxLength={80} />
+            </label>
+            <label className="check-line">
+              <input type="checkbox" name="overpay" value="1" /> They paid more than owed
             </label>
             <div className="form-actions">
               <button className="btn btn-primary btn-sm" type="submit">

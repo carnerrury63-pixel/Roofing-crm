@@ -296,6 +296,9 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
     case "closed": {
       const owed = balanceCents(job);
       if (owed > 0) problems.push(`${formatDollars(owed)} is still owed. Record the final payment first.`);
+      const extra = (job.paidCents ?? 0) - (job.priceCents ?? 0);
+      if (extra > 0)
+        problems.push(`The homeowner paid ${formatDollars(extra)} more than the contract. Record the refund first.`);
       break;
     }
     default:

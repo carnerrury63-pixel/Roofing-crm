@@ -484,9 +484,25 @@ async function oneRun(runNo) {
   const paidSoFar = (await q1('SELECT COALESCE(sum(amount_cents),0)::int s FROM job_payments WHERE job_id = $1 AND voided_at IS NULL', [jobId])).s;
   const due = price - paidSoFar;
   const parts = track === 'insurance' ? [['insurance', 'insurance_check', due]] : [['final', R.pick(['check', 'ach', 'financing']), due]];
+  const overpay = R.chance(0.06) ? 5000 : 0;
   for (const [kind, method, cents] of parts) {
-    r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+    if (overpay) { // the homeowner pays $50 too much: refused until confirmed, then closing waits for the refund
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+      assert(qp(r, 'pp')?.includes('more than'), 'an overpayment went in without confirming', decodeURIComponent(r.location?.href ?? ''));
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}`, overpay: '1' });
+    } else {
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+    }
     assert(qp(r, 'm') === 'paid', 'final payment refused', decodeURIComponent(r.location?.href ?? ''));
+  }
+  if (overpay) {
+    r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'closed' });
+    assert(qp(r, 'm') === 'blocked' && decodeURIComponent(r.location.search).includes('refund'), 'closed with an unrefunded overpayment', decodeURIComponent(r.location?.href ?? ''));
+    const mgr = await usersIn(by(['manager', 'owner']));
+    r = await mgr.post(`/api/jobs/${jobId}/payments`, { kind: 'refund', method: 'check', amount: '50.00', received: todayChicago(), reference: 'Returned overpayment' });
+    assert(qp(r, 'm') === 'paid', 'refund refused', decodeURIComponent(r.location?.href ?? ''));
+    const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action IN ('payment.refund', 'payment.overpaid')", [jobId]);
+    assert(au.n === 2, 'overpayment/refund not in the audit log', au); cover('overpay_refund');
   }
   if (track === 'insurance' && R.chance(0.4)) {
     r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'depreciation_release' });
