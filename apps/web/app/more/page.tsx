@@ -13,6 +13,14 @@ export default async function MorePage() {
   return (
     <Shell user={user} branding={branding} section="more" title="More">
       <ul className="more-list">
+        {user.isPlatformAdmin && (
+          <li>
+            <a href="/admin">
+              Companies
+              <span className="muted">Add or open a contractor</span>
+            </a>
+          </li>
+        )}
         {user.divisions.length > 1 && (
           <li>
             <a href="/divisions">

@@ -101,8 +101,14 @@ export function Shell({
     <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
       <nav className="side" aria-label="Main">
         <a className="brand side-brand" href="/">
-          {branding.logoUrl ? <img className="brand-logo" src={branding.logoUrl} alt="" /> : <BrandMark />}
-          <span>{branding.companyName}</span>
+          {branding.logoUrl ? (
+            <img className="brand-logo brand-logo-wide" src={branding.logoUrl} alt={branding.companyName} />
+          ) : (
+            <>
+              <BrandMark />
+              <span>{branding.companyName}</span>
+            </>
+          )}
         </a>
         {current && (
           <div className="division-box">
@@ -209,7 +215,11 @@ export function Shell({
       {/* Phone top bar */}
       <header className="mobile-bar">
         <a className="brand" href="/" aria-label={`${branding.companyName} home`}>
-          <BrandMark />
+          {branding.logoUrl ? (
+            <img className="brand-logo brand-logo-bar" src={branding.logoUrl} alt="" />
+          ) : (
+            <BrandMark />
+          )}
         </a>
         {current &&
           (canSwitch ? (

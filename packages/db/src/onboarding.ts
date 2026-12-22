@@ -61,3 +61,46 @@ export async function createTenant(db: Database, input: NewTenant): Promise<{ te
     return { tenantId: tenant.id, ownerId: user.id };
   });
 }
+
+export type CompanyRow = { id: string; slug: string; companyName: string; createdAt: Date; owners: string[] };
+
+/** Every contractor company on the platform, newest first. Platform staff only (caller checks). */
+export async function listCompanies(db: Database): Promise<CompanyRow[]> {
+  const rows = await db.platform((tx) =>
+    tx.query<{ id: string; slug: string; company_name: string; created_at: Date; owners: string[] | null }>(
+      `SELECT t.id, t.slug, s.company_name, t.created_at,
+              array_agg(u.email ORDER BY u.email) FILTER (WHERE m.role = 'owner') AS owners
+         FROM tenants t
+         JOIN tenant_settings s ON s.tenant_id = t.id
+         LEFT JOIN memberships m ON m.tenant_id = t.id
+         LEFT JOIN users u ON u.id = m.user_id
+        WHERE t.status = 'active'
+        GROUP BY t.id, s.company_name
+        ORDER BY t.created_at DESC`,
+    ),
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    companyName: r.company_name,
+    createdAt: r.created_at,
+    owners: r.owners ?? [],
+  }));
+}
+
+/** True when this email already belongs to someone who can sign in with a password. */
+export async function hasPassword(db: Database, email: string): Promise<{ userId: string } | null> {
+  const row = await db.platform((tx) =>
+    tx.one<{ id: string }>("SELECT id FROM users WHERE email = $1 AND password_hash IS NOT NULL", [
+      email.trim().toLowerCase(),
+    ]),
+  );
+  return row ? { userId: row.id } : null;
+}
+
+/** An existing user who already has a password owns the new company right away (no invite needed). */
+export async function activateOwner(db: Database, tenantId: string, userId: string): Promise<void> {
+  await db.platform((tx) =>
+    tx.query("UPDATE memberships SET status = 'active' WHERE tenant_id = $1 AND user_id = $2", [tenantId, userId]),
+  );
+}

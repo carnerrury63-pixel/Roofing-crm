@@ -14,7 +14,7 @@ export type { DivisionAccess, DivisionInfo, DivisionSearchResult } from "./divis
 export { migrate } from "./migrate.js";
 export type { MigrationResult } from "./migrate.js";
 export { allocateJobNumber, FIRST_JOB_NUMBER } from "./job-numbers.js";
-export { createTenant } from "./onboarding.js";
+export { activateOwner, createTenant, hasPassword, listCompanies } from "./onboarding.js";
 export { inviteCrewMember, normalizeUsPhone } from "./crew.js";
 export {
   activePriceList,
@@ -28,7 +28,7 @@ export {
 } from "./catalog.js";
 export type { CatalogItem, PriceListParse, SendRule, SendRules } from "./catalog.js";
 export type { CrewInvite } from "./crew.js";
-export type { NewTenant } from "./onboarding.js";
+export type { CompanyRow, NewTenant } from "./onboarding.js";
 export { createLead, recordStageChange } from "./jobs.js";
 export type { NewLead } from "./jobs.js";
 export {
