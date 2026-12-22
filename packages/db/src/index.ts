@@ -241,3 +241,11 @@ export {
 export { isRestorable, RESTORABLE, restoreDefaults, type RestorableSection } from "./settings-defaults.js";
 export { getApprovalRules, saveApprovalRules } from "./approval-rules.js";
 export { freezeCommission, getCommissionPlan, saveCommissionPlan } from "./commission-plan.js";
+export {
+  cancelPurchaseOrder,
+  parsePoLines,
+  poChanges,
+  purchaseOrderForPrint,
+  revisePurchaseOrder,
+} from "./purchase-orders.js";
+export type { PoLineInput, PrintablePo } from "./purchase-orders.js";

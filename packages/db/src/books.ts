@@ -75,6 +75,8 @@ function costingFrom(input: {
   priceCents: number | null;
   option: OptionQuote | null;
   poTotalCents: number;
+  /** Open PO total minus the first PO's: what revisions added or took off the order. */
+  poChangeCents?: number;
   live: { category: CostCategory; amountCents: number }[];
   collectedCents: number;
   /** Set when the job sold at a price other than the quote: commission and override follow that price. */
@@ -86,7 +88,14 @@ function costingFrom(input: {
 }): Omit<JobCosting, "entries"> {
   const { option } = input;
   const estimate: Record<CostCategory, number> = {
-    materials: option ? option.materialCents + option.taxCents : input.poTotalCents,
+    // The quote's materials plus tax, moved by any PO revision (taxed at the quote's rate).
+    materials: option
+      ? option.materialCents +
+        option.taxCents +
+        Math.round(
+          (input.poChangeCents ?? 0) * (option.materialCents > 0 ? 1 + option.taxCents / option.materialCents : 1),
+        )
+      : input.poTotalCents,
     labor: option?.laborCents ?? 0,
     dump: option?.dumpCents ?? 0,
     delivery: option?.deliveryCents ?? 0,
@@ -135,8 +144,12 @@ export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCostin
   }>("SELECT price_cents, sold_terms, commission_terms FROM jobs WHERE id = $1", [jobId]);
   if (job === null) return null;
   const option = await soldOption(tx, jobId);
-  const po = await tx.one<{ total: string | null }>(
-    "SELECT sum(total_cents)::text AS total FROM purchase_orders WHERE job_id = $1",
+  const po = await tx.one<{ total: string | null; change: string | null }>(
+    `SELECT sum(total_cents) FILTER (WHERE status = 'open')::text AS total,
+            (sum(total_cents) FILTER (WHERE status = 'open')
+              - sum(total_cents) FILTER (WHERE revision = 0 AND po_number IN
+                  (SELECT po_number FROM purchase_orders WHERE job_id = $1 AND status = 'open')))::text AS change
+       FROM purchase_orders WHERE job_id = $1`,
     [jobId],
   );
   const entries = await tx.query<{
@@ -163,6 +176,7 @@ export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCostin
       priceCents: job.price_cents,
       option,
       poTotalCents: Number(po?.total ?? 0),
+      poChangeCents: Number(po?.change ?? 0),
       live: live.map((e) => ({ category: e.category, amountCents: e.amount_cents })),
       collectedCents: Number(paid?.paid ?? 0),
       terms: job.sold_terms,
@@ -320,8 +334,12 @@ export async function booksSummary(
       WHERE j.id = ANY($1::uuid[])`,
     [ids],
   );
-  const pos = await tx.query<{ job_id: string; total: string }>(
-    "SELECT job_id, sum(total_cents)::text AS total FROM purchase_orders WHERE job_id = ANY($1::uuid[]) GROUP BY job_id",
+  const pos = await tx.query<{ job_id: string; total: string | null; change: string | null }>(
+    `SELECT p.job_id, sum(p.total_cents) FILTER (WHERE p.status = 'open')::text AS total,
+            (sum(p.total_cents) FILTER (WHERE p.status = 'open')
+              - sum(p.total_cents) FILTER (WHERE p.revision = 0 AND EXISTS (
+                  SELECT 1 FROM purchase_orders o WHERE o.job_id = p.job_id AND o.po_number = p.po_number AND o.status = 'open')))::text AS change
+       FROM purchase_orders p WHERE p.job_id = ANY($1::uuid[]) GROUP BY p.job_id`,
     [ids],
   );
   const spent = await tx.query<{ job_id: string; category: CostCategory; cents: string; n: number }>(
@@ -338,7 +356,8 @@ export async function booksSummary(
   const optionOf = new Map(
     sold.map((r) => [r.job_id, r.key === null ? null : (r.options.find((o) => o.key === r.key) ?? null)]),
   );
-  const poOf = new Map(pos.map((r) => [r.job_id, Number(r.total)]));
+  const poOf = new Map(pos.map((r) => [r.job_id, Number(r.total ?? 0)]));
+  const poChangeOf = new Map(pos.map((r) => [r.job_id, Number(r.change ?? 0)]));
   const paidOf = new Map(collected.map((r) => [r.job_id, Number(r.paid)]));
   const spentOf = new Map<string, { category: CostCategory; amountCents: number }[]>();
   for (const r of spent) {
@@ -352,6 +371,7 @@ export async function booksSummary(
       priceCents: j.price_cents,
       option: optionOf.get(j.id) ?? null,
       poTotalCents: poOf.get(j.id) ?? 0,
+      poChangeCents: poChangeOf.get(j.id) ?? 0,
       live: spentOf.get(j.id) ?? [],
       collectedCents: paidOf.get(j.id) ?? 0,
       terms: j.sold_terms,

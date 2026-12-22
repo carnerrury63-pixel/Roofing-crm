@@ -201,7 +201,7 @@ export async function crewJob(tx: TenantTx, userId: string, jobId: string): Prom
     [jobId],
   );
   const po = await tx.one<{ lines: { description?: unknown; quantity?: unknown; uom?: unknown }[] }>(
-    "SELECT lines FROM purchase_orders WHERE job_id = $1 ORDER BY created_at DESC LIMIT 1",
+    "SELECT lines FROM purchase_orders WHERE job_id = $1 AND status = 'open' ORDER BY created_at DESC LIMIT 1",
     [jobId],
   );
   const steps = await tx.query<{ step: CrewStep; done_at: Date; name: string | null }>(
