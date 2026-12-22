@@ -46,7 +46,6 @@ export function ProductLogo({ className = "product-logo" }: { className?: string
   }
   return (
     <picture className={className}>
-      <source srcSet={PRODUCT_LOGO.light} media="(prefers-color-scheme: light)" />
       <img src={PRODUCT_LOGO.dark} alt={PRODUCT_NAME} height={36} />
     </picture>
   );
