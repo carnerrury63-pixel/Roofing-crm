@@ -9,6 +9,7 @@ export const RESTORABLE = {
   calendar: "Install calendar: work days, jobs per day, lead time",
   messages: "Message sending: back to the starting choice for each message",
   agreement: "Agreement terms: back to the starter terms",
+  checklists: "Checklists: back to the starting inspection and install items",
   commissions: "Commission plans: back to the Pricing commission % on the contract, payable at the sale",
   approvals:
     "Money and approval rules: owners and managers override, approve under the floor, credit and refund; reps discount to the floor",
@@ -38,6 +39,7 @@ export async function restoreDefaults(
       actorUserId,
     );
   }
+  if (section === "checklists") await tx.query("DELETE FROM company_checklists");
   if (section === "agreement") await tx.query("UPDATE tenant_settings SET agreement_terms = NULL, updated_at = now()");
   if (section === "commissions")
     await tx.query("UPDATE tenant_settings SET commission_plan = NULL, updated_at = now()");

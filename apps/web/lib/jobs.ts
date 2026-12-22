@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_CHECKLISTS } from "@reroof/db";
 import type { TenantTx } from "@reroof/db";
 import { DEFAULT_PRICING_SETTINGS } from "@reroof/pricing";
 import type { GateSettings, JobSnapshot, Stage, Track } from "@reroof/workflow";
@@ -33,6 +34,7 @@ export async function loadSnapshot(
     measurement_checked: boolean;
     has_quote: boolean;
     crew_steps: number;
+    crew_total: number;
     paid_cents: string;
     claim_entered: boolean;
   }>(
@@ -42,7 +44,10 @@ export async function loadSnapshot(
             s.time_zone, s.pricing->>'depositRate' AS deposit_rate,
             m.id IS NOT NULL AS has_measurement, m.checked_at IS NOT NULL AS measurement_checked,
             EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id AND q.measurement_id = m.id) AS has_quote,
-            (SELECT count(*)::int FROM job_steps st WHERE st.job_id = j.id) AS crew_steps,
+            (SELECT count(*)::int FROM job_steps st WHERE st.job_id = j.id AND st.kind = 'install'
+               AND st.step IN (SELECT x->>'id' FROM jsonb_array_elements(COALESCE(
+                 (SELECT cc.items FROM company_checklists cc WHERE cc.kind = 'install'), $2::jsonb)) x)) AS crew_steps,
+            jsonb_array_length(COALESCE((SELECT cc.items FROM company_checklists cc WHERE cc.kind = 'install'), $2::jsonb)) AS crew_total,
             (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments jp
               WHERE jp.job_id = j.id AND jp.voided_at IS NULL) AS paid_cents,
             EXISTS (SELECT 1 FROM job_claims jc WHERE jc.job_id = j.id AND jc.carrier_id IS NOT NULL
@@ -52,7 +57,7 @@ export async function loadSnapshot(
          SELECT id, checked_at FROM roof_measurements WHERE job_id = j.id ORDER BY entered_at DESC, id DESC LIMIT 1
        ) m ON true
       WHERE j.id = $1`,
-    [jobId],
+    [jobId, JSON.stringify(DEFAULT_CHECKLISTS.install)],
   );
   if (row === null) return null;
   const depositRate = Number(row.deposit_rate);
@@ -82,6 +87,7 @@ export async function loadSnapshot(
       deductibleCollectedOrScheduled: false,
       mustHaveSupplementsSent: false,
       crewStepsDone: row.crew_steps,
+      crewStepsTotal: row.crew_total,
       paidCents: Number(row.paid_cents),
       claimEntered: row.claim_entered,
     },

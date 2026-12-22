@@ -165,6 +165,19 @@ async function oneRun(runNo) {
   assert(j.stage === 'measured', 'job did not reach Measured after the check', j);
   if (endLost && lostAt === 'measured') return await loseJob(office, jobId, 'measured', ctx);
 
+  // Inspection checklist: the salesperson ticks a few items on the job page.
+  if (R.chance(0.4)) {
+    const own = await q1("SELECT items FROM company_checklists WHERE tenant_id = $1 AND division = $2 AND kind = 'inspection'", [co.tenantId, division]);
+    const ids = own ? own.items.map((i) => i.id) : ['front_photo', 'roof_age_layers', 'decking'];
+    for (const item of ids.slice(0, 3)) {
+      r = await sales.post(`/api/jobs/${jobId}/checklist`, { kind: 'inspection', item, done: '1' });
+      assert(r.status === 303 && !qp(r, 'ckp'), 'inspection tick failed', decodeURIComponent(r.location?.href ?? ''));
+    }
+    const n = await q1("SELECT count(*)::int n FROM job_steps WHERE job_id = $1 AND kind = 'inspection'", [jobId]);
+    assert(n.n === Math.min(3, ids.length), 'inspection ticks not saved', n);
+    cover('inspection_ticked');
+  }
+
   // 4. Quote (rapid double tap sometimes).
   const quoter = sales;
   // A different sales rep must not see this rep's job.
@@ -519,16 +532,22 @@ async function oneRun(runNo) {
   }
   const foreign = await q1('SELECT id FROM jobs WHERE tenant_id <> $1 ORDER BY random() LIMIT 1', [co.tenantId]);
   if (foreign) { const fr = await phone.get(`/crew/jobs/${foreign.id}`); assert(fr.status === 404 || fr.status === 303 || !fr.text.includes(foreign.id), 'crew opened another company\'s job'); cover('crew_cross_company'); }
+  // The company's own install checklist (its wording, or the starting six).
+  const ownList = await q1("SELECT items FROM company_checklists WHERE tenant_id = $1 AND division = $2 AND kind = 'install'", [co.tenantId, division]);
+  const installIds = ownList ? ownList.items.map((i) => i.id) : ['tear_off', 'dry_in', 'shingles', 'flashing', 'cleanup', 'final_walk'];
+  if (ownList) cover('custom_install_checklist');
   if (R.chance(0.25)) { // two crew phones checking steps at the same moment
-    const rs = await Promise.all(['tear_off', 'dry_in'].map((st) => phone.post('/api/crew/step', { job: jobId, step: st, done: '1' })));
+    const rs = await Promise.all(installIds.slice(0, 2).map((st) => phone.post('/api/crew/step', { job: jobId, step: st, done: '1' })));
     assert(rs.every((x) => x.status === 303), 'simultaneous crew steps failed', rs.map((x) => x.status));
     cover('concurrent_crew_steps');
   }
-  for (const st of ['tear_off', 'dry_in', 'shingles', 'flashing', 'cleanup', 'final_walk']) {
+  for (const st of installIds) {
     r = await phone.post('/api/crew/step', { job: jobId, step: st, done: '1' });
     assert(r.status === 303, 'crew step failed', { st, status: r.status });
-    if (st === 'shingles' && R.chance(0.1)) { await phone.post('/api/crew/step', { job: jobId, step: st, done: '0' }); await phone.post('/api/crew/step', { job: jobId, step: st, done: '1' }); cover('crew_uncheck'); }
+    if (st === installIds[2] && R.chance(0.1)) { await phone.post('/api/crew/step', { job: jobId, step: st, done: '0' }); await phone.post('/api/crew/step', { job: jobId, step: st, done: '1' }); cover('crew_uncheck'); }
   }
+  const ticked = await q1("SELECT count(*)::int n FROM job_steps WHERE job_id = $1 AND kind = 'install' AND step = ANY($2)", [jobId, installIds]);
+  assert(ticked.n === installIds.length, 'install checklist not fully ticked', { ticked: ticked.n, want: installIds.length });
   // Photos from the roof: a good one, sometimes a fake (not an image) and an oversized one.
   const ph = await phone.post('/api/crew/photo', { job: jobId, step: 'shingles', photo: file(JPG, 'image/jpeg', 'roof.jpg') });
   assert(ph.status === 200, 'crew photo upload failed', { status: ph.status, text: ph.text.slice(0, 100) });
@@ -549,8 +568,8 @@ async function oneRun(runNo) {
   // Office views the photo; the crew phone can't open the office books.
   const officeView = await (await usersIn(by(['office', 'owner', 'manager']))).get(`/api/photos/${(await q1('SELECT id FROM job_photos WHERE job_id = $1', [jobId])).id}`);
   assert(officeView.status === 200, 'office could not open the crew photo', officeView.status);
-  j = await q1("SELECT stage, (SELECT count(*)::int FROM job_steps WHERE job_id = $1) steps FROM jobs WHERE id = $1", [jobId]);
-  assert(j.stage === 'in_progress' && j.steps === 6, 'crew steps did not start the job', j);
+  j = await q1("SELECT stage, (SELECT count(*)::int FROM job_steps WHERE job_id = $1 AND kind = 'install') steps FROM jobs WHERE id = $1", [jobId]);
+  assert(j.stage === 'in_progress' && j.steps === installIds.length, 'crew steps did not start the job', j);
   step('in_progress');
 
   // A sales rep who leaves the company mid-job: access off, job still finishes, then turned back on.

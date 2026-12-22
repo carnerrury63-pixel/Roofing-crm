@@ -1,8 +1,8 @@
 import "server-only";
 import { isLocale, t, type Locale, type MessageKey } from "@reroof/i18n";
-import type { CrewStep } from "@reroof/db";
+import { DEFAULT_CHECKLISTS } from "@reroof/db";
 
-export const STEP_KEYS: Record<CrewStep, MessageKey> = {
+export const STEP_KEYS: Record<string, MessageKey> = {
   tear_off: "steps.tearOff",
   dry_in: "steps.dryIn",
   shingles: "steps.shingles",
@@ -57,4 +57,14 @@ export const CREW_NOTICES = new Set<MessageKey>([
 ]);
 export function notice(raw: string | undefined): MessageKey | null {
   return raw && CREW_NOTICES.has(raw as MessageKey) ? (raw as MessageKey) : null;
+}
+
+/**
+ * An install step's name in the crew member's language: the starting six are translated; anything
+ * the company wrote itself is shown as written.
+ */
+export function stepLabel(locale: Locale, item: { id: string; label: string }): string {
+  const key = STEP_KEYS[item.id];
+  const original = DEFAULT_CHECKLISTS.install.find((d) => d.id === item.id)?.label;
+  return key && original === item.label ? t(locale, key) : item.label;
 }

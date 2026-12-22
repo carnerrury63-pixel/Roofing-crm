@@ -23,6 +23,7 @@ import {
   listRoomScans,
   listChangeOrders,
   currentAgreement,
+  jobChecklist,
   listDocumentTemplates,
   listJobDocuments,
   getApprovalRules,
@@ -63,6 +64,7 @@ import {
   MeasurementPanel,
   OutboxList,
   AgreementPanel,
+  ChecklistPanel,
   DocumentsPanel,
   PurchaseOrderPanel,
   QuotePanel,
@@ -137,6 +139,8 @@ export default async function JobPage({ params, searchParams }: Props) {
     const rules = await getApprovalRules(tx);
     const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const jobDocs = await listJobDocuments(tx, id);
+    const inspection = await jobChecklist(tx, id, "inspection");
+    const install = await jobChecklist(tx, id, "install");
     const docTemplates = can(user.role, "jobs.edit") ? await listDocumentTemplates(tx) : [];
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
@@ -169,6 +173,8 @@ export default async function JobPage({ params, searchParams }: Props) {
       agreement,
       jobDocs,
       docTemplates,
+      inspection,
+      install,
       field,
       invoice,
       status,
@@ -198,6 +204,8 @@ export default async function JobPage({ params, searchParams }: Props) {
     agreement,
     jobDocs,
     docTemplates,
+    inspection,
+    install,
     payments,
     changeOrders,
     rules,
@@ -657,6 +665,26 @@ export default async function JobPage({ params, searchParams }: Props) {
             ready={choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)}
             required={rules.requireAgreement}
             problems={parse<string[]>(query.agp, [])}
+            timeZone={loaded.timeZone}
+          />
+        )}
+        <ChecklistPanel
+          jobId={job.id}
+          kind="inspection"
+          title="Inspection checklist"
+          lines={inspection}
+          canTick={editable && can(user.role, "jobs.edit")}
+          problem={query.ckp && query.ckp.length < 200 ? query.ckp : null}
+          timeZone={loaded.timeZone}
+        />
+        {!beforeSale && stage !== "lost" && (
+          <ChecklistPanel
+            jobId={job.id}
+            kind="install"
+            title="Install checklist"
+            lines={install}
+            canTick={editable && can(user.role, "jobs.edit")}
+            problem={null}
             timeZone={loaded.timeZone}
           />
         )}
