@@ -11,6 +11,9 @@ import {
   checkMeasurement,
   cancelPurchaseOrder,
   createLead,
+  decideOutbox,
+  outboxSummary,
+  recheckOutbox,
   jobPurchaseOrders,
   purchaseOrderForPrint,
   revisePurchaseOrder,
@@ -399,5 +402,67 @@ describe("change orders", () => {
     await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, { quoteValidDays: 0 }, a.ownerId));
     expect((await sell()).ok).toBe(true);
     await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, {}, a.ownerId));
+  });
+
+  it("outbox monitor: counts, retry of failed messages, re-check fills missing homeowner email, all audited", async () => {
+    const { jobId } = await soldJob();
+    await db.withTenant(a.tenantId, (tx) => afterSold(tx, { jobId, actorUserId: a.ownerId, today: TODAY }));
+    const before = await db.withTenant(a.tenantId, (tx) => outboxSummary(tx));
+    // A message the sender couldn't deliver.
+    const failed = await db.platform((tx) =>
+      tx.one<{ id: string }>(
+        `INSERT INTO outbox (tenant_id, division, job_id, kind, channel, to_name, to_address, subject, body, status, reason)
+         SELECT tenant_id, division, id, 'homeowner_invoice', 'email', 'H', 'h@example.test', 'S', 'B', 'failed', 'Bounced'
+           FROM jobs WHERE id = $1 RETURNING id`,
+        [jobId],
+      ),
+    );
+    // One stuck for lack of an email.
+    const stuck = await db.platform((tx) =>
+      tx.one<{ id: string }>(
+        `INSERT INTO outbox (tenant_id, division, job_id, kind, channel, to_name, to_address, subject, body, status, reason)
+         SELECT tenant_id, division, id, 'homeowner_invoice', 'email', 'H', NULL, 'S', 'B', 'needs_setup',
+                'Add the homeowner''s email or mobile number to send this.'
+           FROM jobs WHERE id = $1 RETURNING id`,
+        [jobId],
+      ),
+    );
+    const mid = await db.withTenant(a.tenantId, (tx) => outboxSummary(tx));
+    expect(mid.failed).toBe(before.failed + 1);
+    expect(mid.needsSetup).toBe(before.needsSetup + 1);
+    expect(mid.setupReasons.some((r) => /homeowner/.test(r.reason))).toBe(true);
+
+    const decide = (id: string, decision: "approve" | "cancel" | "retry") =>
+      db.withTenant(a.tenantId, (tx) => decideOutbox(tx, { id, decision, actorUserId: a.ownerId }));
+    expect(await decide(stuck!.id, "retry")).toBe(false); // only failed messages retry
+    expect(await decide(failed!.id, "retry")).toBe(true);
+    expect(await decide(failed!.id, "retry")).toBe(false);
+    const row = (id: string) =>
+      db.withTenant(a.tenantId, (tx) =>
+        tx.one<{ status: string; to_address: string | null }>("SELECT status, to_address FROM outbox WHERE id = $1", [
+          id,
+        ]),
+      );
+    expect((await row(failed!.id))?.status).toBe("ready");
+    // The other company can't touch it.
+    expect(
+      await db.withTenant(b.tenantId, (tx) =>
+        decideOutbox(tx, { id: failed!.id, decision: "cancel", actorUserId: b.ownerId }),
+      ),
+    ).toBe(false);
+
+    await db.platform((tx) =>
+      tx.query(
+        "UPDATE customers SET email = 'fixed@homeowner.example.test' WHERE id = (SELECT customer_id FROM jobs WHERE id = $1)",
+        [jobId],
+      ),
+    );
+    const n = await db.withTenant(a.tenantId, (tx) => recheckOutbox(tx, a.ownerId));
+    expect(n).toBeGreaterThanOrEqual(1);
+    expect(await row(stuck!.id)).toEqual({ status: "ready", to_address: "fixed@homeowner.example.test" });
+    const audit = await db.withTenant(a.tenantId, (tx) =>
+      tx.query<{ action: string }>("SELECT action FROM audit_log WHERE action LIKE 'outbox.%' ORDER BY id"),
+    );
+    expect(audit.map((x) => x.action)).toEqual(expect.arrayContaining(["outbox.retry", "outbox.recheck"]));
   });
 });

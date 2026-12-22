@@ -4212,3 +4212,17 @@ input.color {
 .job-grid > section[id] {
   scroll-margin-top: 56px;
 }
+
+/* Outbox monitor */
+.seg-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-bottom: 12px;
+  flex-wrap: nowrap;
+}
+.seg-scroll a {
+  white-space: nowrap;
+}
+.setup-reasons li {
+  margin-bottom: 4px;
+}

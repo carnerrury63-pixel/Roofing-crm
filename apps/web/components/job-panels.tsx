@@ -423,6 +423,26 @@ export function OutboxList({
             {o.subject && <p className="small">Subject: {o.subject}</p>}
             <pre>{o.body}</pre>
           </details>
+          {canDecide && o.status === "failed" && (
+            <div className="out-actions">
+              <form method="post" action="/api/outbox">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="decision" value="retry" />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn btn-sm btn-primary" type="submit">
+                  Try again
+                </button>
+              </form>
+              <form method="post" action="/api/outbox">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="decision" value="cancel" />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn btn-sm btn-quiet" type="submit">
+                  Don&apos;t send
+                </button>
+              </form>
+            </div>
+          )}
           {canDecide && ["waiting_approval", "ready", "needs_setup"].includes(o.status) && (
             <div className="out-actions">
               {o.status === "waiting_approval" && (
