@@ -8,7 +8,10 @@ import {
   listCompanies,
   payCommission,
   recordCost,
+  pricingSettings,
   recordPayment,
+  restoreDefaults,
+  savePricingSettings,
   setSeatLimit,
   type Database,
 } from "../src/index.js";
@@ -218,6 +221,18 @@ describe("pressure-test fixes", () => {
     expect(y2028.rows.map((r) => r.jobNumber)).not.toContain(2001);
     const dst = await db.withTenant(a.tenantId, (tx) => booksSummary(tx, { from: "2027-03-14", to: "2027-03-14" }));
     expect(dst.rows.map((r) => r.soldOn)).toEqual(["2027-03-14", "2027-03-14"]);
+  });
+
+  it("restores one company's pricing defaults without touching another company", async () => {
+    const tweak = (tenantId: string) =>
+      db.withTenant(tenantId, async (tx) => savePricingSettings(tx, { ...(await pricingSettings(tx)), gpTarget: 0.4 }));
+    expect(await tweak(a.tenantId)).toEqual([]);
+    expect(await tweak(b.tenantId)).toEqual([]);
+    expect(await db.withTenant(a.tenantId, (tx) => restoreDefaults(tx, "pricing", a.ownerId))).toEqual([]);
+    expect((await db.withTenant(a.tenantId, (tx) => pricingSettings(tx))).gpTarget).toBe(0.49);
+    expect((await db.withTenant(b.tenantId, (tx) => pricingSettings(tx))).gpTarget).toBe(0.4);
+    expect(await db.withTenant(a.tenantId, (tx) => restoreDefaults(tx, "calendar", a.ownerId))).toEqual([]);
+    expect(await db.withTenant(a.tenantId, (tx) => restoreDefaults(tx, "messages", a.ownerId))).toEqual([]);
   });
 
   it("lets platform staff raise a company's office seats, never below what's in use", async () => {

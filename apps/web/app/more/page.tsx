@@ -1,3 +1,4 @@
+import { divisionEnabled } from "@reroof/db";
 import { can, ROLE_LABELS } from "@reroof/auth";
 import { Shell } from "@/components/shell";
 import { requireUser, tenantBranding } from "@/lib/server";
@@ -44,14 +45,19 @@ export default async function MorePage() {
             <a href="/crews">Crews</a>
           </li>
         )}
-        {user.role === "owner" && (
+        {user.role === "owner" && divisionEnabled("restoration") && (
           <li>
-            <a href="/settings/divisions">Divisions (turn on Restoration)</a>
+            <a href="/settings/divisions">Divisions</a>
           </li>
         )}
         {can(user.role, "settings.manage") && (
           <li>
-            <a href="/onboarding">Company setup</a>
+            <a href="/settings/company">Company Settings</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && (
+          <li>
+            <a href="/onboarding">Company setup checklist</a>
           </li>
         )}
         {can(user.role, "settings.manage") && (

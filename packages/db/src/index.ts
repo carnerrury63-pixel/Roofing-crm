@@ -236,3 +236,4 @@ export {
   type ChangeOrder,
   type ChangeOrderTotals,
 } from "./change-orders.js";
+export { isRestorable, RESTORABLE, restoreDefaults, type RestorableSection } from "./settings-defaults.js";

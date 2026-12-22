@@ -1,0 +1,45 @@
+import { DEFAULT_PRICING_SETTINGS } from "@reroof/pricing";
+import { DEFAULT_CALENDAR, saveCalendar } from "./calendar.js";
+import { savePricingSettings } from "./quotes.js";
+import type { TenantTx } from "./tenant-db.js";
+
+/** Company settings that can be put back to how a new company starts. Price lists, products and people are never touched. */
+export const RESTORABLE = {
+  pricing: "Pricing numbers: profit targets, commission, labor, waste, tax, deposit",
+  calendar: "Install calendar: work days, jobs per day, lead time",
+  messages: "Message sending: back to the starting choice for each message",
+} as const;
+export type RestorableSection = keyof typeof RESTORABLE;
+
+export function isRestorable(v: unknown): v is RestorableSection {
+  return typeof v === "string" && v in RESTORABLE;
+}
+
+/** Puts one section back to the defaults a new company starts with. Saved quotes and sold jobs keep their frozen numbers. */
+export async function restoreDefaults(
+  tx: TenantTx,
+  section: RestorableSection,
+  actorUserId: string,
+): Promise<string[]> {
+  let problems: string[] = [];
+  if (section === "pricing") problems = await savePricingSettings(tx, { ...DEFAULT_PRICING_SETTINGS }, actorUserId);
+  if (section === "calendar") {
+    problems = await saveCalendar(
+      tx,
+      {
+        workDays: [...DEFAULT_CALENDAR.workDays],
+        jobsPerDay: DEFAULT_CALENDAR.jobsPerDay,
+        leadDays: DEFAULT_CALENDAR.leadDays,
+      },
+      actorUserId,
+    );
+  }
+  if (section === "messages") await tx.query("UPDATE tenant_settings SET send_rules = DEFAULT, updated_at = now()");
+  if (problems.length === 0) {
+    await tx.query(
+      "INSERT INTO audit_log (actor_user_id, action, entity, data) VALUES ($1, 'settings.restore_defaults', 'tenant_settings', $2)",
+      [actorUserId, JSON.stringify({ section })],
+    );
+  }
+  return problems;
+}
