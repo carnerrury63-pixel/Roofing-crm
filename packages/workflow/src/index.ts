@@ -213,7 +213,7 @@ export function requiredDepositCents(
 /** The insurance production gate: five items, each in plain words when missing. */
 export function insuranceGateProblems(job: JobSnapshot, today: string): string[] {
   const problems: string[] = [];
-  if (!job.contractSigned) problems.push("The contract isn't signed.");
+  if (!job.contractSigned) problems.push("Enter the date the contract was signed.");
   else if (job.cancellationWindowEndsOn === null || today <= job.cancellationWindowEndsOn) {
     problems.push(
       job.cancellationWindowEndsOn
@@ -251,7 +251,7 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
       if (!job.hasQuote) problems.push("Build the quote first.");
       break;
     case "sold":
-      if (!job.contractSigned) problems.push("The contract isn't signed.");
+      if (!job.contractSigned) problems.push("Enter the date the contract was signed.");
       if (job.selectedOptionKey === null) problems.push("Pick which shingle option the homeowner chose.");
       if (!job.colorsChosen) problems.push("Pick the shingle color so the order has the right item numbers.");
       break;

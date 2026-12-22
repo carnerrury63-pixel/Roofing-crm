@@ -76,7 +76,7 @@ describe("sold (accepted)", () => {
   it("needs a signed contract, the chosen option and the shingle color", () => {
     const r = canMove(job({ stage: "presented" }), "sold", SETTINGS, TODAY);
     expect(r.problems).toEqual([
-      "The contract isn't signed.",
+      "Enter the date the contract was signed.",
       "Pick which shingle option the homeowner chose.",
       "Pick the shingle color so the order has the right item numbers.",
     ]);

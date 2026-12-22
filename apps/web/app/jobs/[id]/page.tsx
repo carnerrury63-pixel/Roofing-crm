@@ -301,25 +301,38 @@ export default async function JobPage({ params, searchParams }: Props) {
               {moves.map(({ stage: to, check }) => (
                 <li key={to} className="step">
                   <div className="step-text">
-                    <strong>Move to {STAGE_LABELS[to]}</strong>
+                    <strong>
+                      {isBack(stage, to) ? "Back to" : "Move to"} {STAGE_LABELS[to]}
+                    </strong>
                     {check.ok ? (
                       <span className="muted small">
                         {check.warnings.length > 0 ? `Allowed, with ${check.warnings.length} warning(s)` : "Ready"}
                       </span>
                     ) : (
-                      <ul className="tight muted small">
-                        {check.problems.map((p) => (
-                          <li key={p}>{p}</li>
-                        ))}
-                      </ul>
+                      <>
+                        <ul className="tight muted small">
+                          {check.problems.map((p) => (
+                            <li key={p}>{p}</li>
+                          ))}
+                        </ul>
+                        {to === "sold" && (
+                          <a className="small" href="#choice">
+                            Fill these in under Homeowner&apos;s choice, then tap Save choice
+                          </a>
+                        )}
+                      </>
                     )}
                   </div>
                   {editable && (
                     <form method="post" action={`/api/jobs/${job.id}/move`}>
                       <input type="hidden" name="from" value={stage} />
                       <input type="hidden" name="to" value={to} />
-                      <button className="btn btn-sm btn-primary" type="submit" disabled={!check.ok}>
-                        Move
+                      <button
+                        className={`btn btn-sm ${isBack(stage, to) ? "btn-quiet" : "btn-primary"}`}
+                        type="submit"
+                        disabled={!check.ok}
+                      >
+                        {isBack(stage, to) ? "Go back" : "Move"}
                       </button>
                     </form>
                   )}
@@ -572,4 +585,11 @@ export default async function JobPage({ params, searchParams }: Props) {
       </div>
     </Shell>
   );
+}
+
+const STAGE_ORDER = Object.keys(STAGE_LABELS) as Stage[];
+
+/** A move to an earlier stage (like Presented back to Measured), shown as a step back, not the next step. */
+function isBack(from: Stage, to: Stage): boolean {
+  return to !== "lost" && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(from);
 }
