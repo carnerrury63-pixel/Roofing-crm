@@ -24,7 +24,7 @@ export default async function SetupPage({ params, searchParams }: Props) {
       <div className="auth-card">
         <div className="brand">
           <BrandMark />
-          Roofing CRM
+          Onejob
         </div>
         <div>
           <h1>Choose your password</h1>
