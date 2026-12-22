@@ -9,13 +9,13 @@ import {
 } from "../src/index.js";
 
 describe("default branding", () => {
-  it("is generic: placeholder name, no logo, slate palette", () => {
+  it("is generic: placeholder name, no logo, RooferPrime blue and navy", () => {
     expect(DEFAULT_BRANDING).toEqual({
       companyName: "Your Roofing Company",
       tagline: "",
       logoUrl: null,
       primaryColor: "#2563EB",
-      secondaryColor: "#1E293B",
+      secondaryColor: "#14233B",
     });
   });
 

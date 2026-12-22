@@ -2,13 +2,19 @@
  * The software's name and mark on screens, browser tabs and home screens. The Generations copy
  * (its own branch) sets its own here; updates merged from main leave this file alone.
  */
-export const PRODUCT_NAME = "AllsetIQ";
+export const PRODUCT_NAME = "RooferPrime";
+export const PRODUCT_TAGLINE: string | null = "Built for roofers. Engineered for growth.";
 /** Square mark (public/), or null to use the plain house mark. */
-export const PRODUCT_ICON: string | null = "/allsetiq-icon.svg";
-export const PRODUCT_APPLE_ICON: string | null = "/allsetiq-icon-180.png";
+export const PRODUCT_ICON: string | null = "/rooferprime-icon.svg";
+export const PRODUCT_APPLE_ICON: string | null = "/rooferprime-icon-180.png";
+/** Full wordmark for dark and light screens, or null to show the mark and name. */
+export const PRODUCT_LOGO: { dark: string; light: string } | null = {
+  dark: "/rooferprime-logo-dark.svg",
+  light: "/rooferprime-logo-light.svg",
+};
 
 /**
  * A site that serves one company shows that company's logo on the sign-in page without a link.
- * AllsetIQ serves many companies, so its sign-in looks like AllsetIQ unless opened from a company's own link.
+ * RooferPrime serves many companies, so its sign-in looks like RooferPrime unless opened from a company's own link.
  */
 export const SINGLE_COMPANY_SITE = false;

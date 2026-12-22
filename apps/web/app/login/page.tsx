@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { PRODUCT_NAME } from "@/lib/product";
-import { BrandMark, brandStyle } from "@/lib/brand";
+import { PRODUCT_TAGLINE } from "@/lib/product";
+import { BrandMark, ProductLogo, brandStyle } from "@/lib/brand";
 import { currentUser, loginBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +33,15 @@ export default async function LoginPage({ searchParams }: Props) {
       <div className="auth-card">
         {company?.branding.logoUrl ? (
           <img className="auth-logo" src={company.branding.logoUrl} alt={company.branding.companyName} />
-        ) : (
+        ) : company ? (
           <div className="brand">
             <BrandMark />
-            {company?.branding.companyName ?? PRODUCT_NAME}
+            {company.branding.companyName}
+          </div>
+        ) : (
+          <div className="product-head">
+            <ProductLogo />
+            {PRODUCT_TAGLINE && <p className="product-tagline">{PRODUCT_TAGLINE}</p>}
           </div>
         )}
         <div>

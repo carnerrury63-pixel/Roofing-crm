@@ -1,6 +1,7 @@
 import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { BrandMark, brandStyle } from "@/lib/brand";
+import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME } from "@/lib/product";
 
 type Section =
   | "pipeline"
@@ -229,6 +230,12 @@ export function Shell({
               ))}
             </ul>
           </>
+        )}
+        {PRODUCT_LOGO && PRODUCT_ICON && (
+          <p className="side-product" title={PRODUCT_NAME}>
+            <img src={PRODUCT_ICON} alt="" width={16} height={16} />
+            <span>Powered by {PRODUCT_NAME}</span>
+          </p>
         )}
         <div className="side-foot">
           <span className="side-user">

@@ -13,6 +13,7 @@ const pages = ['/', `/jobs/${job.id}`, ...(open ? [`/jobs/${open.id}`, `/jobs/${
 const results = [];
 for (const [name, w, h, mobile] of sizes) {
   const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: process.env.SCHEME || 'light' }]);
   await page.setViewport({ width: w, height: h, isMobile: mobile, hasTouch: mobile });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(BASE + '/login');
@@ -24,6 +25,7 @@ for (const [name, w, h, mobile] of sizes) {
     const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
     const ok = res.status() === 200 && errors.length === 0 && wide <= 1;
     results.push({ size: name, page: p.replace(/[0-9a-f-]{36}/, ':id'), status: res.status(), overflowPx: wide, errors: [...errors].slice(0, 2), ok });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${p.replace(/[0-9a-f-]{36}/, 'id').replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '') || 'pipeline'}.png`, fullPage: false });
     if (!ok) await page.screenshot({ path: `${STATE}/screen-${name}-${p.replace(/[^a-z]/g, '_').slice(0, 30)}.png`, fullPage: false });
   }
   await ctx.close();

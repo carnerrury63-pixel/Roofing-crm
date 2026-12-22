@@ -334,7 +334,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               </label>
               <label>
                 Second color
-                <input name="secondary" type="color" defaultValue="#0A0A0B" />
+                <input name="secondary" type="color" defaultValue="#14233B" />
               </label>
               <fieldset className="checks">
                 <legend>Sides of the business</legend>
