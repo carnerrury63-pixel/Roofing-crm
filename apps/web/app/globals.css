@@ -4642,3 +4642,8 @@ input.color {
   border-radius: 8px;
   display: block;
 }
+.lead-match {
+  display: block;
+  margin-top: 6px;
+  color: var(--text);
+}

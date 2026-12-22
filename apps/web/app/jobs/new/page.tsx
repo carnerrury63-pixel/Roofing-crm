@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { LeadNameLookup, LeadStreetLookup } from "@/components/lead-lookup";
 import { can } from "@reroof/auth";
 import { Shell } from "@/components/shell";
 import { requireUser, salesPeople, tenantBranding } from "@/lib/server";
@@ -61,7 +62,7 @@ export default async function NewLeadPage({ searchParams }: Props) {
         <h2 className="span-2 section-title">Homeowner</h2>
         <label className="span-2">
           Name
-          <input name="name" required maxLength={120} defaultValue={v("name")} autoComplete="off" {...aria("name")} />
+          <LeadNameLookup defaultValue={v("name")} invalid={Boolean(errors.name)} />
           {err("name")}
         </label>
         <label>
@@ -98,7 +99,7 @@ export default async function NewLeadPage({ searchParams }: Props) {
         <h2 className="span-2 section-title">Property</h2>
         <label className="span-2">
           Street address
-          <input name="street" required maxLength={160} defaultValue={v("street")} {...aria("street")} />
+          <LeadStreetLookup defaultValue={v("street")} invalid={Boolean(errors.street)} />
           {err("street")}
         </label>
         <label>

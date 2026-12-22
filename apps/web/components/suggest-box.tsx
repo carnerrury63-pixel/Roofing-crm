@@ -31,6 +31,7 @@ export function SuggestBox({
   inputProps = {},
   autoFocus = false,
   showAddress = true,
+  valueOnPick,
 }: {
   name: string;
   placeholder?: string;
@@ -42,6 +43,8 @@ export function SuggestBox({
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
   autoFocus?: boolean;
   showAddress?: boolean;
+  /** In "pick" mode, what the box should then show (for example the street that was picked). */
+  valueOnPick?: (s: Suggestion) => string;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -89,6 +92,7 @@ export function SuggestBox({
       return;
     }
     skipNext.current = true;
+    if (valueOnPick) setValue(valueOnPick(s));
     onPick?.(s);
   }
 
