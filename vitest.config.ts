@@ -11,6 +11,7 @@ export default defineConfig({
       "@reroof/i18n": pkg("i18n"),
       "@reroof/theme": pkg("theme"),
       "@reroof/pricing": pkg("pricing"),
+      "@reroof/interior": pkg("interior"),
     },
   },
   test: {

@@ -15,6 +15,7 @@
     "@reroof/auth": "0.1.0",
     "@reroof/db": "0.1.0",
     "@reroof/i18n": "0.1.0",
+    "@reroof/interior": "0.1.0",
     "@reroof/pricing": "0.1.0",
     "@reroof/theme": "0.1.0",
     "@reroof/workflow": "0.1.0",

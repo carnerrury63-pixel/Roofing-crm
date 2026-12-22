@@ -69,7 +69,7 @@ export function CertificateDoc({
             <>
               <img src={sig("homeowner")} alt={`Signature of ${cert.homeownerSigned.name}`} />
               <span className="coc-line">{cert.homeownerSigned.name}</span>
-              <span className="coc-sub">Insured · signed {longDate(cert.homeownerSigned.at)}</span>
+              <span className="coc-sub">Insured · signed {longDate(cert.homeownerSigned.on)}</span>
             </>
           ) : (
             (homeownerSlot ?? (
@@ -89,7 +89,7 @@ export function CertificateDoc({
                 {cert.repSigned.title ? `, ${cert.repSigned.title}` : ""}
               </span>
               <span className="coc-sub">
-                {company.name} · signed {longDate(cert.repSigned.at)}
+                {company.name} · signed {longDate(cert.repSigned.on)}
               </span>
             </>
           ) : (

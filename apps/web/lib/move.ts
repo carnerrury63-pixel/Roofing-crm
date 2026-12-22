@@ -2,7 +2,7 @@ import "server-only";
 import { can } from "@reroof/auth";
 import { afterInvoiced, afterSold, cancelJobMessages, recordStageChange, type TenantTx } from "@reroof/db";
 import { canMove, type Stage } from "@reroof/workflow";
-import { loadSnapshot, todayIn } from "./jobs";
+import { loadSnapshot, todayIn, UUID } from "./jobs";
 import type { WorkingUser } from "./server";
 
 export type MoveOutcome =
@@ -20,6 +20,10 @@ export async function moveJob(
   user: WorkingUser,
   input: { jobId: string; from: string; to: Stage; appUrl: string },
 ): Promise<MoveOutcome> {
+  if (!UUID.test(input.jobId)) return { kind: "missing" };
+  // Lock the job first so two moves at once take turns: the second one then sees the new stage
+  // and gets "stale" instead of an error page.
+  await tx.query("SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
   if (!can(user.role, "jobs.view_all")) {
     const mine = await tx.one("SELECT 1 FROM jobs WHERE id = $1 AND sales_rep_id = $2", [input.jobId, user.userId]);
     if (mine === null) return { kind: "missing" };

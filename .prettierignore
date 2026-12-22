@@ -4,3 +4,4 @@ dist/
 package-lock.json
 *.tsbuildinfo
 lib/sample-price-list.ts
+tools/pressure-test/

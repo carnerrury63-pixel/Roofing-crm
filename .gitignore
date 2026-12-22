@@ -8,3 +8,6 @@ coverage/
 .next/
 .vercel/
 .tmp/
+
+tools/pressure-test/state/
+tools/pressure-test/node_modules/

@@ -14,7 +14,7 @@ export type { DivisionAccess, DivisionInfo, DivisionSearchResult } from "./divis
 export { migrate } from "./migrate.js";
 export type { MigrationResult } from "./migrate.js";
 export { allocateJobNumber, FIRST_JOB_NUMBER } from "./job-numbers.js";
-export { activateOwner, createTenant, hasPassword, listCompanies } from "./onboarding.js";
+export { activateOwner, createTenant, hasPassword, listCompanies, setSeatLimit } from "./onboarding.js";
 export { inviteCrewMember, normalizeUsPhone } from "./crew.js";
 export {
   activePriceList,
@@ -206,3 +206,15 @@ export {
 export type { Carrier, Certificate, Claim, ClaimInput } from "./claims.js";
 export { booksCsv, booksSummary, COST_CATEGORIES, jobCosting, payCommission, recordCost, voidCost } from "./books.js";
 export type { BooksRow, BooksSummary, CostCategory, CostLine, JobCosting } from "./books.js";
+export {
+  createScannerKey,
+  listRoomScans,
+  listScannerJobs,
+  listScannerKeys,
+  removeRoomScan,
+  revokeScannerKey,
+  saveRoomScans,
+  SCANNER_SCOPE,
+  verifyScannerKey,
+} from "./scanner.js";
+export type { ApiKeyInfo, RoomToSave, SavedRoom, ScannerJob } from "./scanner.js";

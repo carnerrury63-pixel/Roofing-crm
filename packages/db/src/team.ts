@@ -91,7 +91,25 @@ export async function inviteTeamMember(db: Database, invite: TeamInvite): Promis
       );
       if (has.length !== divisions.length)
         return { ok: false as const, errors: { divisions: "Pick divisions this company has." } };
-      const existing = await tx.one<{ id: string }>("SELECT id FROM users WHERE email = $1", [email]);
+      const existing = await tx.one<{ id: string; has_password: boolean; elsewhere: boolean }>(
+        `SELECT u.id, u.password_hash IS NOT NULL AS has_password,
+                EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.tenant_id <> $2) AS elsewhere
+           FROM users u WHERE u.email = $1`,
+        [email, invite.tenantId],
+      );
+      // Someone who already signs in elsewhere can't be added here: the setup link that follows
+      // would let this company set their password and get into the other company's account.
+      if (existing && (existing.has_password || existing.elsewhere)) {
+        const here = await tx.one("SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2", [
+          invite.tenantId,
+          existing.id,
+        ]);
+        if (here) return { ok: false as const, errors: { email: "That person is already on your team." } };
+        return {
+          ok: false as const,
+          errors: { email: "That email already has an account with another company. Use a different email." },
+        };
+      }
       let userId = existing?.id;
       if (!userId) {
         const phoneFree = phone ? (await tx.one("SELECT 1 FROM users WHERE phone = $1", [phone])) === null : false;

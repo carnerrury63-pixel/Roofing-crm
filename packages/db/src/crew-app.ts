@@ -246,7 +246,8 @@ export async function setCrewStep(
   tx: TenantTx,
   input: { jobId: string; step: CrewStep; done: boolean; userId: string },
 ): Promise<{ started: boolean }> {
-  const job = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1", [input.jobId]);
+  // Locked so two crew members checking steps at once take turns (neither check-off is lost).
+  const job = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
   if (job === null) throw new Error("That job wasn't found.");
   if (job.stage === "complete") throw new Error("This job is marked complete. Ask the office to reopen it.");
   if (input.done) {

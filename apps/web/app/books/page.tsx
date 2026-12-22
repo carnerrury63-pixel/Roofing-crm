@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 type Props = { searchParams: Promise<Record<string, string | undefined>> };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Rows drawn on the page; totals always cover every job, and the spreadsheet has them all. */
+const SHOW = 200;
 
 /** The money side: what was sold, what it cost, what's been collected, and commissions. */
 export default async function BooksPage({ searchParams }: Props) {
@@ -126,11 +128,17 @@ export default async function BooksPage({ searchParams }: Props) {
               </tr>
             </thead>
             <tbody>
-              {summary.rows.map((r) => (
+              {summary.rows.slice(0, SHOW).map((r) => (
                 <Row key={r.jobId} r={r} />
               ))}
             </tbody>
           </table>
+          {summary.rows.length > SHOW && (
+            <p className="small muted">
+              Showing the newest {SHOW} of {summary.rows.length} jobs. The totals above include all of them; download
+              the spreadsheet to see every job.
+            </p>
+          )}
         </section>
       )}
       {reps.size > 0 && (
@@ -168,7 +176,8 @@ export default async function BooksPage({ searchParams }: Props) {
             </thead>
             <tbody>
               {summary.rows
-                .filter((r) => r.repId && r.commissionCents > 0)
+                .filter((r) => r.repId && r.commissionCents > r.commissionPaidCents)
+                .slice(0, SHOW)
                 .map((r) => {
                   const owed = Math.max(0, r.commissionCents - r.commissionPaidCents);
                   return (

@@ -94,8 +94,16 @@ export async function recordPayment(
     problems.push("Pick the day it was received (not in the future).");
   }
   if (problems.length > 0) return problems;
-  const job = await tx.one("SELECT 1 FROM jobs WHERE id = $1", [input.jobId]);
+  // Locking the job makes a double tap wait for the first save, so the check below sees it.
+  const job = await tx.one("SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
   if (job === null) return ["That job wasn't found."];
+  const twin = await tx.one(
+    `SELECT 1 FROM job_payments WHERE job_id = $1 AND kind = $2 AND method = $3 AND amount_cents = $4
+        AND received_on = $5 AND reference = $6 AND voided_at IS NULL AND created_at > now() - interval '2 minutes'`,
+    [input.jobId, input.kind, input.method, cents, input.receivedOn, input.reference.trim().slice(0, 80)],
+  );
+  if (twin)
+    return ["That exact payment was just recorded. If it's a second payment, add its check or reference number."];
   await tx.query(
     `INSERT INTO job_payments (job_id, kind, method, amount_cents, received_on, reference, recorded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
