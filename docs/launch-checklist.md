@@ -19,29 +19,29 @@ Severity: CRITICAL · HIGH · MEDIUM · LOW
 
 ## Done
 
-| #   | Item                                                         | Severity | Status                                                             | Tests                                          |
-| --- | ------------------------------------------------------------ | -------- | ------------------------------------------------------------------ | ---------------------------------------------- |
-| 1   | Account takeover via team invite of another company's email  | CRITICAL | DONE (live)                                                        | pressure-fixes.test, attack.mjs                |
-| 2   | Double-tapped payments, costs, commissions saved twice       | HIGH     | DONE (live)                                                        | pressure-fixes.test, run.mjs                   |
-| 3   | Commission overpay, voided commissions counted               | HIGH     | DONE (live)                                                        | pressure-fixes.test                            |
-| 4   | Simultaneous stage moves showed an error page                | MEDIUM   | DONE (live)                                                        | run.mjs double_sold                            |
-| 5   | Simultaneous crew check-offs could be lost                   | HIGH     | DONE (live)                                                        | run.mjs concurrent_crew_steps                  |
-| 6   | Zero character crashed saves                                 | MEDIUM   | DONE (live)                                                        | pressure-fixes.test                            |
-| 7   | Job #1002: Books sale date in UTC, not company time          | HIGH     | DONE (live)                                                        | pressure-fixes.test (9pm, New Year's Eve, DST) |
-| 8   | Certificate completion and signature dates in UTC            | MEDIUM   | LOCAL                                                              | —                                              |
-| 9   | Price-list "current" check in UTC                            | LOW      | LOCAL                                                              | —                                              |
-| 10  | No way past 25 office seats                                  | HIGH     | DONE (live)                                                        | pressure-fixes.test                            |
-| 11  | Owner setup link in the URL (logs)                           | MEDIUM   | DONE (live)                                                        | attack.mjs                                     |
-| 12  | Missing HSTS header                                          | LOW      | DONE (live)                                                        | attack.mjs                                     |
-| 13  | RLS owner rule blocked index use (slowed with every company) | HIGH     | DONE (live)                                                        | perf.mjs                                       |
-| 14  | Books N+1 (16 s for a 3,000-job company)                     | HIGH     | DONE (live)                                                        | heavy.mjs                                      |
-| 15  | Restoration hidden behind a switch                           | —        | LOCAL, BLOCKED on owner OK to deploy (hides it on Generations too) | divisions.test                                 |
+| #   | Item                                                         | Severity | Status                                  | Tests                                          |
+| --- | ------------------------------------------------------------ | -------- | --------------------------------------- | ---------------------------------------------- |
+| 1   | Account takeover via team invite of another company's email  | CRITICAL | DONE (live)                             | pressure-fixes.test, attack.mjs                |
+| 2   | Double-tapped payments, costs, commissions saved twice       | HIGH     | DONE (live)                             | pressure-fixes.test, run.mjs                   |
+| 3   | Commission overpay, voided commissions counted               | HIGH     | DONE (live)                             | pressure-fixes.test                            |
+| 4   | Simultaneous stage moves showed an error page                | MEDIUM   | DONE (live)                             | run.mjs double_sold                            |
+| 5   | Simultaneous crew check-offs could be lost                   | HIGH     | DONE (live)                             | run.mjs concurrent_crew_steps                  |
+| 6   | Zero character crashed saves                                 | MEDIUM   | DONE (live)                             | pressure-fixes.test                            |
+| 7   | Job #1002: Books sale date in UTC, not company time          | HIGH     | DONE (live)                             | pressure-fixes.test (9pm, New Year's Eve, DST) |
+| 8   | Certificate completion and signature dates in UTC            | MEDIUM   | LOCAL                                   | —                                              |
+| 9   | Price-list "current" check in UTC                            | LOW      | LOCAL                                   | —                                              |
+| 10  | No way past 25 office seats                                  | HIGH     | DONE (live)                             | pressure-fixes.test                            |
+| 11  | Owner setup link in the URL (logs)                           | MEDIUM   | DONE (live)                             | attack.mjs                                     |
+| 12  | Missing HSTS header                                          | LOW      | DONE (live)                             | attack.mjs                                     |
+| 13  | RLS owner rule blocked index use (slowed with every company) | HIGH     | DONE (live)                             | perf.mjs                                       |
+| 14  | Books N+1 (16 s for a 3,000-job company)                     | HIGH     | DONE (live)                             | heavy.mjs                                      |
+| 15  | Restoration hidden behind a switch                           | —        | LOCAL; owner said not live yet (Dec 21) | divisions.test                                 |
 
 ## Required before beta (10 companies)
 
 | Item                                                                                                                                       | Directive § | Status  | Depends on                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ------- | -------------------------------------------------------- |
-| Deploy restoration switch and dates fixes 8–9                                                                                              | 2, 4        | BLOCKED | Owner OK                                                 |
+| Deploy restoration switch and dates fixes 8–9                                                                                              | 2, 4        | BLOCKED | Owner said not yet (Dec 21); ask before the next deploy  |
 | Stage overrides with a reason and audit trail (manager only)                                                                               | 7           | NEXT    | —                                                        |
 | Below-margin sale approval (manager approves instead of a hard block)                                                                      | 8           | TODO    | —                                                        |
 | Quote expiry and "approved estimate" lock shown on the job                                                                                 | 8           | TODO    | —                                                        |
