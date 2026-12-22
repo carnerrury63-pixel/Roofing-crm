@@ -249,6 +249,25 @@ async function oneRun(runNo) {
   }
   if (endLost && lostAt === 'presented') return await loseJob(sales, jobId, 'presented', ctx);
 
+  // 5b. The agreement: written up from the saved choice and signed on screen (always when the company requires it).
+  if (rules.requireAgreement || R.chance(0.35)) {
+    if (rules.requireAgreement) {
+      r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'presented', to: 'sold' });
+      assert(qp(r, 'm') === 'blocked', 'sold without the required signed agreement', decodeURIComponent(r.location?.href ?? '')); cover('agreement_required_blocked');
+    }
+    r = await sellBy.post(`/api/jobs/${jobId}/agreement`, { action: 'prepare' });
+    assert(r.status === 303 && r.location?.pathname === `/jobs/${jobId}/agreement`, 'agreement not written up', decodeURIComponent(r.location?.href ?? ''));
+    const ag = await q1('SELECT id, price_cents, deposit_cents, terms FROM job_agreements WHERE job_id = $1 AND voided_at IS NULL', [jobId]);
+    assert(ag.price_cents === sellPrice, 'agreement price is not the agreed price', { ag: ag.price_cents, want: sellPrice });
+    const page = await sellBy.get(`/jobs/${jobId}/agreement`);
+    assert(page.status === 200 && page.text.includes('Sign the agreement'), 'agreement page did not open for signing', page.status);
+    const sg = await sellBy.post(`/api/jobs/${jobId}/agreement/sign`, { agreement: ag.id, name: hoName.replace(/<[^>]+>/g, '').trim() || 'Home Owner', signature: file(PNG, 'image/png', 'sig.png') });
+    assert(sg.status === 200, 'agreement signing failed', sg.text.slice(0, 200));
+    const signed = await q1('SELECT homeowner_signed_at IS NOT NULL AS ok FROM job_agreements WHERE id = $1', [ag.id]);
+    assert(signed.ok, 'agreement signature not saved');
+    cover('agreement_signed');
+  }
+
   // 6. Wrong order and stale moves are refused; then Sold, sometimes from two tabs at once.
   r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'presented', to: 'ready' });
   assert(qp(r, 'm') === 'blocked', 'skipping a stage was allowed', r.location?.href);

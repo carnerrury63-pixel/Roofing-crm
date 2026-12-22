@@ -90,6 +90,13 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           restore: "pricing",
         },
         {
+          href: "/settings/agreement",
+          title: "Agreement terms",
+          about: "The terms on the agreement homeowners sign on screen",
+          show: manage,
+          restore: "agreement",
+        },
+        {
           href: "/settings/commissions",
           title: "Commission plans",
           about: "Company vs self-generated lead rates, special rates per person, contract or profit, when it's paid",

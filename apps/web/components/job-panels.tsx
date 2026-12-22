@@ -1,5 +1,6 @@
 import { COLOR_ROLE_LABELS, dayLabel, PAYMENT_KINDS, PAYMENT_METHODS } from "@reroof/db";
 import type {
+  Agreement,
   ChangeOrder,
   ColorChoice,
   InstallOffer,
@@ -1984,6 +1985,124 @@ export function ChangeOrdersPanel({
             </div>
           </form>
         </details>
+      )}
+    </section>
+  );
+}
+
+export function AgreementPanel({
+  jobId,
+  agreement,
+  canPrepare,
+  canVoid,
+  ready,
+  required,
+  problems,
+  timeZone,
+}: {
+  jobId: string;
+  agreement: Agreement | null;
+  /** Before the sale, for people who sell. */
+  canPrepare: boolean;
+  canVoid: boolean;
+  /** An option, colors and price are saved, so there's something to write up. */
+  ready: boolean;
+  /** The company requires a signed agreement before Sold. */
+  required: boolean;
+  problems: string[];
+  timeZone: string;
+}) {
+  const stamp = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(d);
+  return (
+    <section className="panel span-all" id="agreement">
+      <h2 className="section-title">Agreement</h2>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {agreement === null ? (
+        <>
+          <p className="muted small">
+            {ready
+              ? "Write up the agreement with the option, colors and price you saved, and have the homeowner sign on this screen."
+              : "Once the homeowner picks the option, colors and price, write up the agreement here for them to sign."}
+            {required ? " Your company requires a signed agreement before the job is sold." : ""}
+          </p>
+          {canPrepare && ready && (
+            <form method="post" action={`/api/jobs/${jobId}/agreement`}>
+              <input type="hidden" name="action" value="prepare" />
+              <button className="btn btn-primary btn-sm" type="submit">
+                Write up the agreement
+              </button>
+            </form>
+          )}
+        </>
+      ) : agreement.signedAt ? (
+        <>
+          <p>
+            <strong>Signed</strong> by {agreement.signedName} · {stamp(agreement.signedAt)} ·{" "}
+            {formatDollars(agreement.priceCents)}
+          </p>
+          <p>
+            <a className="btn btn-quiet btn-sm" href={`/jobs/${jobId}/agreement`}>
+              View or print
+            </a>
+          </p>
+          {canVoid && (
+            <details className="redo">
+              <summary>Void it (to write up a new one)</summary>
+              <form method="post" action={`/api/jobs/${jobId}/agreement`} className="stack">
+                <input type="hidden" name="action" value="void" />
+                <input type="hidden" name="agreement" value={agreement.id} />
+                <label>
+                  Why?
+                  <input
+                    name="reason"
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    placeholder="e.g. Homeowner changed colors"
+                  />
+                </label>
+                <button className="btn btn-danger btn-sm" type="submit">
+                  Void the signed agreement
+                </button>
+              </form>
+            </details>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Written up {stamp(agreement.createdAt)} for {formatDollars(agreement.priceCents)}.{" "}
+            <strong>Waiting for the homeowner&apos;s signature.</strong>
+          </p>
+          <div className="out-actions">
+            <a className="btn btn-primary btn-sm" href={`/jobs/${jobId}/agreement`}>
+              Open for signing
+            </a>
+            {canPrepare && (
+              <form method="post" action={`/api/jobs/${jobId}/agreement`}>
+                <input type="hidden" name="action" value="prepare" />
+                <button className="btn btn-quiet btn-sm" type="submit">
+                  Write it up again
+                </button>
+              </form>
+            )}
+          </div>
+        </>
       )}
     </section>
   );

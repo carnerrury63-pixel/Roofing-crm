@@ -404,7 +404,7 @@ function isPng(bytes: Uint8Array): boolean {
 }
 
 /** A drawn signature: a real PNG, not too big, not blank (a blank pad makes a tiny file). */
-function signatureProblem(bytes: Uint8Array): string | null {
+export function signatureProblem(bytes: Uint8Array): string | null {
   if (!isPng(bytes) || bytes.length > SIGNATURE_MAX_BYTES) return "That signature didn't come through. Try again.";
   if (bytes.length < 600) return "Sign in the box first.";
   return null;

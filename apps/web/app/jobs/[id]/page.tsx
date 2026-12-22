@@ -22,6 +22,7 @@ import {
   listOutbox,
   listRoomScans,
   listChangeOrders,
+  currentAgreement,
   getApprovalRules,
   CHANGE_ORDER_STAGES,
 } from "@reroof/db";
@@ -55,6 +56,7 @@ import {
   CostingPanel,
   MeasurementPanel,
   OutboxList,
+  AgreementPanel,
   PurchaseOrderPanel,
   QuotePanel,
 } from "@/components/job-panels";
@@ -126,6 +128,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
     const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
     const rules = await getApprovalRules(tx);
+    const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -154,6 +157,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       offer,
       crews,
       crewRow,
+      agreement,
       field,
       invoice,
       status,
@@ -180,6 +184,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     offer,
     crews,
     crewRow,
+    agreement,
     payments,
     changeOrders,
     rules,
@@ -242,6 +247,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "agreement_voided" && (
+        <p className="notice notice-ok">Agreement voided. Write up a new one when the homeowner is ready.</p>
+      )}
       {query.m === "po_revised" && (
         <p className="notice notice-ok">Revised PO saved. It&apos;s in the outbox for the supplier.</p>
       )}
@@ -583,6 +591,18 @@ export default async function JobPage({ params, searchParams }: Props) {
           />
         )}
 
+        {can(user.role, "prices.view") && quote !== null && (beforeSale || agreement !== null) && stage !== "lost" && (
+          <AgreementPanel
+            jobId={job.id}
+            agreement={agreement}
+            canPrepare={beforeSale && editable && can(user.role, "quotes.create")}
+            canVoid={beforeSale && rules.creditRoles.includes(user.role)}
+            ready={choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)}
+            required={rules.requireAgreement}
+            problems={parse<string[]>(query.agp, [])}
+            timeZone={loaded.timeZone}
+          />
+        )}
         {!beforeSale && stage !== "lost" && (
           <InstallPanel
             jobId={job.id}

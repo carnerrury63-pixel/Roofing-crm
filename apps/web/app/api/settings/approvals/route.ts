@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     creditRoles: list("credit_role"),
     refundRoles: list("refund_role"),
     overpayment: String(f.get("overpayment") ?? "confirm") as ApprovalRules["overpayment"],
+    requireAgreement: f.get("require_agreement") === "on",
     quoteValidDays: Number(String(f.get("quote_days") ?? "30").trim() || "0"),
   };
   await inDivision(user, (tx) => saveApprovalRules(tx, raw, user.userId));

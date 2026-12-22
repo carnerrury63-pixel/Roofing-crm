@@ -4241,3 +4241,41 @@ input.color {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Agreement */
+.agr-h {
+  font-size: 15px;
+  color: #0f172a;
+  margin: 22px 0 6px;
+}
+.agr-terms {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+.agr-terms p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.agr-signed img {
+  max-width: 320px;
+  height: auto;
+  border-bottom: 1px solid #cbd5e1;
+}
+@media print {
+  .no-print {
+    display: none;
+  }
+}
+.terms-box {
+  width: 100%;
+  min-height: 360px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-strong);
+  border: 1px solid var(--border-strong);
+}

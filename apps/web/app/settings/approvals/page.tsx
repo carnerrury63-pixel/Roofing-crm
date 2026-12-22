@@ -121,6 +121,10 @@ export default async function ApprovalsPage({ searchParams }: Props) {
             After that the quote has to be built again at today&apos;s prices before it can be sold. 0 means quotes
             never expire. Once a job is sold, its quote is locked as the approved estimate.
           </p>
+          <label className="check-line">
+            <input type="checkbox" name="require_agreement" defaultChecked={rules.requireAgreement} /> A job can&apos;t
+            be marked Sold until the homeowner signs the agreement in the CRM
+          </label>
         </section>
         <section className="panel">
           <h2 className="section-title">Credits, refunds and overpayments</h2>

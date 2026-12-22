@@ -6,7 +6,7 @@ const PLANS = [
   {}, // defaults
   { override_role: ['manager', 'office'], override_stage: ['ready', 'closed'], rep_discount: 'percent', rep_pct: '5', floor_role: ['manager'], credit_role: ['manager'], refund_role: ['manager', 'office'], overpayment: 'confirm' },
   { override_role: [], override_stage: ['closed'], rep_discount: 'none', floor_role: [], credit_role: [], refund_role: [], overpayment: 'block' },
-  { override_role: ['manager', 'production'], override_stage: ['ready', 'claim_filed', 'closed'], rep_discount: 'floor', floor_role: ['manager'], credit_role: ['manager', 'office'], refund_role: ['manager'], overpayment: 'block' },
+  { override_role: ['manager', 'production'], override_stage: ['ready', 'claim_filed', 'closed'], rep_discount: 'floor', floor_role: ['manager'], credit_role: ['manager', 'office'], refund_role: ['manager'], overpayment: 'block', require_agreement: 'on' },
 ];
 // Commission plans, one per company in turn (blank = the Pricing commission %).
 const PAY = [

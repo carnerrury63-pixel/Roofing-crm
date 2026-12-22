@@ -5,6 +5,12 @@ import { freshDatabase, twoTenants } from "../../../test-support/db.js";
 import {
   addChangeOrder,
   addMeasurement,
+  agreementById,
+  agreementProblem,
+  currentAgreement,
+  prepareAgreement,
+  signAgreement,
+  voidAgreement,
   afterSold,
   booksSummary,
   buildQuote,
@@ -464,5 +470,94 @@ describe("change orders", () => {
       tx.query<{ action: string }>("SELECT action FROM audit_log WHERE action LIKE 'outbox.%' ORDER BY id"),
     );
     expect(audit.map((x) => x.action)).toEqual(expect.arrayContaining(["outbox.retry", "outbox.recheck"]));
+  });
+
+  it("agreements: written up from the saved choice, signed on screen, frozen, gated, voidable, private", async () => {
+    const SIG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(800).fill(7)]);
+    const jobId = await db.withTenant(a.tenantId, async (tx) => {
+      const { jobId: id } = await createLead(tx, {
+        customer: { name: "Agreement Test" },
+        property: { street: "3 Oak Ave", city: "Nashville", state: "TN", zip: "37201" },
+        track: "retail",
+        salesRepId: a.ownerId,
+      });
+      const m = parseMeasurementForm({ squares: "22", pitch: "6", eave: "120", rake: "80", ridge: "30", valley: "10" });
+      if (!m.ok) throw new Error("fixture");
+      const mid = await addMeasurement(tx, { jobId: id, measurement: m.measurement });
+      await checkMeasurement(tx, { jobId: id, measurementId: mid, actorUserId: a.ownerId });
+      const q = await buildQuote(tx, { jobId: id, today: TODAY });
+      if (!q.ok) throw new Error(q.problems.join(" "));
+      return id;
+    });
+    const prep = () =>
+      db.withTenant(a.tenantId, (tx) => prepareAgreement(tx, { jobId, actorUserId: a.ownerId, depositRate: 0.5 }));
+    expect((await prep()).ok).toBe(false); // nothing picked yet
+    const pick = (field: string) =>
+      db.withTenant(a.tenantId, (tx) =>
+        saveSelection(tx, {
+          jobId,
+          today: TODAY,
+          selection: { optionKey: "highlander", colors: { field }, signedOn: TODAY },
+        }),
+      );
+    expect((await pick("02MLHLXAWW")).ok).toBe(true);
+    const first = await prep();
+    if (!first.ok) throw new Error(first.problems.join(" "));
+    const ag = first.agreement;
+    expect(ag.priceCents).toBeGreaterThan(0);
+    expect(ag.depositCents).toBe(Math.round((ag.priceCents * 0.5) / 100) * 100);
+    expect(ag.scope.colors[0]?.label).toBe("Shingle color");
+    expect(ag.terms).toMatch(/Right to cancel/);
+    // Writing it up again before signing replaces it.
+    const second = await prep();
+    if (!second.ok) throw new Error("fixture");
+    expect((await db.withTenant(a.tenantId, (tx) => agreementById(tx, ag.id)))?.voidedAt).not.toBeNull();
+    const sign = (id: string, name = "Pat Homeowner") =>
+      db.withTenant(a.tenantId, (tx) =>
+        signAgreement(tx, { jobId, agreementId: id, signature: SIG, typedName: name, today: TODAY }),
+      );
+    expect(await sign(ag.id)).toMatch(/replaced/);
+    expect(await sign(second.agreement.id, "P")).toMatch(/full name/);
+    expect(await sign(second.agreement.id)).toBeNull();
+    expect(await sign(second.agreement.id)).toMatch(/already signed/);
+    expect(await prep()).toEqual({ ok: false, problems: ["The homeowner already signed. Void that agreement first."] });
+
+    // The Sold gate only applies when the company turns it on, and checks the price still matches.
+    expect(await db.withTenant(a.tenantId, (tx) => agreementProblem(tx, jobId))).toBeNull();
+    await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, { requireAgreement: true }, a.ownerId));
+    expect(await db.withTenant(a.tenantId, (tx) => agreementProblem(tx, jobId))).toBeNull();
+    await db.platform((tx) => tx.query("UPDATE jobs SET price_cents = price_cents + 10000 WHERE id = $1", [jobId]));
+    expect(await db.withTenant(a.tenantId, (tx) => agreementProblem(tx, jobId))).toMatch(/changed after/);
+    await db.platform((tx) => tx.query("UPDATE jobs SET price_cents = price_cents - 10000 WHERE id = $1", [jobId]));
+
+    // Private to the company.
+    expect(await db.withTenant(b.tenantId, (tx) => currentAgreement(tx, jobId))).toBeNull();
+    expect(await db.withTenant(b.tenantId, (tx) => agreementById(tx, second.agreement.id))).toBeNull();
+    // What was signed can't be rewritten.
+    await expect(
+      db.withTenant(a.tenantId, (tx) =>
+        tx.query("UPDATE job_agreements SET price_cents = 1 WHERE id = $1", [second.agreement.id]),
+      ),
+    ).rejects.toThrow(/permission denied/);
+
+    // Void with a reason, then a new one can be written.
+    expect(
+      await db.withTenant(a.tenantId, (tx) =>
+        voidAgreement(tx, { jobId, agreementId: second.agreement.id, reason: "no", actorUserId: a.ownerId }),
+      ),
+    ).toMatch(/why/);
+    expect(
+      await db.withTenant(a.tenantId, (tx) =>
+        voidAgreement(tx, {
+          jobId,
+          agreementId: second.agreement.id,
+          reason: "Changed colors",
+          actorUserId: a.ownerId,
+        }),
+      ),
+    ).toBeNull();
+    expect(await db.withTenant(a.tenantId, (tx) => agreementProblem(tx, jobId))).toMatch(/hasn't signed/);
+    expect((await prep()).ok).toBe(true);
+    await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, {}, a.ownerId));
   });
 });
