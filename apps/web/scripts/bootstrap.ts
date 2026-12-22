@@ -7,14 +7,19 @@
 //   BOOTSTRAP_COMPANY, BOOTSTRAP_SLUG, BOOTSTRAP_OWNER_EMAIL, BOOTSTRAP_OWNER_NAME (required)
 //   BOOTSTRAP_PRIMARY, BOOTSTRAP_SECONDARY (colors like #F7931E), BOOTSTRAP_DIVISIONS (roofing,restoration)
 //   BOOTSTRAP_LOGO (path to a PNG/JPEG/WebP in the repo, from apps/web)
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDatabase, createTenant, isDivision, saveLogo, type Division } from "@reroof/db";
 import { createPasswordSetupLink, SETUP_LINK_HOURS } from "@reroof/auth";
 import { isHexColor } from "@reroof/theme";
 
-const env = (k: string) => process.env[k]?.trim() ?? "";
+// Non-secret defaults can live in apps/web/bootstrap.json on a company's own branch; env wins.
+const fileDefaults: Record<string, string> = (() => {
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "bootstrap.json");
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, string>) : {};
+})();
+const env = (k: string) => process.env[k]?.trim() || fileDefaults[k]?.trim() || "";
 const company = env("BOOTSTRAP_COMPANY");
 const url = env("DATABASE_URL");
 if (!company || !url) process.exit(0);
