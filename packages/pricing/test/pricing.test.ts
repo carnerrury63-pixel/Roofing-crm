@@ -26,6 +26,7 @@ const PRICE_LIST: PriceItem[] = [
   { itemNumber: "IW-B", description: "Brand ice and water shield", unitCents: 9_900, uom: "RL" },
   { itemNumber: "DE-1", description: "Drip edge 10 ft", unitCents: 650, uom: "PC" },
   { itemNumber: "RV-1", description: "Ridge vent 4 ft", unitCents: 1_500, uom: "PC" },
+  { itemNumber: "NL-1", description: "Coil nail 1-1/4 box", unitCents: 3_500, uom: "BX" },
   { itemNumber: "PB-1", description: "Plastic pipe boot", unitCents: 1_000, uom: "EA" },
   { itemNumber: "SE-1", description: "Roof sealant tube", unitCents: 820, uom: "EA" },
   { itemNumber: "PT-1", description: "Accessory spray paint", unitCents: 689, uom: "EA" },
@@ -37,6 +38,7 @@ const shared = {
   hipRidge: { itemNumber: "HR-1" },
   dripEdge: { itemNumber: "DE-1" },
   ridgeVent: { itemNumber: "RV-1" },
+  nails: { itemNumber: "NL-1" },
   pipeBoot: { itemNumber: "PB-1" },
   sealant: { itemNumber: "SE-1" },
   paint: { itemNumber: "PT-1" },
@@ -67,11 +69,19 @@ const BETTER: ShingleOption = {
   },
 };
 
-// How the original CRM built the sample roof: ice and water at eaves and valleys,
-// 2 pipe boots, nothing extra around penetrations.
+// The original CRM's sample roof settings: ice and water at eaves and 6 ft valleys,
+// 2 pipe boots, nothing extra around penetrations, $2/ft ridge vent labor. Unlike the
+// original, ridge vent now runs ridges only (not hips) and nails are counted.
 const ORIGINAL: PricingSettings = {
   ...DEFAULT_PRICING_SETTINGS,
-  rules: { ...DEFAULT_PRICING_SETTINGS.rules, iceWaterAtEaves: true, pipeBoots: 2, iceWaterSqftPerPenetration: 0 },
+  rules: {
+    ...DEFAULT_PRICING_SETTINGS.rules,
+    iceWaterAtEaves: true,
+    iceWaterValleyWidthFt: 6,
+    pipeBoots: 2,
+    iceWaterSqftPerPenetration: 0,
+  },
+  labor: { ...DEFAULT_PRICING_SETTINGS.labor, ridgeVentPerFtCents: 200 },
 };
 
 const ROOF: RoofMeasurement = {
@@ -88,38 +98,38 @@ const ROOF: RoofMeasurement = {
   layers: 1,
 };
 
-describe("matches the original CRM to the cent", () => {
+describe("prices the sample roof to the cent", () => {
   const [good, better] = quoteRoof(ROOF, [GOOD, BETTER], PRICE_LIST, ORIGINAL);
 
   it("for the Class 3 option", () => {
     expect(good).toMatchObject({
       orderSquares: 28.66,
-      materialCents: 478_706,
-      taxCents: 44_280,
-      laborCents: 291_910,
-      directCents: 887_396,
-      priceCents: 2_335_300,
-      commissionCents: 233_530,
-      overrideCents: 70_059,
-      gpCents: 1_144_315,
-      depositCents: 700_600,
-      financePriceCents: 2_615_500,
-      financeDownCents: 261_600,
+      materialCents: 470_706,
+      taxCents: 43_540,
+      laborCents: 283_910,
+      directCents: 870_656,
+      priceCents: 2_291_200,
+      commissionCents: 229_120,
+      overrideCents: 68_736,
+      gpCents: 1_122_688,
+      depositCents: 687_400,
+      financePriceCents: 2_566_100,
+      financeDownCents: 256_600,
     });
   });
 
   it("for the Class 4 option", () => {
     expect(better).toMatchObject({
-      materialCents: 563_606,
-      taxCents: 52_134,
-      directCents: 980_150,
-      priceCents: 2_579_300,
-      commissionCents: 257_930,
-      overrideCents: 77_379,
-      gpCents: 1_263_841,
-      depositCents: 773_800,
-      financePriceCents: 2_888_800,
-      financeDownCents: 288_900,
+      materialCents: 555_606,
+      taxCents: 51_394,
+      directCents: 963_410,
+      priceCents: 2_535_300,
+      commissionCents: 253_530,
+      overrideCents: 76_059,
+      gpCents: 1_242_301,
+      depositCents: 760_600,
+      financePriceCents: 2_839_500,
+      financeDownCents: 284_000,
     });
   });
 });
@@ -134,7 +144,8 @@ describe("material lines (these become the supplier PO)", () => {
       ["UL-G", 3, "RL"],
       ["IW-G", 4, "RL"],
       ["DE-1", 26, "PC"],
-      ["RV-1", 23, "PC"],
+      ["RV-1", 13, "PC"],
+      ["NL-1", 2, "BX"],
       ["PB-1", 2, "EA"],
       ["SE-1", 1, "EA"],
       ["PT-1", 1, "EA"],
@@ -151,8 +162,12 @@ describe("material lines (these become the supplier PO)", () => {
   it("follow the default material rules: 3 pipe boots, ice and water in valleys and around penetrations", () => {
     const q = takeoff(ROOF, DEFAULT_PRICING_SETTINGS);
     expect(q.pipeBoot).toBe(3);
-    // 30 ft valley x 6 ft + 3 penetrations x 9 sq ft = 207 sq ft = 2 rolls of 200 sq ft
-    expect(q.iceWater).toBe(2);
+    // 30 ft valley x 3 ft + 3 penetrations x 9 sq ft = 117 sq ft = 1 roll of 200 sq ft
+    expect(q.iceWater).toBe(1);
+    // ridge vent on the 52 ft of ridge only, 4 ft sticks: 13; hips get cap, not vent
+    expect(q.ridgeVent).toBe(13);
+    // 28.66 order squares at 18 squares a box: 2 boxes of nails
+    expect(q.nails).toBe(2);
     // starter and drip edge run all eaves and rakes: 260 ft
     expect(q.starter).toBe(3);
     expect(q.dripEdge).toBe(26);

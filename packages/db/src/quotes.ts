@@ -1,5 +1,6 @@
 import {
   DEFAULT_PRICING_SETTINGS,
+  DEFAULT_ROLE_MATCH,
   MATERIAL_ROLES,
   PricingError,
   pricingProblems,
@@ -193,7 +194,7 @@ export async function shingleOptions(tx: TenantTx): Promise<ShingleOption[]> {
     label: r.label,
     warranty: r.warranty,
     items: Object.fromEntries(
-      MATERIAL_ROLES.map((role) => [role, r.items[role] ?? { cheapestMatching: [role] }]),
+      MATERIAL_ROLES.map((role) => [role, r.items[role] ?? { cheapestMatching: DEFAULT_ROLE_MATCH[role] }]),
     ) as Record<MaterialRole, ItemChoice>,
   }));
 }
@@ -257,6 +258,7 @@ export const SAMPLE_OPTIONS: ShingleOption[] = (() => {
     hipRidge: { itemNumber: "04MLHR12BB" },
     dripEdge: { itemNumber: "ADE15BK" },
     ridgeVent: { itemNumber: "17LO750BK" },
+    nails: { itemNumber: "0150080011" },
     pipeBoot: { itemNumber: "14IP81709" },
     sealant: { itemNumber: "7923966103" },
     paint: { itemNumber: "0170030032" },

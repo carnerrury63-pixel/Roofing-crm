@@ -14,6 +14,7 @@ export type MaterialRole =
   | "iceWater"
   | "dripEdge"
   | "ridgeVent"
+  | "nails"
   | "pipeBoot"
   | "sealant"
   | "paint"
@@ -27,11 +28,28 @@ export const MATERIAL_ROLES: readonly MaterialRole[] = [
   "iceWater",
   "dripEdge",
   "ridgeVent",
+  "nails",
   "pipeBoot",
   "sealant",
   "paint",
   "decking",
 ];
+
+/** What a role matches when an option doesn't name an item (older options saved before the role existed). */
+export const DEFAULT_ROLE_MATCH: Record<MaterialRole, string[]> = {
+  field: ["shingle"],
+  starter: ["starter"],
+  hipRidge: ["ridge"],
+  underlayment: ["underlayment"],
+  iceWater: ["ice"],
+  dripEdge: ["drip edge"],
+  ridgeVent: ["ridge vent"],
+  nails: ["coil nail"],
+  pipeBoot: ["pipe"],
+  sealant: ["sealant"],
+  paint: ["paint"],
+  decking: ["osb"],
+};
 
 /** A specific item, or "generic": the cheapest price-list item whose description has every word. */
 export type ItemChoice = { itemNumber: string } | { cheapestMatching: string[] };
@@ -52,6 +70,8 @@ export type Coverage = {
   iceWaterSqftPerUnit: number;
   dripEdgeFtPerUnit: number;
   ridgeVentFtPerUnit: number;
+  /** Squares one box of coil nails covers. */
+  nailsSquaresPerUnit: number;
 };
 
 export type MaterialRules = {
@@ -225,6 +245,8 @@ export function takeoff(
   const { coverage: c, rules: r } = settings;
   const perimeter = m.eaveFt + m.rakeFt;
   const capFt = m.ridgeFt + m.hipFt;
+  // Vent goes on ridges only; hips get cap but no vent.
+  const ventFt = m.ridgeFt;
   const penetrations = m.penetrations ?? r.pipeBoots;
   const iceSqft =
     (r.iceWaterAtEaves ? m.eaveFt * r.iceWaterEaveWidthFt : 0) +
@@ -238,7 +260,8 @@ export function takeoff(
     underlayment: units(orderSquares, c.underlaymentSquaresPerUnit),
     iceWater: units(iceSqft, c.iceWaterSqftPerUnit),
     dripEdge: units(perimeter, c.dripEdgeFtPerUnit),
-    ridgeVent: units(capFt, c.ridgeVentFtPerUnit),
+    ridgeVent: units(ventFt, c.ridgeVentFtPerUnit),
+    nails: units(orderSquares, c.nailsSquaresPerUnit),
     pipeBoot: penetrations,
     sealant: r.sealantPerJob,
     paint: r.paintPerJob,
@@ -253,7 +276,7 @@ export function laborCents(m: RoofMeasurement, settings: PricingSettings): numbe
   return (
     Math.round(m.squares * band(l.perSquareByPitch, riseOf(m.pitch)).cents) +
     Math.round((m.eaveFt + m.rakeFt) * l.dripEdgePerFtCents) +
-    Math.round((m.ridgeFt + m.hipFt) * l.ridgeVentPerFtCents) +
+    Math.round(m.ridgeFt * l.ridgeVentPerFtCents) +
     Math.round((m.counterFlashingFt ?? 0) * l.counterFlashingPerFtCents) +
     (m.deckingSheets ?? 0) * l.deckingPerSheetCents +
     deadValleys * l.deadValleyEachCents +
@@ -351,11 +374,12 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
     iceWaterSqftPerUnit: 200,
     dripEdgeFtPerUnit: 10,
     ridgeVentFtPerUnit: 4,
+    nailsSquaresPerUnit: 18,
   },
   rules: {
     iceWaterAtEaves: false,
     iceWaterEaveWidthFt: 3,
-    iceWaterValleyWidthFt: 6,
+    iceWaterValleyWidthFt: 3,
     iceWaterSqftPerPenetration: 9,
     pipeBoots: 3,
     sealantPerJob: 1,
@@ -368,7 +392,7 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
       { maxRise: null, cents: 10_000 },
     ],
     dripEdgePerFtCents: 70,
-    ridgeVentPerFtCents: 200,
+    ridgeVentPerFtCents: 150,
     counterFlashingPerFtCents: 700,
     deckingPerSheetCents: 2_500,
     deadValleyEachCents: 20_000,
