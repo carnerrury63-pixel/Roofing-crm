@@ -243,6 +243,9 @@ export function Shell({
             {user.name}
             <small>{ROLE_LABELS[user.role]}</small>
           </span>
+          <a className="side-appearance" href="/settings/appearance" title="Light or dark">
+            Appearance
+          </a>
           <form method="post" action="/api/auth/logout">
             <button className="link-btn" type="submit">
               Sign out

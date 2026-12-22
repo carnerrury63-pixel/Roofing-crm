@@ -15,6 +15,9 @@ export default async function MorePage() {
     <Shell user={user} branding={branding} section="more" title="More">
       <ul className="more-list">
         <li>
+          <a href="/settings/appearance">Appearance (light or dark)</a>
+        </li>
+        <li>
           <a href="/install">Put the app on your phone</a>
         </li>
         {user.isPlatformAdmin && (

@@ -85,9 +85,80 @@
   color-scheme: dark;
 }
 
+/* Appearance: each person picks Light, Gray or Dark in More → Appearance (kept on that device).
+   "Match my phone" (no choice made) uses Gray when the phone is in light mode, Dark otherwise. */
+:root[data-theme="light"] {
+  --bg: #f8fafc;
+  --bg-sunken: #eef2f6;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #1e293b;
+  --text-strong: #0f172a;
+  --text-2: #334155;
+  --muted: #64748b;
+  --subtle: #64748b;
+  --faint: #94a3b8;
+  --link: #1d4ed8;
+  --accent-2: #0284c7;
+  --accent-bg: #dbeafe;
+  --accent-bg-subtle: #eff6ff;
+  --accent-border: #93c5fd;
+  --accent-text: #1e3a8a;
+  --chip-bg: #f1f5f9;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --ok: #15803d;
+  --ok-bg: #f0fdf4;
+  --ok-border: #bbf7d0;
+  --on-ok: #ffffff;
+  --warn: #b45309;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --mix-hi: #0f172a;
+  --ring-inset: rgb(15 23 42 / 0.08);
+  --shadow-color: rgba(15, 23, 42, 0.14);
+  color-scheme: light;
+}
+:root[data-theme="gray"] {
+  --bg: #3a3f47;
+  --bg-sunken: #32363d;
+  --surface: #444a53;
+  --surface-2: #4d545e;
+  --border: #565d68;
+  --border-strong: #6b7380;
+  --text: #e5e7eb;
+  --text-strong: #ffffff;
+  --text-2: #d1d5db;
+  --muted: #b8bec8;
+  --subtle: #aab1bc;
+  --faint: #7d8592;
+  --link: #7dd3fc;
+  --accent-2: #38bdf8;
+  --accent-bg: #1e3a5f;
+  --accent-bg-subtle: #34455e;
+  --accent-border: #3b6aa8;
+  --accent-text: #dbeafe;
+  --chip-bg: #4d545e;
+  --danger: #fca5a5;
+  --danger-bg: #4a2a2e;
+  --danger-border: #7a3a40;
+  --ok: #86efac;
+  --ok-bg: #26402f;
+  --ok-border: #3d6b4c;
+  --on-ok: #052e1f;
+  --warn: #fcd34d;
+  --warn-bg: #4a4128;
+  --warn-border: #7a6a35;
+  --mix-hi: #ffffff;
+  --ring-inset: rgb(255 255 255 / 0.12);
+  --shadow-color: rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: light) {
-  /* Phones and computers in light mode: a mid charcoal gray instead of white. */
-  :root {
+  :root:not([data-theme]) {
     --bg: #3a3f47;
     --bg-sunken: #32363d;
     --surface: #444a53;
@@ -4845,9 +4916,32 @@ button.job-check:hover {
   border-radius: 4px;
 }
 
-/* In light mode the main menu stays midnight navy, like the logo. */
+/* In Light and Gray the main menu stays midnight navy, like the logo. */
+:root[data-theme="light"] .side,
+:root[data-theme="gray"] .side {
+  --surface: #14233b;
+  --surface-2: #1b2d4a;
+  --border: #22324d;
+  --border-strong: #2b3b57;
+  --text: #e2e8f0;
+  --text-strong: #f8fafc;
+  --text-2: #cbd5e1;
+  --muted: #94a3b8;
+  --subtle: #8190a7;
+  --faint: #475569;
+  --link: #7dd3fc;
+  --mix-hi: #ffffff;
+  --chip-bg: #18253d;
+  --accent-bg: #13264a;
+  --accent-text: #dbeafe;
+  --ok: #86efac;
+  --ok-bg: #0e2a22;
+  background: var(--rp-midnight);
+  color: var(--text);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: light) {
-  .side {
+  :root:not([data-theme]) .side {
     --surface: #14233b;
     --surface-2: #1b2d4a;
     --border: #22324d;
@@ -4896,4 +4990,67 @@ button.job-check:hover {
   margin: 10px 0 4px;
   padding-left: 20px;
   line-height: 1.6;
+}
+
+/* Appearance picker */
+.theme-pick {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.theme-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+.theme-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-bg-subtle);
+}
+.theme-option input {
+  accent-color: var(--accent);
+}
+.theme-option > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.theme-swatch {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+}
+.theme-swatch-light {
+  background: #f8fafc;
+}
+.theme-swatch-gray {
+  background: #3a3f47;
+}
+.theme-swatch-dark {
+  background: #0b1426;
+}
+.theme-swatch-auto {
+  background: linear-gradient(135deg, #3a3f47 50%, #0b1426 50%);
+}
+.logo-on-light {
+  display: none !important;
+}
+:root[data-theme="light"] .logo-on-light {
+  display: block !important;
+}
+:root[data-theme="light"] .logo-on-dark {
+  display: none !important;
+}
+.side-appearance {
+  font-size: 13px;
+  color: var(--muted);
 }

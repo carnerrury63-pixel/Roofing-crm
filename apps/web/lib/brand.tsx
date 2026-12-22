@@ -45,8 +45,9 @@ export function ProductLogo({ className = "product-logo" }: { className?: string
     );
   }
   return (
-    <picture className={className}>
-      <img src={PRODUCT_LOGO.dark} alt={PRODUCT_NAME} height={36} />
-    </picture>
+    <span className={className}>
+      <img className="logo-on-dark" src={PRODUCT_LOGO.dark} alt={PRODUCT_NAME} height={36} />
+      <img className="logo-on-light" src={PRODUCT_LOGO.light} alt="" height={36} />
+    </span>
   );
 }
