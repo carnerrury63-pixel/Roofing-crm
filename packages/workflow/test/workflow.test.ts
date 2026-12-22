@@ -431,3 +431,16 @@ describe("commission plans", () => {
     expect(p).toMatchObject({ companyLeadRate: 0.5, repRates: [], payOn: "sold" });
   });
 });
+
+describe("quote period", () => {
+  it("counts days from the day the quote was made and clamps the setting", async () => {
+    const { quoteGoodThrough, normalizeApprovalRules } = await import("../src/index.js");
+    expect(quoteGoodThrough("2026-12-21", 30)).toBe("2027-01-20");
+    expect(quoteGoodThrough("2026-02-27", 2)).toBe("2026-03-01");
+    expect(quoteGoodThrough("2026-12-21", 0)).toBeNull();
+    expect(normalizeApprovalRules({}).quoteValidDays).toBe(30);
+    expect(normalizeApprovalRules({ quoteValidDays: 9999 }).quoteValidDays).toBe(365);
+    expect(normalizeApprovalRules({ quoteValidDays: -3 }).quoteValidDays).toBe(0);
+    expect(normalizeApprovalRules({ quoteValidDays: Number.NaN }).quoteValidDays).toBe(30);
+  });
+});

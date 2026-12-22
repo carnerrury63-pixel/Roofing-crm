@@ -39,6 +39,7 @@ import {
   type Stage,
   OVERRIDABLE_STAGES,
   OVERRIDE_REASON_MIN,
+  quoteGoodThrough,
 } from "@reroof/workflow";
 import {
   ChangeOrdersPanel,
@@ -551,6 +552,9 @@ export default async function JobPage({ params, searchParams }: Props) {
               showCosts={can(user.role, "costs.view")}
               problems={quoteProblems}
               timeZone={loaded.timeZone}
+              goodThrough={quote ? quoteGoodThrough(quote.madeOn, rules.quoteValidDays) : null}
+              today={todayIn(loaded.timeZone)}
+              locked={!beforeSale}
             />
           </>
         ) : (

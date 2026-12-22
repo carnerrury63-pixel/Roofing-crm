@@ -1,7 +1,9 @@
 import { checkPrice, type MaterialLine, type MaterialRole, type OptionQuote } from "@reroof/pricing";
+import { quoteGoodThrough } from "@reroof/workflow";
 import { getSendRules, type SendRules } from "./catalog.js";
 import { dayLabel, offerInstallDates } from "./calendar.js";
 import { freezeCommission } from "./commission-plan.js";
+import { getApprovalRules } from "./approval-rules.js";
 import { latestQuote } from "./quotes.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -95,6 +97,13 @@ export async function saveSelection(
   if (quote === null) return { ok: false, problems: ["Build the quote first."] };
   const option = quote.options.find((o) => o.key === input.selection.optionKey);
   if (!option) return { ok: false, problems: ["Pick one of the quoted options."] };
+  // Prices hold for the company's quote period; after that the quote has to be rebuilt at today's prices.
+  const goodThrough = quoteGoodThrough(quote.madeOn, (await getApprovalRules(tx)).quoteValidDays);
+  if (goodThrough !== null && input.today > goodThrough)
+    return {
+      ok: false,
+      problems: [`This quote expired after ${goodThrough}. Rebuild the quote so the prices are current.`],
+    };
   const offered = (await colorChoices(tx, input.jobId))[option.key] ?? [];
   const problems: string[] = [];
   const colors: Partial<Record<ColorRole, string>> = {};

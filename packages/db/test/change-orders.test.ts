@@ -17,6 +17,7 @@ import {
   dashboardSummary,
   freezeCommission,
   payCommission,
+  saveApprovalRules,
   saveCommissionPlan,
   jobCosting,
   listChangeOrders,
@@ -353,5 +354,50 @@ describe("change orders", () => {
       cancelPurchaseOrder(tx, { jobId, poId: po!.id, reason: "Too late now", actorUserId: a.ownerId }),
     );
     expect(r).toEqual({ ok: false, problems: ["This job is closed, so its purchase order can't change."] });
+  });
+
+  it("quotes expire after the company's quote period and lock once the job is sold", async () => {
+    const { jobId } = await soldJob();
+    const again = await db.withTenant(a.tenantId, (tx) => buildQuote(tx, { jobId, today: TODAY }));
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.problems[0]).toMatch(/locked as the approved estimate/);
+
+    const fresh = await db.withTenant(a.tenantId, async (tx) => {
+      const { jobId: id } = await createLead(tx, {
+        customer: { name: "Expiry Test" },
+        property: { street: "7 Elm St", city: "Nashville", state: "TN", zip: "37201" },
+        track: "retail",
+        salesRepId: a.ownerId,
+      });
+      const m = parseMeasurementForm({ squares: "20", pitch: "6", eave: "120", rake: "80", ridge: "30", valley: "0" });
+      if (!m.ok) throw new Error("fixture");
+      const mid = await addMeasurement(tx, { jobId: id, measurement: m.measurement });
+      await checkMeasurement(tx, { jobId: id, measurementId: mid, actorUserId: a.ownerId });
+      const q = await buildQuote(tx, { jobId: id, today: TODAY });
+      if (!q.ok) throw new Error(q.problems.join(" "));
+      return id;
+    });
+    await db.platform((tx) =>
+      tx.query("UPDATE quotes SET created_at = now() - interval '45 days' WHERE job_id = $1", [fresh]),
+    );
+    const sell = () =>
+      db.withTenant(a.tenantId, (tx) =>
+        saveSelection(tx, {
+          jobId: fresh,
+          today: new Date().toISOString().slice(0, 10),
+          selection: {
+            optionKey: "highlander",
+            colors: { field: "02MLHLXAWW" },
+            signedOn: new Date().toISOString().slice(0, 10),
+          },
+        }),
+      );
+    const r = await sell();
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.problems[0]).toMatch(/expired after/);
+    // A company whose quotes never expire can still sell it.
+    await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, { quoteValidDays: 0 }, a.ownerId));
+    expect((await sell()).ok).toBe(true);
+    await db.withTenant(a.tenantId, (tx) => saveApprovalRules(tx, {}, a.ownerId));
   });
 });

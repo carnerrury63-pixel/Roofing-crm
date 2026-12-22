@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     creditRoles: list("credit_role"),
     refundRoles: list("refund_role"),
     overpayment: String(f.get("overpayment") ?? "confirm") as ApprovalRules["overpayment"],
+    quoteValidDays: Number(String(f.get("quote_days") ?? "30").trim() || "0"),
   };
   await inDivision(user, (tx) => saveApprovalRules(tx, raw, user.userId));
   return NextResponse.redirect(new URL("/settings/approvals?m=saved", request.url), 303);

@@ -337,6 +337,8 @@ export async function loadSampleCatalog(
 export type SavedQuote = {
   id: string;
   createdAt: Date;
+  /** The day it was made, in the company's time zone (YYYY-MM-DD). */
+  madeOn: string;
   createdByName: string | null;
   measurementId: string;
   priceListName: string;
@@ -352,6 +354,13 @@ export async function buildQuote(
   tx: TenantTx,
   input: { jobId: string; today: string; actorUserId?: string },
 ): Promise<QuoteResult> {
+  // The approved estimate is locked once the job is sold: changes after that are change orders.
+  const job = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1", [input.jobId]);
+  if (job !== null && !["lead", "needs_measurement", "measured", "presented"].includes(job.stage))
+    return {
+      ok: false,
+      problems: ["This job is sold, so its quote is locked as the approved estimate. Use a change order instead."],
+    };
   const m = await currentMeasurement(tx, input.jobId);
   if (m === null) return { ok: false, problems: ["Add the roof measurement first."] };
   if (m.checkedAt === null) return { ok: false, problems: ["The office check of the measurement isn't done."] };
@@ -408,6 +417,7 @@ export async function buildQuote(
     quote: {
       id: row.id,
       createdAt: row.created_at,
+      madeOn: input.today,
       createdByName: null,
       measurementId: m.id,
       priceListName: supplier.priceList.name,
@@ -421,15 +431,17 @@ export async function latestQuote(tx: TenantTx, jobId: string): Promise<SavedQuo
   const r = await tx.one<{
     id: string;
     created_at: Date;
+    made_on: string;
     created_by_name: string | null;
     measurement_id: string;
     price_list_name: string;
     options: OptionQuote[];
     settings: PricingSettings;
   }>(
-    `SELECT q.id, q.created_at, u.name AS created_by_name, q.measurement_id, p.name AS price_list_name, q.options,
+    `SELECT q.id, q.created_at, (q.created_at AT TIME ZONE s.time_zone)::date::text AS made_on, u.name AS created_by_name, q.measurement_id, p.name AS price_list_name, q.options,
             q.settings
        FROM quotes q JOIN price_lists p ON p.id = q.price_list_id LEFT JOIN users u ON u.id = q.created_by
+       CROSS JOIN tenant_settings s
       WHERE q.job_id = $1 ORDER BY q.created_at DESC, q.id DESC LIMIT 1`,
     [jobId],
   );
@@ -437,6 +449,7 @@ export async function latestQuote(tx: TenantTx, jobId: string): Promise<SavedQuo
   return {
     id: r.id,
     createdAt: r.created_at,
+    madeOn: r.made_on,
     createdByName: r.created_by_name,
     measurementId: r.measurement_id,
     priceListName: r.price_list_name,

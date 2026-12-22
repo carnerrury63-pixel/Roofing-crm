@@ -216,6 +216,9 @@ export function QuotePanel({
   showCosts,
   problems,
   timeZone,
+  goodThrough = null,
+  today = "",
+  locked = false,
 }: {
   jobId: string;
   quote: SavedQuote | null;
@@ -225,7 +228,17 @@ export function QuotePanel({
   showCosts: boolean;
   problems: string[];
   timeZone: string;
+  /** Last day the quote's prices hold (company time), or null if quotes don't expire. */
+  goodThrough?: string | null;
+  today?: string;
+  /** Sold: the quote is the approved estimate and can't be rebuilt. */
+  locked?: boolean;
 }) {
+  const expired = !locked && quote !== null && goodThrough !== null && today > goodThrough;
+  const longDay = (iso: string) =>
+    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${iso}T12:00:00Z`),
+    );
   return (
     <section className="panel span-all" id="quote">
       <div className="panel-head">
@@ -257,8 +270,22 @@ export function QuotePanel({
       {quote === null && problems.length === 0 && (
         <p className="muted">No quote yet. It&apos;s built from the checked measurement and your price list.</p>
       )}
-      {quote !== null && stale && (
+      {quote !== null && stale && !locked && (
         <p className="notice notice-warn">The measurement changed since this quote. Build it again.</p>
+      )}
+      {quote !== null && locked && (
+        <p className="small muted">
+          Approved estimate. It&apos;s locked now that the job is sold; changes go through change orders.
+        </p>
+      )}
+      {expired && goodThrough && (
+        <p className="notice notice-warn">
+          This quote expired after {longDay(goodThrough)}. Build it again so the prices are current before it&apos;s
+          sold.
+        </p>
+      )}
+      {quote !== null && !locked && !expired && goodThrough && (
+        <p className="small muted">Prices good through {longDay(goodThrough)}.</p>
       )}
       {quote !== null && showPrices && (
         <div className="options">
