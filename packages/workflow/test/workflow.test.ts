@@ -19,6 +19,9 @@ import {
   isBackward,
   normalizeApprovalRules,
   overrideProblem,
+  commissionFor,
+  DEFAULT_COMMISSION_PLAN,
+  normalizeCommissionPlan,
 } from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
@@ -391,5 +394,40 @@ describe("company approval rules", () => {
       overrideProblem({ allowed: true, to: "closed", reason: "Owner wrote off $40.", stages: r.overridableStages }),
     ).toMatch(/can't be overridden/);
     expect(normalizeApprovalRules(null)).toEqual(DEFAULT_APPROVAL_RULES);
+  });
+});
+
+describe("commission plans", () => {
+  const job = {
+    repId: "11111111-1111-1111-1111-111111111111",
+    selfGenerated: false,
+    priceCents: 2_000_000,
+    directCents: 1_100_000,
+    overrideCents: 60_000,
+    pricingRate: 0.1,
+  };
+  it("defaults to the Pricing % of the contract, so nothing changes until the owner sets a plan", () => {
+    expect(commissionFor(DEFAULT_COMMISSION_PLAN, job)).toMatchObject({
+      rate: 0.1,
+      commissionCents: 200_000,
+      why: "Pricing commission %",
+    });
+  });
+  it("uses lead rates, then a rep's own rate, on contract or profit", () => {
+    const plan = normalizeCommissionPlan({ companyLeadRate: 0.08, selfLeadRate: 0.12 });
+    expect(commissionFor(plan, job).commissionCents).toBe(160_000);
+    expect(commissionFor(plan, { ...job, selfGenerated: true }).commissionCents).toBe(240_000);
+    const repPlan = normalizeCommissionPlan({ ...plan, repRates: [{ userId: job.repId, rate: 0.15 }] });
+    expect(commissionFor(repPlan, job)).toMatchObject({ rate: 0.15, why: "rep's own rate" });
+    const profit = normalizeCommissionPlan({ basis: "profit", companyLeadRate: 0.3 });
+    expect(commissionFor(profit, job).commissionCents).toBe(Math.round((2_000_000 - 1_100_000 - 60_000) * 0.3));
+  });
+  it("caps rates at 50% and drops bad entries", () => {
+    const p = normalizeCommissionPlan({
+      companyLeadRate: 3,
+      repRates: [{ userId: "x", rate: 0.1 }],
+      payOn: "whenever" as never,
+    });
+    expect(p).toMatchObject({ companyLeadRate: 0.5, repRates: [], payOn: "sold" });
   });
 });

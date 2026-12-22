@@ -463,3 +463,82 @@ export function normalizeApprovalRules(raw: Partial<ApprovalRules> | null | unde
     overpayment: r.overpayment === "block" ? "block" : "confirm",
   };
 }
+
+/**
+ * How a company pays its salespeople. Rates are fractions (0.1 = 10%); a null rate means "use the
+ * commission % under Pricing". Prices are always built with the Pricing %; this plan decides what
+ * each rep is actually owed, frozen on the job at the sale.
+ */
+export type CommissionPlan = {
+  /** Percent of the contract price, or percent of the gross profit (price minus job costs and override). */
+  basis: "contract" | "profit";
+  companyLeadRate: number | null;
+  selfLeadRate: number | null;
+  /** Per-salesperson rates, which win over the lead rates. */
+  repRates: { userId: string; rate: number }[];
+  /** When commission may be paid: at the sale, once a deposit is in, or once the job is paid in full. */
+  payOn: "sold" | "deposit" | "collected";
+};
+
+export const DEFAULT_COMMISSION_PLAN: CommissionPlan = {
+  basis: "contract",
+  companyLeadRate: null,
+  selfLeadRate: null,
+  repRates: [],
+  payOn: "sold",
+};
+
+const rate = (v: unknown): number | null => {
+  const n = Number(v);
+  return v === null || v === undefined || v === "" || !Number.isFinite(n)
+    ? null
+    : Math.min(0.5, Math.max(0, Math.round(n * 10000) / 10000));
+};
+
+export function normalizeCommissionPlan(raw: Partial<CommissionPlan> | null | undefined): CommissionPlan {
+  const r = { ...DEFAULT_COMMISSION_PLAN, ...(raw ?? {}) };
+  const seen = new Set<string>();
+  const reps = (Array.isArray(r.repRates) ? r.repRates : [])
+    .map((x) => ({ userId: String(x?.userId ?? ""), rate: rate(x?.rate) }))
+    .filter((x): x is { userId: string; rate: number } => /^[0-9a-f-]{36}$/i.test(x.userId) && x.rate !== null)
+    .filter((x) => (seen.has(x.userId) ? false : (seen.add(x.userId), true)));
+  return {
+    basis: r.basis === "profit" ? "profit" : "contract",
+    companyLeadRate: rate(r.companyLeadRate),
+    selfLeadRate: rate(r.selfLeadRate),
+    repRates: reps,
+    payOn: r.payOn === "deposit" || r.payOn === "collected" ? r.payOn : "sold",
+  };
+}
+
+export type CommissionTerms = { rate: number; basis: "contract" | "profit"; commissionCents: number; why: string };
+
+/** What a rep is owed on a sale (or on a change order), from the company's plan. */
+export function commissionFor(
+  plan: CommissionPlan,
+  input: {
+    repId: string | null;
+    selfGenerated: boolean;
+    priceCents: number;
+    /** Job costs before commission (materials, tax, labor, delivery, dump, management). */
+    directCents: number;
+    overrideCents: number;
+    pricingRate: number;
+  },
+): CommissionTerms {
+  const rep = input.repId ? plan.repRates.find((r) => r.userId === input.repId) : undefined;
+  const leadRate = input.selfGenerated ? plan.selfLeadRate : plan.companyLeadRate;
+  const r = rep?.rate ?? leadRate ?? input.pricingRate;
+  const why = rep
+    ? "rep's own rate"
+    : leadRate !== null
+      ? input.selfGenerated
+        ? "self-generated lead rate"
+        : "company lead rate"
+      : "Pricing commission %";
+  const base =
+    plan.basis === "profit"
+      ? Math.max(0, input.priceCents - input.directCents - input.overrideCents)
+      : input.priceCents;
+  return { rate: r, basis: plan.basis, commissionCents: Math.round(base * r), why };
+}

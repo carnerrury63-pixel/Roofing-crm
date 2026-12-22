@@ -238,3 +238,4 @@ export {
 } from "./change-orders.js";
 export { isRestorable, RESTORABLE, restoreDefaults, type RestorableSection } from "./settings-defaults.js";
 export { getApprovalRules, saveApprovalRules } from "./approval-rules.js";
+export { freezeCommission, getCommissionPlan, saveCommissionPlan } from "./commission-plan.js";

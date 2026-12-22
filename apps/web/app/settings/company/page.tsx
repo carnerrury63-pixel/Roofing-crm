@@ -84,6 +84,13 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           restore: "pricing",
         },
         {
+          href: "/settings/commissions",
+          title: "Commission plans",
+          about: "Company vs self-generated lead rates, special rates per person, contract or profit, when it's paid",
+          show: manage,
+          restore: "commissions",
+        },
+        {
           href: "/settings/approvals",
           title: "Money and approval rules",
           about: "Who can override steps, discount, approve under the floor, give credits and refunds",

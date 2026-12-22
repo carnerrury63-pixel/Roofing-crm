@@ -95,8 +95,11 @@ export async function addChangeOrder(
     price: number | null;
     options: OptionQuote[] | null;
     settings: PricingSettings | null;
+    commission: { rate: number; basis: "contract" | "profit" } | null;
+    rep: string | null;
   }>(
-    `SELECT j.stage, j.base_price_cents AS base, j.price_cents AS price, q.options, q.settings
+    `SELECT j.stage, j.base_price_cents AS base, j.price_cents AS price, q.options, q.settings,
+            j.commission_terms AS commission, j.sales_rep_id AS rep
        FROM jobs j
        LEFT JOIN LATERAL (SELECT options, settings FROM quotes WHERE job_id = j.id ORDER BY created_at DESC LIMIT 1) q ON true
       WHERE j.id = $1 FOR UPDATE OF j`,
@@ -145,7 +148,12 @@ export async function addChangeOrder(
       description,
       price,
       cost,
-      Math.round(price * rates.commissionRate),
+      // The rep's frozen plan rate (on the change's profit when the plan pays on profit); else the quote's %.
+      job.rep === null
+        ? 0
+        : job.commission
+          ? Math.round((job.commission.basis === "profit" ? price - cost : price) * job.commission.rate)
+          : Math.round(price * rates.commissionRate),
       Math.round(price * rates.overrideRate),
       input.approvedOn,
       options.actorUserId,
