@@ -11,14 +11,26 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null || !user.isPlatformAdmin) return new NextResponse("Not found", { status: 404 });
-  const tenantId = String((await request.formData()).get("tenant") ?? "");
+  const form = await request.formData();
+  const tenantId = String(form.get("tenant") ?? "");
   if (!UUID.test(tenantId)) return new NextResponse("Bad request", { status: 400 });
-
-  const session = await platformSwitchTenant(db(), {
-    adminUserId: user.userId,
-    tenantId,
-    reason: "Platform owner opened the company from the Companies page.",
-  });
+  // Support access is on purpose and on the record: a reason is required and logged in two places.
+  const reason = String(form.get("reason") ?? "")
+    .trim()
+    .slice(0, 300);
+  if (reason.length < 5) {
+    const back = new URL("/admin", request.url);
+    back.searchParams.set("tab", "companies");
+    back.searchParams.set("e", JSON.stringify(["Say why you're opening this company (for the record)."]));
+    return NextResponse.redirect(back, 303);
+  }
+  const session = await platformSwitchTenant(db(), { adminUserId: user.userId, tenantId, reason });
+  await db().platform((tx) =>
+    tx.query(
+      "INSERT INTO platform_audit (actor_user_id, action, tenant_id, data) VALUES ($1, 'support.opened', $2, $3)",
+      [user.userId, tenantId, JSON.stringify({ reason })],
+    ),
+  );
   const old = request.headers
     .get("cookie")
     ?.split(/;\s*/)

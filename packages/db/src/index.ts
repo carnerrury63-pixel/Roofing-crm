@@ -284,3 +284,27 @@ export {
   voidJobDocument,
 } from "./documents.js";
 export type { DocumentTemplate, JobDocument } from "./documents.js";
+export {
+  BILLING,
+  describePromotion,
+  getSubscription,
+  listPlans,
+  listPromotions,
+  monthlyValue,
+  platformMetrics,
+  PROMO_KINDS,
+  savePlan,
+  savePromotion,
+  setSubscription,
+  SUBSCRIPTION_STATUSES,
+} from "./subscriptions.js";
+export type {
+  Billing,
+  CompanyUsage,
+  Plan,
+  PlatformMetrics,
+  PromoKind,
+  Promotion,
+  Subscription,
+  SubscriptionStatus,
+} from "./subscriptions.js";

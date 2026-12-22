@@ -6,6 +6,7 @@ type Section =
   | "pipeline"
   | "dashboard"
   | "company"
+  | "admin"
   | "new"
   | "pricing"
   | "statuses"
@@ -211,6 +212,14 @@ export function Shell({
             Scanner app
           </a>
         )}
+        {user.isPlatformAdmin && (
+          <>
+            <p className="side-label">Platform</p>
+            <a href="/admin" aria-current={section === "admin" ? "page" : undefined}>
+              Platform admin
+            </a>
+          </>
+        )}
         {SOON.length > 0 && (
           <>
             <p className="side-label">Coming next</p>
@@ -310,6 +319,7 @@ export function Shell({
             section === "books" ||
             section === "dashboard" ||
             section === "company" ||
+            section === "admin" ||
             section === "divisionsettings" ||
             section === "scanner"
               ? "page"

@@ -1,18 +1,79 @@
 import { notFound } from "next/navigation";
-import { divisionEnabled, listCompanies } from "@reroof/db";
+import {
+  BILLING,
+  describePromotion,
+  divisionEnabled,
+  listCompanies,
+  listPlans,
+  listPromotions,
+  platformMetrics,
+  PROMO_KINDS,
+  SUBSCRIPTION_STATUSES,
+} from "@reroof/db";
 import { Shell } from "@/components/shell";
 import { db, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-type Query = { m?: string; e?: string; name?: string };
+type Query = { m?: string; e?: string; name?: string; tab?: string; open?: string };
 
-/** Platform staff only: every contractor company, add a new one, or open one to set it up. */
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "companies", label: "Companies" },
+  { key: "plans", label: "Plans" },
+  { key: "promos", label: "Promotions" },
+  { key: "activity", label: "Activity" },
+] as const;
+
+const STATUS_LABEL: Record<string, string> = {
+  beta: "Beta (no charge)",
+  trial: "Free trial",
+  active: "Paying",
+  past_due: "Payment failed",
+  restricted: "Restricted",
+  cancelled: "Cancelled",
+  complimentary: "Complimentary",
+};
+const BILLING_LABEL: Record<string, string> = {
+  monthly: "Monthly",
+  annual_upfront: "Yearly, paid up front",
+  annual_monthly: "12-month commitment, paid monthly",
+};
+const KIND_LABEL: Record<string, string> = {
+  free_months: "Free months",
+  percent_off: "Percent off",
+  amount_off: "Dollars off a month",
+  trial_days: "Free trial days",
+  complimentary: "Complimentary",
+};
+const DONE: Record<string, string> = {
+  subscription: "Subscription saved.",
+  plan: "Plan saved. Companies on it follow the new user number.",
+  promo: "Promotion saved.",
+  seats: "User number saved.",
+};
+
+const money = (c: number) =>
+  (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const cents2 = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
+const size = (b: number) =>
+  b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`;
+const when = (d: Date | null) =>
+  d ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }).format(d) : "—";
+
+/** Platform staff only: the SaaS business, every company's subscription, plans, promotions and the audit trail. */
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Query> }) {
   const user = await requireUser();
   if (!user.isPlatformAdmin) notFound();
   const query = await searchParams;
-  const [companies, branding] = await Promise.all([listCompanies(db()), tenantBranding(user.tenantId)]);
+  const tab = TABS.find((t) => t.key === query.tab)?.key ?? "overview";
+  const [metrics, plans, promos, companies, branding] = await Promise.all([
+    platformMetrics(db()),
+    listPlans(db()),
+    listPromotions(db()),
+    listCompanies(db()),
+    tenantBranding(user.tenantId),
+  ]);
   const errors = (() => {
     try {
       return query.e ? (JSON.parse(query.e) as string[]) : [];
@@ -20,18 +81,25 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       return [];
     }
   })();
+  const ownersOf = (id: string) => companies.find((c) => c.id === id)?.owners ?? [];
 
   return (
-    <Shell user={user} branding={branding} section="more" title="Companies">
+    <Shell user={user} branding={branding} section="admin" title="Platform admin">
+      <div className="seg seg-scroll" role="group" aria-label="Admin sections">
+        {TABS.map((t) => (
+          <a key={t.key} href={`/admin?tab=${t.key}`} aria-current={tab === t.key ? "true" : undefined}>
+            {t.label}
+          </a>
+        ))}
+      </div>
       {query.m === "created" && (
         <div className="notice notice-ok">
-          {query.name ?? "The company"} is set up. The owner already has a password, so they can sign in now and pick
-          it.
+          {query.name ?? "The company"} is set up as a beta account on Professional. The owner can sign in now.
         </div>
       )}
-      {query.m === "seats" && <div className="notice notice-ok">Office logins saved.</div>}
+      {query.m && DONE[query.m] && <div className="notice notice-ok">{DONE[query.m]}</div>}
       {errors.length > 0 && (
-        <div className="notice notice-error">
+        <div className="notice notice-error" role="alert">
           <ul className="tight">
             {errors.map((e) => (
               <li key={e}>{e}</li>
@@ -40,98 +108,474 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <section className="panel">
-        <h2 className="section-title">Companies</h2>
-        <ul className="company-list">
-          {companies.map((c) => (
-            <li key={c.id}>
-              <div>
-                <strong>{c.companyName}</strong>
-                <span className="muted small"> · {c.owners.join(", ") || "no owner yet"}</span>
-                <form className="seat-form" method="post" action="/api/admin/seats">
-                  <input type="hidden" name="tenant" value={c.id} />
-                  <label className="small muted">
-                    Office logins {c.seatsUsed} of
-                    <input
-                      name="seats"
-                      type="number"
-                      min={Math.max(1, c.seatsUsed)}
-                      max={5000}
-                      defaultValue={c.seats}
-                      aria-label={`Office logins for ${c.companyName}`}
-                    />
-                  </label>
-                  <button className="btn btn-sm" type="submit">
-                    Save
-                  </button>
-                </form>
-              </div>
-              {c.id === user.tenantId ? (
-                <span className="muted small">You're in this one</span>
-              ) : (
-                <form method="post" action="/api/admin/open">
-                  <input type="hidden" name="tenant" value={c.id} />
-                  <button className="btn btn-sm btn-primary" type="submit">
-                    Open
-                  </button>
-                </form>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="panel">
-        <h2 className="section-title">Add a company</h2>
-        <form className="form-grid" method="post" action="/api/admin/companies" encType="multipart/form-data">
-          <label>
-            Company name
-            <input name="company" required maxLength={120} />
-          </label>
-          <label>
-            Short web name
-            <span className="muted small">lowercase and dashes, like generations</span>
-            <input name="slug" required maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" />
-          </label>
-          <label>
-            Owner's name
-            <input name="ownerName" required maxLength={120} />
-          </label>
-          <label>
-            Owner's email
-            <input name="ownerEmail" type="email" required maxLength={320} />
-          </label>
-          <label>
-            Main color
-            <input name="primary" type="color" defaultValue="#2563EB" />
-          </label>
-          <label>
-            Second color
-            <input name="secondary" type="color" defaultValue="#0A0A0B" />
-          </label>
-          <fieldset className="checks">
-            <legend>Sides of the business</legend>
-            <label>
-              <input type="checkbox" name="division" value="roofing" defaultChecked /> Roofing
-            </label>
-            {divisionEnabled("restoration") && (
-              <label>
-                <input type="checkbox" name="division" value="restoration" /> Restoration
-              </label>
-            )}
-          </fieldset>
-          <label>
-            Logo
-            <span className="muted small">optional · PNG, JPEG or WebP under 512 KB</span>
-            <input name="logo" type="file" accept="image/png,image/jpeg,image/webp" />
-          </label>
-          <div className="form-actions">
-            <button className="btn btn-primary" type="submit">
-              Add company
-            </button>
+      {tab === "overview" && (
+        <>
+          <div className="books-tiles">
+            <div className="books-tile">
+              <span>Monthly recurring revenue</span>
+              <strong>{money(metrics.mrrCents)}</strong>
+              <small className="muted">Paying and payment-failed accounts</small>
+            </div>
+            <div className="books-tile">
+              <span>Yearly run rate</span>
+              <strong>{money(metrics.arrCents)}</strong>
+            </div>
+            <div className="books-tile">
+              <span>Companies</span>
+              <strong>{metrics.companies}</strong>
+              <small className="muted">
+                {Object.entries(metrics.byStatus)
+                  .map(([k, v]) => `${v} ${STATUS_LABEL[k]?.toLowerCase() ?? k}`)
+                  .join(" · ")}
+              </small>
+            </div>
+            <div className="books-tile">
+              <span>Full-access users</span>
+              <strong>{metrics.usersTotal}</strong>
+            </div>
+            <div className="books-tile">
+              <span>Payment failed</span>
+              <strong>{metrics.pastDue}</strong>
+            </div>
+            <div className="books-tile">
+              <span>Cancelled, last 30 days</span>
+              <strong>{metrics.cancelledLast30}</strong>
+            </div>
+            <div className="books-tile">
+              <span>Files stored</span>
+              <strong>{size(metrics.storageBytes)}</strong>
+              <small className="muted">Photos and uploaded documents</small>
+            </div>
           </div>
-        </form>
-      </section>
+          <p className="notice notice-warn">
+            Billing isn&apos;t connected yet, so no company is charged. Revenue here is what the subscriptions would
+            bring in at their set prices. Promotions aren&apos;t subtracted until billing is on.
+          </p>
+          <section className="panel">
+            <h2 className="section-title">Usage by company</h2>
+            <div className="books-table-wrap">
+              <table className="lines">
+                <thead>
+                  <tr>
+                    <th>Company</th>
+                    <th>Plan</th>
+                    <th>Status</th>
+                    <th className="num">Users</th>
+                    <th className="num">Jobs</th>
+                    <th className="num">New jobs, 30 days</th>
+                    <th className="num">Messages, 30 days</th>
+                    <th className="num">Files</th>
+                    <th className="num">Monthly</th>
+                    <th>Last active</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {metrics.rows.map((r) => (
+                    <tr key={r.tenantId}>
+                      <td>
+                        <a href={`/admin?tab=companies&open=${r.tenantId}#c-${r.tenantId}`}>{r.companyName}</a>
+                      </td>
+                      <td>{r.subscription.planName}</td>
+                      <td>{STATUS_LABEL[r.subscription.status]}</td>
+                      <td className={`num${r.subscription.usersUsed >= r.subscription.userLimit ? " warn-text" : ""}`}>
+                        {r.subscription.usersUsed} / {r.subscription.userLimit}
+                      </td>
+                      <td className="num">{r.jobs}</td>
+                      <td className="num">{r.jobsLast30}</td>
+                      <td className="num">{r.messagesLast30}</td>
+                      <td className="num">{size(r.photoBytes + r.documentBytes)}</td>
+                      <td className="num">{money(r.subscription.monthlyCents)}</td>
+                      <td>{when(r.lastActive)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {tab === "companies" && (
+        <>
+          <section className="panel">
+            <h2 className="section-title">Companies ({metrics.rows.length})</h2>
+            <ul className="doc-list">
+              {metrics.rows.map((r) => {
+                const s = r.subscription;
+                return (
+                  <li key={r.tenantId} id={`c-${r.tenantId}`}>
+                    <details open={query.open === r.tenantId}>
+                      <summary>
+                        <strong>{r.companyName}</strong>
+                        <span className="pill">{STATUS_LABEL[s.status]}</span>
+                        <span className="muted small">
+                          {s.planName} · {s.usersUsed} of {s.userLimit} users · {money(s.monthlyCents)}/mo ·{" "}
+                          {ownersOf(r.tenantId).join(", ") || "no owner yet"}
+                        </span>
+                      </summary>
+                      <form className="form-grid admin-sub" method="post" action="/api/admin/subscription">
+                        <input type="hidden" name="tenant" value={r.tenantId} />
+                        <label>
+                          Plan
+                          <select name="plan" defaultValue={s.planKey}>
+                            {plans.map((p) => (
+                              <option key={p.key} value={p.key} disabled={!p.active && p.key !== s.planKey}>
+                                {p.name} ({p.customPrice ? "custom" : `${money(p.monthlyCents ?? 0)}`}, {p.userLimit}{" "}
+                                users)
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Status
+                          <select name="status" defaultValue={s.status}>
+                            {SUBSCRIPTION_STATUSES.map((x) => (
+                              <option key={x} value={x}>
+                                {STATUS_LABEL[x]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Billing
+                          <select name="billing" defaultValue={s.billing}>
+                            {BILLING.map((x) => (
+                              <option key={x} value={x}>
+                                {BILLING_LABEL[x]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Agreed price a month (blank = plan price)
+                          <input name="price" inputMode="decimal" defaultValue={cents2(s.priceCentsOverride)} />
+                        </label>
+                        <label>
+                          Their own user number (blank = plan&apos;s)
+                          <input name="users" inputMode="numeric" defaultValue={s.userLimitOverride ?? ""} />
+                        </label>
+                        <label>
+                          Promotion code
+                          <input name="promo" defaultValue={s.promoCode ?? ""} />
+                        </label>
+                        <label>
+                          Trial ends
+                          <input type="date" name="trial_ends" defaultValue={s.trialEndsOn ?? ""} />
+                        </label>
+                        <label>
+                          Commitment ends
+                          <input type="date" name="commit_ends" defaultValue={s.commitmentEndsOn ?? ""} />
+                        </label>
+                        <label>
+                          Days of grace after a failed payment
+                          <input name="grace" inputMode="numeric" defaultValue={s.graceDays} />
+                        </label>
+                        <label className="span-2">
+                          Notes (staff only)
+                          <input name="notes" maxLength={2000} defaultValue={s.notes} />
+                        </label>
+                        <div className="form-actions">
+                          <button className="btn btn-primary btn-sm" type="submit">
+                            Save subscription
+                          </button>
+                        </div>
+                      </form>
+                      {r.tenantId === user.tenantId ? (
+                        <p className="muted small">You&apos;re in this one.</p>
+                      ) : (
+                        <form className="admin-open" method="post" action="/api/admin/open">
+                          <input type="hidden" name="tenant" value={r.tenantId} />
+                          <label className="small">
+                            Open this company for support (logged in their history)
+                            <input
+                              name="reason"
+                              required
+                              minLength={5}
+                              maxLength={300}
+                              placeholder="Why, e.g. Help set up price list"
+                            />
+                          </label>
+                          <button className="btn btn-sm" type="submit">
+                            Open
+                          </button>
+                        </form>
+                      )}
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="panel">
+            <h2 className="section-title">Add a company</h2>
+            <p className="small muted">New companies start as beta accounts on Professional, with no charge.</p>
+            <form className="form-grid" method="post" action="/api/admin/companies" encType="multipart/form-data">
+              <label>
+                Company name
+                <input name="company" required maxLength={120} />
+              </label>
+              <label>
+                Short web name
+                <span className="muted small">lowercase and dashes, like generations</span>
+                <input name="slug" required maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" />
+              </label>
+              <label>
+                Owner&apos;s name
+                <input name="ownerName" required maxLength={120} />
+              </label>
+              <label>
+                Owner&apos;s email
+                <input name="ownerEmail" type="email" required maxLength={320} />
+              </label>
+              <label>
+                Main color
+                <input name="primary" type="color" defaultValue="#2563EB" />
+              </label>
+              <label>
+                Second color
+                <input name="secondary" type="color" defaultValue="#0A0A0B" />
+              </label>
+              <fieldset className="checks">
+                <legend>Sides of the business</legend>
+                <label>
+                  <input type="checkbox" name="division" value="roofing" defaultChecked /> Roofing
+                </label>
+                {divisionEnabled("restoration") && (
+                  <label>
+                    <input type="checkbox" name="division" value="restoration" /> Restoration
+                  </label>
+                )}
+              </fieldset>
+              <label>
+                Logo
+                <span className="muted small">optional · PNG, JPEG or WebP under 512 KB</span>
+                <input name="logo" type="file" accept="image/png,image/jpeg,image/webp" />
+              </label>
+              <div className="form-actions">
+                <button className="btn btn-primary" type="submit">
+                  Add company
+                </button>
+              </div>
+            </form>
+          </section>
+        </>
+      )}
+
+      {tab === "plans" && (
+        <section className="panel">
+          <h2 className="section-title">Plans</h2>
+          <p className="small muted">
+            Every plan includes the whole roofing platform. Plans differ by full-access users and support. Crews,
+            subcontractors and homeowners never count as users.
+          </p>
+          <ul className="doc-list">
+            {[...plans, null].map((p) => (
+              <li key={p?.key ?? "new"}>
+                <details open={p === null ? undefined : false}>
+                  <summary>
+                    <strong>{p ? p.name : "Add a plan"}</strong>
+                    {p && (
+                      <span className="muted small">
+                        {p.customPrice ? "Custom price" : `${money(p.monthlyCents ?? 0)}/mo`} · {p.userLimit} users
+                        {p.active ? "" : " · turned off"}
+                      </span>
+                    )}
+                  </summary>
+                  <form className="form-grid" method="post" action="/api/admin/plans">
+                    <label>
+                      Key (can&apos;t change)
+                      <input
+                        name="key"
+                        defaultValue={p?.key ?? ""}
+                        readOnly={p !== null}
+                        required
+                        pattern="[a-z][a-z0-9_]{1,30}"
+                      />
+                    </label>
+                    <label>
+                      Name
+                      <input name="name" defaultValue={p?.name ?? ""} required maxLength={60} />
+                    </label>
+                    <label>
+                      Monthly price
+                      <input name="monthly" inputMode="decimal" defaultValue={cents2(p?.monthlyCents ?? null)} />
+                    </label>
+                    <label>
+                      Yearly price paid up front (optional)
+                      <input name="annual" inputMode="decimal" defaultValue={cents2(p?.annualCents ?? null)} />
+                    </label>
+                    <label>
+                      Full-access users
+                      <input name="users" inputMode="numeric" defaultValue={p?.userLimit ?? ""} required />
+                    </label>
+                    <label className="span-2">
+                      Support and onboarding
+                      <input name="support" defaultValue={p?.support ?? ""} maxLength={300} />
+                    </label>
+                    <label className="check-line">
+                      <input type="checkbox" name="custom" defaultChecked={p?.customPrice ?? false} /> Custom price (set
+                      per company)
+                    </label>
+                    <label className="check-line">
+                      <input type="checkbox" name="active" defaultChecked={p?.active ?? true} /> Offered to new
+                      companies
+                    </label>
+                    <div className="form-actions">
+                      <button className="btn btn-primary btn-sm" type="submit">
+                        Save plan
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {tab === "promos" && (
+        <section className="panel">
+          <h2 className="section-title">Promotions</h2>
+          <p className="small muted">
+            The terms you write are what a company sees before it agrees. Nothing is charged until billing is connected.
+          </p>
+          <ul className="doc-list">
+            {[...promos, null].map((p) => (
+              <li key={p?.code ?? "new"}>
+                <details>
+                  <summary>
+                    <strong>{p ? p.code : "Add a promotion"}</strong>
+                    {p && (
+                      <span className="muted small">
+                        {p.name} · {describePromotion(p)} · used {p.uses}
+                        {p.maxUses ? ` of ${p.maxUses}` : ""}
+                        {p.active ? "" : " · turned off"}
+                      </span>
+                    )}
+                  </summary>
+                  <form className="form-grid" method="post" action="/api/admin/promotions">
+                    <label>
+                      Code
+                      <input
+                        name="code"
+                        defaultValue={p?.code ?? ""}
+                        readOnly={p !== null}
+                        required
+                        maxLength={31}
+                        placeholder="FOUNDING50"
+                      />
+                    </label>
+                    <label>
+                      Name
+                      <input
+                        name="name"
+                        defaultValue={p?.name ?? ""}
+                        required
+                        maxLength={80}
+                        placeholder="Founding customer"
+                      />
+                    </label>
+                    <label>
+                      What it gives
+                      <select name="kind" defaultValue={p?.kind ?? "free_months"}>
+                        {PROMO_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {KIND_LABEL[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Amount (months, days, percent or dollars)
+                      <input
+                        name="value"
+                        inputMode="decimal"
+                        defaultValue={p ? (p.kind === "amount_off" ? (p.value / 100).toFixed(2) : p.value) : ""}
+                      />
+                    </label>
+                    <label>
+                      For how many months (blank = as long as they stay)
+                      <input name="months" inputMode="numeric" defaultValue={p?.months ?? ""} />
+                    </label>
+                    <label>
+                      Most times it can be used (blank = no limit)
+                      <input name="max_uses" inputMode="numeric" defaultValue={p?.maxUses ?? ""} />
+                    </label>
+                    <label>
+                      Starts
+                      <input type="date" name="starts" defaultValue={p?.startsOn ?? ""} />
+                    </label>
+                    <label>
+                      Ends
+                      <input type="date" name="ends" defaultValue={p?.endsOn ?? ""} />
+                    </label>
+                    <fieldset className="checks span-2">
+                      <legend>Plans (none checked = any plan)</legend>
+                      {plans.map((pl) => (
+                        <label key={pl.key}>
+                          <input
+                            type="checkbox"
+                            name="plan"
+                            value={pl.key}
+                            defaultChecked={p?.plans.includes(pl.key)}
+                          />{" "}
+                          {pl.name}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <label className="check-line span-2">
+                      <input type="checkbox" name="annual" defaultChecked={p?.requiresAnnual ?? false} /> Needs a
+                      12-month commitment
+                    </label>
+                    <label className="span-2">
+                      Terms the company sees
+                      <textarea
+                        name="terms"
+                        rows={4}
+                        className="terms-box"
+                        defaultValue={p?.terms ?? ""}
+                        required
+                        placeholder="First month free. Then $299 a month for the rest of a 12-month commitment. Cancel any time after the 12 months."
+                      />
+                    </label>
+                    <label className="check-line">
+                      <input type="checkbox" name="active" defaultChecked={p?.active ?? true} /> Turned on
+                    </label>
+                    <div className="form-actions">
+                      <button className="btn btn-primary btn-sm" type="submit">
+                        Save promotion
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {tab === "activity" && (
+        <section className="panel">
+          <h2 className="section-title">Platform activity</h2>
+          <p className="small muted">
+            Every change to plans, promotions and subscriptions, and every time staff opened a company.
+          </p>
+          {metrics.audit.length === 0 ? (
+            <p className="muted">Nothing yet.</p>
+          ) : (
+            <ul className="tight small admin-audit">
+              {metrics.audit.map((a, i) => (
+                <li key={i}>
+                  <strong>{when(a.at)}</strong> · {a.action} · {a.actor ?? "system"}
+                  {a.company ? ` · ${a.company}` : ""}
+                  {a.action === "support.opened" ? ` · “${(a.data as { reason?: string }).reason ?? ""}”` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </Shell>
   );
 }
