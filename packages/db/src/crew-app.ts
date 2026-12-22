@@ -1,3 +1,4 @@
+import { getChecklists } from "./checklists.js";
 import { createHash, randomBytes } from "node:crypto";
 import { recordStageChange } from "./jobs.js";
 import { sniffImage } from "./profile.js";
@@ -78,9 +79,10 @@ export async function redeemCrewSigninLink(
 // ---------- Steps ----------
 
 export const CREW_STEPS = ["tear_off", "dry_in", "shingles", "flashing", "cleanup", "final_walk"] as const;
-export type CrewStep = (typeof CREW_STEPS)[number];
+/** An item id on the company's install checklist (the original six keys, or the company's own). */
+export type CrewStep = string;
 export function isCrewStep(v: unknown): v is CrewStep {
-  return typeof v === "string" && (CREW_STEPS as readonly string[]).includes(v);
+  return typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v);
 }
 
 // ---------- What a crew member sees ----------
@@ -102,7 +104,7 @@ export type CrewJobCard = {
 const cardSql = (extra = "") => `
   SELECT j.id, j.job_number, j.install_date::text AS install_date, j.stage,${extra}
          p.street, p.city, p.state, p.zip, c.name AS customer_name, cr.name AS crew_name,
-         (SELECT count(*)::int FROM job_steps s WHERE s.job_id = j.id) AS steps_done
+         (SELECT count(*)::int FROM job_steps s WHERE s.job_id = j.id AND s.kind = 'install') AS steps_done
     FROM jobs j
     JOIN crew_members cm ON cm.crew_id = j.crew_id AND cm.user_id = $1
     JOIN crews cr ON cr.id = j.crew_id
@@ -164,6 +166,8 @@ export type CrewJobDetail = CrewJobCard & {
   shingle: string | null;
   materials: { description: string; quantity: number; unit: string }[];
   steps: { step: CrewStep; doneAt: string; doneBy: string | null }[];
+  /** The company's install checklist, in order. */
+  checklist: { id: string; label: string }[];
   notes: FieldNote[];
   photos: { id: string; step: CrewStep | null; caption: string; createdAt: string }[];
 };
@@ -205,7 +209,7 @@ export async function crewJob(tx: TenantTx, userId: string, jobId: string): Prom
     [jobId],
   );
   const steps = await tx.query<{ step: CrewStep; done_at: Date; name: string | null }>(
-    `SELECT s.step, s.done_at, u.name FROM job_steps s LEFT JOIN users u ON u.id = s.done_by WHERE s.job_id = $1`,
+    `SELECT s.step, s.done_at, u.name FROM job_steps s LEFT JOIN users u ON u.id = s.done_by WHERE s.job_id = $1 AND s.kind = 'install'`,
     [jobId],
   );
   const photos = await tx.query<{ id: string; step: CrewStep | null; caption: string; created_at: Date }>(
@@ -227,6 +231,7 @@ export async function crewJob(tx: TenantTx, userId: string, jobId: string): Prom
       unit: String(l.uom ?? ""),
     })),
     steps: steps.map((s) => ({ step: s.step, doneAt: new Date(s.done_at).toISOString(), doneBy: s.name })),
+    checklist: (await getChecklists(tx)).install,
     notes: await fieldNotes(tx, jobId),
     photos: photos.map((p) => ({
       id: p.id,
@@ -251,12 +256,18 @@ export async function setCrewStep(
   if (job === null) throw new Error("That job wasn't found.");
   if (job.stage === "complete") throw new Error("This job is marked complete. Ask the office to reopen it.");
   if (input.done) {
+    const item = (await getChecklists(tx)).install.find((i) => i.id === input.step);
+    if (!item) throw new Error("That step isn't on the install checklist.");
     await tx.query(
-      `INSERT INTO job_steps (job_id, step, done_by) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, job_id, step) DO NOTHING`,
-      [input.jobId, input.step, input.userId],
+      `INSERT INTO job_steps (job_id, kind, step, label, done_by) VALUES ($1, 'install', $2, $3, $4)
+       ON CONFLICT (tenant_id, job_id, kind, step) DO NOTHING`,
+      [input.jobId, input.step, item.label, input.userId],
     );
   } else {
-    await tx.query("DELETE FROM job_steps WHERE job_id = $1 AND step = $2", [input.jobId, input.step]);
+    await tx.query("DELETE FROM job_steps WHERE job_id = $1 AND kind = 'install' AND step = $2", [
+      input.jobId,
+      input.step,
+    ]);
   }
   await tx.query(
     "INSERT INTO audit_log (actor_user_id, action, entity, entity_id, data) VALUES ($1, 'job.step', 'job', $2, $3)",
@@ -408,7 +419,7 @@ export async function fieldNotes(tx: TenantTx, jobId: string): Promise<FieldNote
 /** What the office sees from the field on the job page. */
 export async function fieldActivity(tx: TenantTx, jobId: string) {
   const steps = await tx.query<{ step: CrewStep; done_at: Date; name: string | null }>(
-    "SELECT s.step, s.done_at, u.name FROM job_steps s LEFT JOIN users u ON u.id = s.done_by WHERE s.job_id = $1",
+    "SELECT s.step, s.done_at, u.name FROM job_steps s LEFT JOIN users u ON u.id = s.done_by WHERE s.job_id = $1 AND s.kind = 'install'",
     [jobId],
   );
   const photos = await tx.query<{

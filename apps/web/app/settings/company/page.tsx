@@ -90,6 +90,13 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           restore: "pricing",
         },
         {
+          href: "/settings/checklists",
+          title: "Checklists",
+          about: "Your inspection checklist and your install checklist, in your own words",
+          show: manage,
+          restore: "checklists",
+        },
+        {
           href: "/settings/documents",
           title: "Contracts and documents",
           about: "Your own contract and any papers homeowners sign. Upload PDFs or paste text; no limit",
@@ -135,8 +142,8 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
       items: [
         {
           href: "/settings/statuses",
-          title: "Statuses and checklists",
-          about: "Your own steps and checklists inside each stage",
+          title: "Custom statuses",
+          about: "Your own labels inside each stage, like Waiting on HOA",
           show: manage,
         },
         {

@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { PRODUCT_NAME } from "@/lib/product";
+import { PRODUCT_APPLE_ICON, PRODUCT_ICON, PRODUCT_NAME } from "@/lib/product";
 
 export const metadata: Metadata = {
   title: PRODUCT_NAME,
+  ...(PRODUCT_ICON
+    ? { icons: { icon: PRODUCT_ICON, ...(PRODUCT_APPLE_ICON ? { apple: PRODUCT_APPLE_ICON } : {}) } }
+    : {}),
   robots: { index: false, follow: false },
   // Added to a phone's home screen, it opens full screen like an app.
   appleWebApp: { capable: true, title: PRODUCT_NAME, statusBarStyle: "black-translucent" },

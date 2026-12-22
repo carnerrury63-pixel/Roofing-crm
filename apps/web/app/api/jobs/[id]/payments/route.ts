@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { getApprovalRules, recordPayment, voidPayment } from "@reroof/db";
 import { mayOpenJob, todayIn, UUID } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { advanceTo } from "@/lib/move";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
     const rules = await getApprovalRules(tx);
-    return recordPayment(
+    const problems = await recordPayment(
       tx,
       {
         jobId: id,
@@ -41,6 +42,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         overpayment: rules.overpayment,
       },
     );
+    // A sold retail job whose deposit is now in moves to Ready to schedule by itself.
+    if (problems.length === 0) await advanceTo(tx, user, { jobId: id, appUrl: appUrl(request), steps: ["ready"] });
+    return problems;
   });
   const url = new URL(`/jobs/${id}`, request.url);
   if (problems.length > 0) url.searchParams.set("pp", JSON.stringify(problems));

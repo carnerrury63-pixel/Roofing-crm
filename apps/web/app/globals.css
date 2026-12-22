@@ -4452,3 +4452,238 @@ input.color {
 .admin-audit li {
   margin-bottom: 4px;
 }
+
+/* Job page: the Next step card */
+.next-card {
+  border-color: var(--brand-primary);
+}
+.next-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.next-title {
+  margin: 2px 0 12px;
+  font-size: 20px;
+  line-height: 1.25;
+  color: var(--text-strong);
+}
+.next-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.next-list li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+}
+.next-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border: 1.5px solid var(--border-strong);
+  color: var(--muted);
+}
+.next-list li.done .next-mark {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #fff;
+}
+.next-list li.done .next-label {
+  color: var(--muted);
+}
+.next-list li.warn .next-mark {
+  border-color: #fcd34d;
+  color: #fcd34d;
+}
+.next-fix {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.next-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 16px;
+}
+.next-note {
+  margin: 10px 0 0;
+}
+.next-more {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.next-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+.next-more .steps {
+  margin-top: 10px;
+}
+.next-more .lose,
+.next-more .override {
+  margin-top: 12px;
+}
+.choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Search drop-down */
+.suggest {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.suggest input {
+  width: 100%;
+}
+.suggest-list {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.suggest-list li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.suggest-list li.active,
+.suggest-list li:hover {
+  background: var(--brand-tint);
+}
+.suggest-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.suggest-sub {
+  font-size: 13px;
+}
+.suggest-empty {
+  color: var(--muted);
+  cursor: default !important;
+  font-size: 14px;
+}
+
+/* FieldCam: pick a job, then take or upload */
+.fc-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fc-upload-btn {
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+.fc-upload-btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.fc-job {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.fc-picker .fc-upload {
+  display: grid;
+  gap: 10px;
+}
+.brand-mark-img {
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.brand-mark-img img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  display: block;
+}
+.lead-match {
+  display: block;
+  margin-top: 6px;
+  color: var(--text);
+}
+
+/* Job checklists */
+.job-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.job-check {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 8px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+button.job-check:hover {
+  background: var(--brand-tint);
+}
+.job-check-text {
+  display: grid;
+  gap: 2px;
+}
+.job-checklist li.done .next-mark {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #fff;
+}
+.ok-text {
+  color: #86efac;
+}

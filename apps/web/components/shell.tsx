@@ -189,7 +189,7 @@ export function Shell({
         )}
         {canPrice && (
           <a href="/settings/statuses" aria-current={section === "statuses" ? "page" : undefined}>
-            Statuses and checklists
+            Custom statuses
           </a>
         )}
         {canPrice && (

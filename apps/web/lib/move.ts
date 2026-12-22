@@ -9,7 +9,7 @@ import {
   recordStageChange,
   type TenantTx,
 } from "@reroof/db";
-import { canMove, nextStages, overrideProblem, type JobSnapshot, type Stage } from "@reroof/workflow";
+import { canMove, isBackward, nextStages, overrideProblem, type JobSnapshot, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn, UUID } from "./jobs";
 import type { WorkingUser } from "./server";
 
@@ -115,4 +115,29 @@ export async function catchUpStage(
 
 function nextAllowed(job: JobSnapshot, to: Stage): boolean {
   return nextStages(job).includes(to);
+}
+
+/**
+ * Moves a job on when the thing just done is what the next step was waiting for: the quote is built
+ * (Presented), the deposit is in (Ready to schedule), the crew and date are set (Scheduled), or the
+ * salesperson tapped "Save and mark Sold". Only the steps named here, only forward, and every one
+ * still goes through its normal check, so nothing gets skipped.
+ */
+export async function advanceTo(
+  tx: TenantTx,
+  user: WorkingUser,
+  input: { jobId: string; appUrl: string; steps: Stage[] },
+): Promise<Stage | null> {
+  let moved: Stage | null = null;
+  for (let i = 0; i < input.steps.length; i++) {
+    const loaded = await loadSnapshot(tx, input.jobId);
+    if (loaded === null) return moved;
+    const from = loaded.snapshot.stage;
+    const to = input.steps.find((s) => nextStages(loaded.snapshot).includes(s) && !isBackward(from, s));
+    if (to === undefined) return moved;
+    const result = await moveJob(tx, user, { jobId: input.jobId, from, to, appUrl: input.appUrl });
+    if (result.kind !== "moved") return moved;
+    moved = to;
+  }
+  return moved;
 }

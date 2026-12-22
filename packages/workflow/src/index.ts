@@ -168,8 +168,9 @@ export type JobSnapshot = {
   fundingConfirmed: boolean;
   deductibleCollectedOrScheduled: boolean;
   mustHaveSupplementsSent: boolean;
-  /** Install steps the crew checked off on the phone app, out of CREW_STEP_COUNT. */
+  /** Install checklist items the crew checked off, and how many are on the company's list. */
   crewStepsDone?: number;
+  crewStepsTotal?: number;
   /** Money received, not voided, in cents. */
   paidCents?: number;
   /** Insurance: the carrier and claim number are entered. */
@@ -285,8 +286,9 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
     case "complete": {
       // The office can finish a job the crew didn't check off on the app; it's flagged, not blocked.
       const done = job.crewStepsDone ?? 0;
-      if (done < CREW_STEP_COUNT) {
-        warnings.push(`The crew checked off ${done} of ${CREW_STEP_COUNT} install steps on the app.`);
+      const total = job.crewStepsTotal ?? CREW_STEP_COUNT;
+      if (done < total) {
+        warnings.push(`The crew checked off ${done} of ${total} install steps on the app.`);
       }
       break;
     }

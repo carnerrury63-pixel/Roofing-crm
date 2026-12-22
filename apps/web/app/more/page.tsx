@@ -72,7 +72,12 @@ export default async function MorePage() {
         )}
         {can(user.role, "settings.manage") && (
           <li>
-            <a href="/settings/statuses">Statuses and checklists</a>
+            <a href="/settings/statuses">Custom statuses</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && (
+          <li>
+            <a href="/settings/checklists">Checklists</a>
           </li>
         )}
         {can(user.role, "settings.manage") && (

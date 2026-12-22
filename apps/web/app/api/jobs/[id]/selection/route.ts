@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { COLOR_ROLES, getApprovalRules, saveSelection, type ColorRole } from "@reroof/db";
 import { loadSnapshot, mayOpenJob, todayIn } from "@/lib/jobs";
-import { catchUpStage, moveJob } from "@/lib/move";
+import { advanceTo, catchUpStage, moveJob } from "@/lib/move";
 import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const saved = await saveSelection(tx, {
       jobId: id,
       today: todayIn(tz?.time_zone ?? "America/Chicago"),
-      selection: { optionKey, colors, signedOn: signedRaw === "" ? null : signedRaw },
+      // Marking it Sold with no date means it was signed today.
+      selection: {
+        optionKey,
+        colors,
+        signedOn:
+          signedRaw !== "" ? signedRaw : form.get("sell") === "1" ? todayIn(tz?.time_zone ?? "America/Chicago") : null,
+      },
       actorUserId: user.userId,
       price,
     });
@@ -59,6 +65,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (now?.snapshot.stage === "measured") {
         await moveJob(tx, user, { jobId: id, from: "measured", to: "presented", appUrl: url });
       }
+      // "Save and mark Sold": the same tap sells the job when everything Sold needs is in.
+      if (form.get("sell") === "1") await advanceTo(tx, user, { jobId: id, appUrl: url, steps: ["sold"] });
     }
     return saved;
   });

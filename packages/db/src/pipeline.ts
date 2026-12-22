@@ -185,3 +185,64 @@ export async function jobHistory(tx: TenantTx, jobId: string): Promise<StageEven
     warnings: r.warnings,
   }));
 }
+
+export type JobSuggestion = {
+  jobId: string;
+  jobNumber: number | null;
+  customerName: string;
+  phone: string | null;
+  email: string | null;
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+  stage: string;
+};
+
+/**
+ * Up to 8 jobs matching what's been typed so far (name, street, city, phone or job number), for the
+ * drop-down under search boxes. Closest matches first; sales roles only get their own jobs.
+ */
+export async function suggestJobs(
+  tx: TenantTx,
+  input: { term: string; onlyRepId?: string; limit?: number },
+): Promise<JobSuggestion[]> {
+  const term = input.term.trim().slice(0, 100);
+  if (term.length < 2) return [];
+  const like = `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const starts = `${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const digits = term.replace(/\D/g, "");
+  const rows = await tx.query<{
+    id: string;
+    job_number: number | null;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    street: string;
+    city: string;
+    state: string;
+    zip: string;
+    stage: string;
+  }>(
+    `SELECT j.id, j.job_number, c.name, c.phone, c.email, p.street, p.city, p.state, p.zip, j.stage
+       FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN properties p ON p.id = j.property_id
+      WHERE (c.name ILIKE $1 OR p.street ILIKE $1 OR p.city ILIKE $1 OR j.job_number::text ILIKE $1
+             OR ($3 <> '' AND length($3) >= 4 AND c.phone LIKE '%' || $3 || '%'))
+        AND ($4::uuid IS NULL OR j.sales_rep_id = $4)
+      ORDER BY (c.name ILIKE $2 OR p.street ILIKE $2) DESC, (j.stage IN ('closed', 'lost')), j.updated_at DESC
+      LIMIT $5`,
+    [like, starts, digits, input.onlyRepId ?? null, Math.min(input.limit ?? 8, 20)],
+  );
+  return rows.map((r) => ({
+    jobId: r.id,
+    jobNumber: r.job_number,
+    customerName: r.name,
+    phone: r.phone,
+    email: r.email,
+    street: r.street,
+    city: r.city,
+    state: r.state,
+    zip: r.zip,
+    stage: r.stage,
+  }));
+}

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CREW_STEPS, crewJob } from "@reroof/db";
+import { crewJob } from "@reroof/db";
 import { t } from "@reroof/i18n";
 import { CrewFrame } from "@/components/crew";
 import { CrewPhotoUpload } from "@/components/crew-photos";
-import { crewLocale, dayLabel, directionsUrl, notice, stageLabel, STEP_KEYS, timeLabel } from "@/lib/crew";
+import { crewLocale, dayLabel, directionsUrl, notice, stageLabel, stepLabel, timeLabel } from "@/lib/crew";
 import { todayIn, UUID } from "@/lib/jobs";
 import { inDivision, requireCrew, tenantBranding } from "@/lib/server";
 
@@ -29,6 +29,10 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
   const today = todayIn(data.tz);
   const address = `${job.street}, ${job.city}, ${job.state} ${job.zip}`;
   const done = new Map(job.steps.map((s) => [s.step, s]));
+  const stepName = (id: string) => {
+    const item = job.checklist.find((i) => i.id === id);
+    return item ? stepLabel(locale, item) : id.replace(/_[0-9a-f]{6}$/, "").replace(/_/g, " ");
+  };
   const locked = job.stage === "complete";
   const ok = notice(m);
   const bad = notice(e);
@@ -96,11 +100,15 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
         <h2>
           {t(locale, "steps.title")}
           <span className="crew-count">
-            {t(locale, "steps.progress", { done: job.steps.length, total: CREW_STEPS.length })}
+            {t(locale, "steps.progress", {
+              done: job.checklist.filter((i) => done.has(i.id)).length,
+              total: job.checklist.length,
+            })}
           </span>
         </h2>
         <ul className="crew-steps">
-          {CREW_STEPS.map((step) => {
+          {job.checklist.map((item) => {
+            const step = item.id;
             const mark = done.get(step);
             return (
               <li key={step} id={`step-${step}`} className={mark ? "is-done" : ""}>
@@ -113,7 +121,7 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
                       {mark ? "✓" : ""}
                     </span>
                     <span className="crew-step-text">
-                      <strong>{t(locale, STEP_KEYS[step])}</strong>
+                      <strong>{stepLabel(locale, item)}</strong>
                       {mark && (
                         <small>
                           {t(locale, "steps.doneBy", { name: mark.doneBy ?? "—" })} ·{" "}
@@ -147,7 +155,7 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
               notImage: t(locale, "photos.notImage"),
               failed: t(locale, "photos.failed"),
             }}
-            steps={CREW_STEPS.map((s) => ({ value: s, label: t(locale, STEP_KEYS[s]) }))}
+            steps={job.checklist.map((s) => ({ value: s.id, label: stepLabel(locale, s) }))}
           />
         )}
         {job.photos.length === 0 ? (
@@ -157,9 +165,9 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
             {job.photos.map((p) => (
               <li key={p.id}>
                 <a href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer">
-                  <img src={`/api/photos/${p.id}`} alt={p.step ? t(locale, STEP_KEYS[p.step]) : ""} loading="lazy" />
+                  <img src={`/api/photos/${p.id}`} alt={p.step ? stepName(p.step) : ""} loading="lazy" />
                 </a>
-                {p.step && <span>{t(locale, STEP_KEYS[p.step])}</span>}
+                {p.step && <span>{stepName(p.step)}</span>}
               </li>
             ))}
           </ul>

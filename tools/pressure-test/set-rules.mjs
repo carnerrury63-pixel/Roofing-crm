@@ -30,6 +30,13 @@ for (const [i, co] of companies.entries()) {
     // Every company gets its own documents: an uploaded PDF, a pasted form, and (some) their own contract.
     const c = new Client(); await login(c, co.users.owner[0].email, PW, co.slug);
     const have = await q('SELECT count(*)::int n FROM document_templates WHERE tenant_id = $1', [co.tenantId]);
+    if (i % 3 === 2) {
+      // This company writes its own checklists.
+      let r = await c.post('/api/settings/checklists', { kind: 'install', items: 'Permit posted on site\nTear-off and deck check\nDried in\nShingles installed\nRidge vent and flashing\nMagnet sweep and haul-off\nFinal walk with homeowner' });
+      assert(r.location?.search.includes('m=install'), 'install checklist not saved', decodeURIComponent(r.location?.href ?? ''));
+      r = await c.post('/api/settings/checklists', { kind: 'inspection', items: 'Front photo\nLayers\nDecking\nVentilation\nDamage photos' });
+      assert(r.location?.search.includes('m=inspection'), 'inspection checklist not saved', decodeURIComponent(r.location?.href ?? ''));
+    }
     if (have[0].n === 0) {
       let r = await c.post('/api/settings/documents', { action: 'add', title: 'Work authorization', company_signs: 'on', pdf: asFile(await samplePdf(co.slug), 'auth.pdf') });
       assert(r.location?.search.includes('m=added'), 'PDF document not added', decodeURIComponent(r.location?.href ?? ''));

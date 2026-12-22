@@ -1,3 +1,4 @@
+import { PRODUCT_ICON } from "@/lib/product";
 import { brandCssVariables, DEFAULT_BRANDING, type Branding } from "@reroof/theme";
 
 /** Inline CSS variables so every screen picks up the contractor's colors. */
@@ -6,6 +7,13 @@ export function brandStyle(branding: Branding = DEFAULT_BRANDING): React.CSSProp
 }
 
 export function BrandMark() {
+  if (PRODUCT_ICON) {
+    return (
+      <span className="brand-mark brand-mark-img" aria-hidden="true">
+        <img src={PRODUCT_ICON} alt="" width={32} height={32} />
+      </span>
+    );
+  }
   return (
     <span className="brand-mark" aria-hidden="true">
       <svg

@@ -1,4 +1,6 @@
 import { can } from "@reroof/auth";
+import { FieldCamPicker } from "@/components/fieldcam";
+import { SuggestBox } from "@/components/suggest-box";
 import { isPhotoTag, PHOTO_TAGS, recentPhotos, type FeedPhoto } from "@reroof/db";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
@@ -48,14 +50,14 @@ export default async function PhotosPage({ searchParams }: Props) {
 
   return (
     <Shell user={user} branding={branding} section="photos" title="FieldCam">
+      {can(user.role, "jobs.edit") && <FieldCamPicker />}
       <div className="toolbar">
         <form className="search" role="search" action="/photos">
-          <input
+          <SuggestBox
             name="q"
-            type="search"
             defaultValue={search}
-            placeholder="Search name, address or job #"
-            maxLength={100}
+            placeholder="Find photos by name, address or job #"
+            inputProps={{ "aria-label": "Search photos", maxLength: 100 }}
           />
           {tag && <input type="hidden" name="tag" value={tag} />}
         </form>
@@ -73,11 +75,7 @@ export default async function PhotosPage({ searchParams }: Props) {
       {data.photos.length === 0 ? (
         <div className="empty">
           <strong>{search || tag ? "No photos match" : "No photos yet"}</strong>
-          {search || tag ? (
-            <a href="/photos">Clear the filters</a>
-          ) : (
-            "Open a job and tap \u201cTake or add photos\u201d."
-          )}
+          {search || tag ? <a href="/photos">Clear the filters</a> : "Find a job above and tap Take photo."}
         </div>
       ) : (
         [...days.entries()].map(([day, list]) => (

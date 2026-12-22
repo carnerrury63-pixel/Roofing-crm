@@ -167,7 +167,6 @@ export function PipelineBoard({ columns: initial, canDrag }: { columns: BoardCol
                   <div className="card-addr">{job.address}</div>
                   <div className="card-meta">
                     <span className="pill">{job.statusLabel ?? job.stageLabel}</span>
-                    {job.checklist && <span className="card-check">{job.checklist}</span>}
                     <span className={`tag tag-${job.track}`}>{job.track === "retail" ? "Retail" : "Insurance"}</span>
                     {job.jobNumber !== null && <span className="mono">#{job.jobNumber}</span>}
                     {job.price && <span className="mono card-price">{job.price}</span>}

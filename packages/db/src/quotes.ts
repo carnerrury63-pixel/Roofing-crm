@@ -354,8 +354,9 @@ export async function buildQuote(
   tx: TenantTx,
   input: { jobId: string; today: string; actorUserId?: string },
 ): Promise<QuoteResult> {
+  // Lock the job first, like every other change to it, so a double tap waits its turn instead of deadlocking.
   // The approved estimate is locked once the job is sold: changes after that are change orders.
-  const job = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1", [input.jobId]);
+  const job = await tx.one<{ stage: string }>("SELECT stage FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
   if (job !== null && !["lead", "needs_measurement", "measured", "presented"].includes(job.stage))
     return {
       ok: false,

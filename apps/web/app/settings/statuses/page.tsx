@@ -30,10 +30,11 @@ export default async function StatusesPage({ searchParams }: Props) {
   for (const s of statuses) byStage.set(s.stage, [...(byStage.get(s.stage) ?? []), s]);
 
   return (
-    <Shell user={user} branding={branding} section="statuses" title="Statuses and checklists">
+    <Shell user={user} branding={branding} section="statuses" title="Custom statuses">
       <p className="muted">
-        Add your own statuses under any stage, like &ldquo;Waiting on HOA&rdquo; under Sold, each with a checklist your
-        team ticks off on the job page. They show on the pipeline cards. They never skip a stage&apos;s required steps.
+        Add your own statuses under any stage, like &ldquo;Waiting on HOA&rdquo; under Sold. They show on the pipeline
+        cards and never skip a stage&apos;s required steps. Your inspection and install checklists are under{" "}
+        <a href="/settings/checklists">Checklists</a>.
       </p>
       {query.m && NOTICES[query.m] && <p className="notice notice-ok">{NOTICES[query.m]}</p>}
       {errors.length > 0 && (
@@ -62,11 +63,6 @@ export default async function StatusesPage({ searchParams }: Props) {
                   <details>
                     <summary>
                       <strong>{s.label}</strong>
-                      <span className="muted small">
-                        {s.checklist.length === 0
-                          ? "No checklist"
-                          : `${s.checklist.length} checklist item${s.checklist.length === 1 ? "" : "s"}`}
-                      </span>
                     </summary>
                     <StatusForm status={s} />
                     <div className="status-actions">
@@ -110,16 +106,7 @@ function StatusForm({ status }: { status?: WorkflowStatus }) {
           ))}
         </select>
       </label>
-      <label className="span-2">
-        Checklist, one item per line (optional)
-        <textarea
-          name="checklist"
-          rows={4}
-          maxLength={3000}
-          defaultValue={status?.checklist.join("\n") ?? ""}
-          placeholder={"HOA form sent\nHOA approval received"}
-        />
-      </label>
+      <input type="hidden" name="checklist" value="" />
       <div className="form-actions span-2">
         <button className="btn btn-primary btn-sm" type="submit">
           {status ? "Save changes" : "Add status"}

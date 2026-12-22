@@ -308,3 +308,17 @@ export type {
   Subscription,
   SubscriptionStatus,
 } from "./subscriptions.js";
+export { suggestJobs } from "./pipeline.js";
+export type { JobSuggestion } from "./pipeline.js";
+export {
+  CHECKLIST_KINDS,
+  CHECKLIST_MAX_ITEMS,
+  CHECKLIST_TITLES,
+  DEFAULT_CHECKLISTS,
+  getChecklists,
+  installProgress,
+  jobChecklist,
+  saveChecklist,
+  tickChecklist,
+} from "./checklists.js";
+export type { ChecklistItem, ChecklistKind, JobChecklistLine } from "./checklists.js";

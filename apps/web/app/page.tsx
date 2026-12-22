@@ -1,4 +1,5 @@
 import { can } from "@reroof/auth";
+import { SuggestBox } from "@/components/suggest-box";
 import { listPipeline, type PipelineJob } from "@reroof/db";
 import {
   formatDollars,
@@ -69,13 +70,11 @@ export default async function PipelinePage({ searchParams }: Props) {
     >
       <div className="toolbar">
         <form className="search" role="search" action="/">
-          <input
+          <SuggestBox
             name="q"
-            type="search"
             defaultValue={search}
-            placeholder="Search name, address or job #"
-            aria-label="Search jobs"
-            maxLength={100}
+            placeholder="Search name, address, phone or job #"
+            inputProps={{ "aria-label": "Search jobs", maxLength: 100 }}
           />
           {track && <input type="hidden" name="track" value={track} />}
           {showClosed && <input type="hidden" name="closed" value="1" />}

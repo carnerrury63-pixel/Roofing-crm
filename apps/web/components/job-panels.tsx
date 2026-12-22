@@ -769,12 +769,15 @@ export function ChoicePanel({
           )}
         </div>
         <label className="signed">
-          Contract signed on <span className="hint">leave blank until it&apos;s signed</span>
+          Contract signed on <span className="hint">blank means today when you mark it Sold</span>
           <input type="date" name="signed" max={today} defaultValue={signedOn ?? ""} />
         </label>
-        <div className="form-actions">
-          <button className="btn btn-primary btn-sm" type="submit">
-            Save choice
+        <div className="form-actions choice-actions">
+          <button className="btn btn-primary" type="submit" name="sell" value="1">
+            Save and mark Sold
+          </button>
+          <button className="btn btn-quiet btn-sm" type="submit">
+            Save without selling yet
           </button>
         </div>
       </form>
@@ -1175,7 +1178,7 @@ export function InvoicePanel({
   );
 }
 
-/** The company's own status for this stage, and its checklist to tick off. */
+/** The company's own status for this stage. */
 export function StatusPanel({
   jobId,
   view,
@@ -1194,7 +1197,8 @@ export function StatusPanel({
   timeZone: string;
 }) {
   const done = new Map(view.done.map((d) => [d.item, d]));
-  const list = view.status?.checklist ?? [];
+  // Checklists now live in the company's Inspection and Install checklists, not under statuses.
+  const list: string[] = [];
   const ticked = list.filter((i) => done.has(i)).length;
   return (
     <section className="panel span-all" id="status">
@@ -2211,6 +2215,92 @@ export function DocumentsPanel({
             Add your own contracts and forms under Company Settings, Contracts and documents.
           </p>
         ))}
+    </section>
+  );
+}
+
+/** A job's inspection or install checklist, in the company's own words. Tap to tick. */
+export function ChecklistPanel({
+  jobId,
+  kind,
+  title,
+  lines,
+  canTick,
+  problem,
+  timeZone,
+}: {
+  jobId: string;
+  kind: "inspection" | "install";
+  title: string;
+  lines: { id: string; label: string; done: boolean; doneAt: Date | null; doneBy: string | null; retired: boolean }[];
+  canTick: boolean;
+  problem: string | null;
+  timeZone: string;
+}) {
+  const current = lines.filter((l) => !l.retired);
+  const done = current.filter((l) => l.done).length;
+  const stamp = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(d);
+  return (
+    <section
+      className="panel span-all"
+      id={`checklist-${kind}`}
+      data-jump={kind === "inspection" ? "Inspection" : "Install list"}
+    >
+      <h2 className="section-title">
+        {title}{" "}
+        <span className={`muted small${done === current.length && current.length > 0 ? " ok-text" : ""}`}>
+          {done} of {current.length}
+        </span>
+      </h2>
+      {problem && <p className="notice notice-error">{problem}</p>}
+      <ul className="job-checklist">
+        {lines.map((l) => (
+          <li key={l.id} className={l.done ? "done" : undefined}>
+            {canTick && !l.retired ? (
+              <form method="post" action={`/api/jobs/${jobId}/checklist`}>
+                <input type="hidden" name="kind" value={kind} />
+                <input type="hidden" name="item" value={l.id} />
+                <input type="hidden" name="done" value={l.done ? "0" : "1"} />
+                <button type="submit" className="job-check" aria-pressed={l.done}>
+                  <span className="next-mark" aria-hidden="true">
+                    {l.done ? "✓" : ""}
+                  </span>
+                  <span className="job-check-text">
+                    {l.label}
+                    {l.done && (
+                      <small className="muted">
+                        {l.doneBy ?? "Someone"} · {l.doneAt ? stamp(l.doneAt) : ""}
+                      </small>
+                    )}
+                  </span>
+                </button>
+              </form>
+            ) : (
+              <div className="job-check">
+                <span className="next-mark" aria-hidden="true">
+                  {l.done ? "✓" : ""}
+                </span>
+                <span className="job-check-text">
+                  {l.label}
+                  {l.retired && <small className="muted">no longer on your list</small>}
+                  {l.done && !l.retired && (
+                    <small className="muted">
+                      {l.doneBy ?? "Someone"} · {l.doneAt ? stamp(l.doneAt) : ""}
+                    </small>
+                  )}
+                </span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
