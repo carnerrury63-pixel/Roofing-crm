@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PRODUCT_NAME } from "@/lib/product";
 import { BrandMark, brandStyle } from "@/lib/brand";
 import { currentUser, loginBranding } from "@/lib/server";
 
@@ -35,7 +36,7 @@ export default async function LoginPage({ searchParams }: Props) {
         ) : (
           <div className="brand">
             <BrandMark />
-            {company?.branding.companyName ?? "Onejob"}
+            {company?.branding.companyName ?? PRODUCT_NAME}
           </div>
         )}
         <div>
