@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type BoardCard = {
   id: string;
@@ -30,6 +30,20 @@ export function PipelineBoard({ columns: initial, canDrag }: { columns: BoardCol
   const [over, setOver] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  /** On a phone only one column shows at a time: jump to a stage's column. */
+  function showColumn(key: string, smooth = true) {
+    const board = boardRef.current;
+    const el = board?.querySelector<HTMLElement>(`[data-col="${key}"]`);
+    if (board && el) board.scrollTo({ left: el.offsetLeft - board.offsetLeft, behavior: smooth ? "smooth" : "auto" });
+  }
+
+  // Open on the first stage that has jobs, so a phone never lands on an empty column.
+  useEffect(() => {
+    const first = initial.find((c) => c.cards.length > 0);
+    if (first) showColumn(first.key, false);
+  }, [initial]);
 
   function moveCard(cardId: string, to: string, patch: Partial<BoardCard> = {}) {
     setColumns((cols) => {
@@ -92,10 +106,23 @@ export function PipelineBoard({ columns: initial, canDrag }: { columns: BoardCol
           </button>
         </div>
       )}
-      <div className="board">
+      <nav className="board-jump" aria-label="Jump to a stage">
+        {columns.map((col) => (
+          <button
+            key={col.key}
+            type="button"
+            className={col.cards.length > 0 ? "has-jobs" : ""}
+            onClick={() => showColumn(col.key)}
+          >
+            {col.label} <span className="count">{col.cards.length}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="board" ref={boardRef}>
         {columns.map((col) => (
           <section
             key={col.key}
+            data-col={col.key}
             className={`col ${over === col.key ? "is-over" : ""}`}
             aria-label={col.label}
             onDragOver={(e) => {
