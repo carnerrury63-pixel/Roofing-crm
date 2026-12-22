@@ -1,12 +1,14 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { verifyScannerKey, type TenantTx } from "@reroof/db";
+import { divisionEnabled, verifyScannerKey, type TenantTx } from "@reroof/db";
 import { db } from "@/lib/server";
 
 export type ScannerAuth = { tenantId: string; keyId: string };
 
 /** The scanner app sends its key as "Authorization: Bearer rsk_..." (or x-api-key). */
 export async function scannerAuth(request: Request): Promise<ScannerAuth | null> {
+  // The scanner belongs to Restoration, which is paused for the roofing launch.
+  if (!divisionEnabled("restoration")) return null;
   const header = request.headers.get("authorization") ?? "";
   const bearer = header.toLowerCase().startsWith("bearer ") ? header.slice(7) : null;
   return verifyScannerKey(db(), bearer ?? request.headers.get("x-api-key"));

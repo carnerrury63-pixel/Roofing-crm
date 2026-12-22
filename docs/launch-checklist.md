@@ -1,0 +1,92 @@
+# Roofing launch checklist
+
+The persistent development checklist for the roofing-only commercial launch (Master Development Directive,
+Dec 21 2026). Every session reads this first and updates it before ending. Restoration is deferred: kept in
+the code and database, hidden unless a server sets `RESTORATION_ENABLED=on`.
+
+Status: DONE · LOCAL (built and tested, not yet live) · NEXT · TODO · BLOCKED (needs the owner)
+Severity: CRITICAL · HIGH · MEDIUM · LOW
+
+## Verified baseline (Dec 21 2026)
+
+- 235 automated tests pass (`npm run check`: types, lint, format, tests).
+- Pressure test (tools/pressure-test): 1,000 consecutive full retail/insurance lifecycles, 0 failures,
+  55,807 requests, 0 server errors; security pass 394/394 across all 50 routes; screens 39/39 at
+  phone/tablet/desktop; speed flat from 10 to 1,000 companies (~72 req/s on a 2-core test box).
+- Live sites: roofing-crm-sigma.vercel.app (main) and generations-crm.vercel.app (generations branch).
+- Caution: a preview deploy of roofing-crm may share the live database and runs migrations on build.
+  Don't push branches other than main/generations until previews have their own database.
+
+## Done
+
+| #   | Item                                                         | Severity | Status                                                             | Tests                                          |
+| --- | ------------------------------------------------------------ | -------- | ------------------------------------------------------------------ | ---------------------------------------------- |
+| 1   | Account takeover via team invite of another company's email  | CRITICAL | DONE (live)                                                        | pressure-fixes.test, attack.mjs                |
+| 2   | Double-tapped payments, costs, commissions saved twice       | HIGH     | DONE (live)                                                        | pressure-fixes.test, run.mjs                   |
+| 3   | Commission overpay, voided commissions counted               | HIGH     | DONE (live)                                                        | pressure-fixes.test                            |
+| 4   | Simultaneous stage moves showed an error page                | MEDIUM   | DONE (live)                                                        | run.mjs double_sold                            |
+| 5   | Simultaneous crew check-offs could be lost                   | HIGH     | DONE (live)                                                        | run.mjs concurrent_crew_steps                  |
+| 6   | Zero character crashed saves                                 | MEDIUM   | DONE (live)                                                        | pressure-fixes.test                            |
+| 7   | Job #1002: Books sale date in UTC, not company time          | HIGH     | DONE (live)                                                        | pressure-fixes.test (9pm, New Year's Eve, DST) |
+| 8   | Certificate completion and signature dates in UTC            | MEDIUM   | LOCAL                                                              | —                                              |
+| 9   | Price-list "current" check in UTC                            | LOW      | LOCAL                                                              | —                                              |
+| 10  | No way past 25 office seats                                  | HIGH     | DONE (live)                                                        | pressure-fixes.test                            |
+| 11  | Owner setup link in the URL (logs)                           | MEDIUM   | DONE (live)                                                        | attack.mjs                                     |
+| 12  | Missing HSTS header                                          | LOW      | DONE (live)                                                        | attack.mjs                                     |
+| 13  | RLS owner rule blocked index use (slowed with every company) | HIGH     | DONE (live)                                                        | perf.mjs                                       |
+| 14  | Books N+1 (16 s for a 3,000-job company)                     | HIGH     | DONE (live)                                                        | heavy.mjs                                      |
+| 15  | Restoration hidden behind a switch                           | —        | LOCAL, BLOCKED on owner OK to deploy (hides it on Generations too) | divisions.test                                 |
+
+## Required before beta (10 companies)
+
+| Item                                                                                                                                       | Directive § | Status  | Depends on                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ------- | -------------------------------------------------------- |
+| Deploy restoration switch and dates fixes 8–9                                                                                              | 2, 4        | BLOCKED | Owner OK                                                 |
+| Stage overrides with a reason and audit trail (manager only)                                                                               | 7           | NEXT    | —                                                        |
+| Below-margin sale approval (manager approves instead of a hard block)                                                                      | 8           | TODO    | —                                                        |
+| Quote expiry and "approved estimate" lock shown on the job                                                                                 | 8           | TODO    | —                                                        |
+| Change orders (adds/deducts after Sold; price, PO, invoice and commission follow)                                                          | 8, 17       | TODO    | —                                                        |
+| Refunds and overpayment handling with traceable entries                                                                                    | 13, 17      | TODO    | —                                                        |
+| Insurance money breakdown: RCV, ACV, deductible, depreciation, supplements; close blocked while depreciation is outstanding (configurable) | 19          | TODO    | —                                                        |
+| Automation monitor: outbox failures visible, retry, cancel, audit; dependent automations off until setup is complete                       | 21          | TODO    | —                                                        |
+| Email sending (approve-first default) for date links, invoices, POs, password reset                                                        | 14          | BLOCKED | Owner creates Resend account and sets the domain records |
+| Forgot-password by email                                                                                                                   | 23          | BLOCKED | Email                                                    |
+| Branded PO document (PDF) and PO revise/cancel                                                                                             | 9           | TODO    | —                                                        |
+| Owner dashboard (real data, filters, drill-down) and role home pages                                                                       | 5           | TODO    | —                                                        |
+| Job page: summary bar (contract, status, rep, install date, payment status, next step) and tabs                                            | 6           | TODO    | —                                                        |
+| Navigation grouped: Dashboard, Sales, Production, Financials, Communications, Settings                                                     | 6           | TODO    | —                                                        |
+| Sign-in page branding; empty, loading and error states                                                                                     | 6           | TODO    | —                                                        |
+| CSV import of customers and open jobs (preview, duplicates, error report)                                                                  | 25          | TODO    | —                                                        |
+| Backups: verify restore on Neon, write restore steps                                                                                       | 27          | TODO    | Neon plan limits                                         |
+| Error alerts and uptime check                                                                                                              | 28          | TODO    | Free tier choice                                         |
+| Rerun pressure test (1,000 runs, security, speed) and update this file                                                                     | 32          | TODO    | All above                                                |
+
+## Required before charging $299 a month
+
+| Item                                                                                                                    | Directive § | Status  | Depends on                             |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------- | ------- | -------------------------------------- |
+| Subscription billing (Stripe test mode first): $299, optional first month free, annual, grace period, never auto-delete | 24          | BLOCKED | Owner creates Stripe account           |
+| Agreements: company templates, signed on screen, frozen version and price, PDF, audit trail                             | 12          | TODO    | — (drawn signature, like certificates) |
+| Homeowner payments (Stripe-hosted; webhooks idempotent) and receipts                                                    | 13          | BLOCKED | Stripe                                 |
+| Homeowner portal (estimate, choices, agreement, pay, dates, progress, invoice, warranty)                                | 11          | TODO    | Agreements, payments                   |
+| Texting (Twilio + US carrier registration, 1–3 weeks) with opt-outs                                                     | 14          | BLOCKED | Owner decision and account             |
+| Commission plans (by rep, role, lead source; tiers; GP-based; milestones)                                               | 18          | TODO    | —                                      |
+| Per-crew calendars, square-based capacity, multi-day installs, delivery dates                                           | 15, 16      | TODO    | —                                      |
+| Crew compliance documents, work orders, crew pay tracking                                                               | 16          | TODO    | —                                      |
+| More roles: admin, sales manager, project manager, accountant, crew leader                                              | 23          | TODO    | —                                      |
+| SaaS admin: subscriptions, usage, errors, feature flags, support access log                                             | 26          | TODO    | —                                      |
+| Product name, domain, support email, help pages                                                                         | 29          | BLOCKED | Owner decisions                        |
+| Terms, privacy, subscription and texting consent (lawyer review)                                                        | 29          | BLOCKED | Lawyer                                 |
+| Final 1,000-run validation, cleanup, independent audit, readiness report                                                | 32–37       | TODO    | All above                              |
+
+## After launch (wait for customer feedback)
+
+QuickBooks sync, supplier ordering APIs, weather forecasts and risk flags, geographic scheduling, drag-and-drop
+production board, review requests, warranty mailers, two-step login, Restoration.
+
+## Next session starts here
+
+1. Read this file and `docs/decisions.md`; run `npm run check` (expect 235+ passing).
+2. If the owner has approved: deploy main and merge into generations (fixes 8, 9, 15).
+3. Continue with the first NEXT/TODO item under "Required before beta", in order. For each: build, tests,
+   pressure-test scenario, update this file, commit.

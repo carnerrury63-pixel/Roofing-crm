@@ -1,4 +1,11 @@
-export { createDatabase, DIVISION_LABELS, DIVISIONS, isDivision, TenantAccessError } from "./tenant-db.js";
+export {
+  createDatabase,
+  DIVISION_LABELS,
+  DIVISIONS,
+  divisionEnabled,
+  isDivision,
+  TenantAccessError,
+} from "./tenant-db.js";
 export type { Database, Division, PlatformTx, TenantOptions, TenantTx } from "./tenant-db.js";
 export {
   activeDivisions,

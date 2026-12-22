@@ -1,7 +1,15 @@
 import { linkPage } from "@/lib/link-page";
 import { NextResponse } from "next/server";
 import { createPasswordSetupLink } from "@reroof/auth";
-import { activateOwner, createTenant, hasPassword, isDivision, saveLogo, type Division } from "@reroof/db";
+import {
+  activateOwner,
+  createTenant,
+  divisionEnabled,
+  hasPassword,
+  isDivision,
+  saveLogo,
+  type Division,
+} from "@reroof/db";
 import { checkBrandColors, isHexColor } from "@reroof/theme";
 import { appUrl, currentWorkingUser, db, sameOrigin } from "@/lib/server";
 
@@ -26,7 +34,7 @@ export async function POST(request: Request) {
   const ownerEmail = text("ownerEmail", 320).toLowerCase();
   const primary = text("primary", 7);
   const secondary = text("secondary", 7);
-  const divisions = form.getAll("division").map(String).filter(isDivision) as Division[];
+  const divisions = (form.getAll("division").map(String).filter(isDivision) as Division[]).filter(divisionEnabled);
   const logo = form.get("logo");
 
   const problems: string[] = [];

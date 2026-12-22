@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { listCompanies } from "@reroof/db";
+import { divisionEnabled, listCompanies } from "@reroof/db";
 import { Shell } from "@/components/shell";
 import { db, requireUser, tenantBranding } from "@/lib/server";
 
@@ -114,9 +114,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <label>
               <input type="checkbox" name="division" value="roofing" defaultChecked /> Roofing
             </label>
-            <label>
-              <input type="checkbox" name="division" value="restoration" /> Restoration
-            </label>
+            {divisionEnabled("restoration") && (
+              <label>
+                <input type="checkbox" name="division" value="restoration" /> Restoration
+              </label>
+            )}
           </fieldset>
           <label>
             Logo

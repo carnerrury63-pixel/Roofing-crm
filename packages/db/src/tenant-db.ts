@@ -12,6 +12,14 @@ export type Division = "roofing" | "restoration";
 export const DIVISIONS: readonly Division[] = ["roofing", "restoration"];
 export const DIVISION_LABELS: Record<Division, string> = { roofing: "Roofing", restoration: "Restoration" };
 
+/**
+ * Restoration is paused for the roofing launch: it stays in the code and database but is hidden
+ * unless this server sets RESTORATION_ENABLED=on. Roofing is always on.
+ */
+export function divisionEnabled(division: Division): boolean {
+  return division === "roofing" || process.env.RESTORATION_ENABLED === "on";
+}
+
 export function isDivision(value: unknown): value is Division {
   return typeof value === "string" && (DIVISIONS as readonly string[]).includes(value);
 }
