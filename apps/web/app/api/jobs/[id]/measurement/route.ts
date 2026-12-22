@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { addMeasurement, parseMeasurementForm, type MeasurementFields } from "@reroof/db";
 import { mayOpenJob } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { catchUpStage } from "@/lib/move";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const saved = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return false;
     await addMeasurement(tx, { jobId: id, measurement: parsed.measurement, actorUserId: user.userId });
+    await catchUpStage(tx, user, { jobId: id, appUrl: appUrl(request) });
     return true;
   });
   if (!saved) return new NextResponse("Not found", { status: 404 });

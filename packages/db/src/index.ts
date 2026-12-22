@@ -75,6 +75,7 @@ export type {
 } from "./quotes.js";
 export {
   afterSold,
+  cancelJobMessages,
   queueInstallDates,
   COLOR_ROLE_LABELS,
   COLOR_ROLES,

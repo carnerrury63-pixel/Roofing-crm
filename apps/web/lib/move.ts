@@ -1,6 +1,6 @@
 import "server-only";
 import { can } from "@reroof/auth";
-import { afterInvoiced, afterSold, recordStageChange, type TenantTx } from "@reroof/db";
+import { afterInvoiced, afterSold, cancelJobMessages, recordStageChange, type TenantTx } from "@reroof/db";
 import { canMove, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn } from "./jobs";
 import type { WorkingUser } from "./server";
@@ -40,8 +40,36 @@ export async function moveJob(
   if (input.to === "sold") {
     await afterSold(tx, { jobId: input.jobId, actorUserId: user.userId, today, appUrl: input.appUrl });
   }
+  if (input.to === "lost") await cancelJobMessages(tx, input.jobId);
   if (input.to === "invoiced") {
     await afterInvoiced(tx, { jobId: input.jobId, actorUserId: user.userId, today, appUrl: input.appUrl });
   }
   return { kind: "moved", warnings: check.warnings };
+}
+
+/** Early stages that follow on their own once the work behind them is done. */
+const CATCH_UP: Partial<Record<Stage, Stage>> = {
+  lead: "needs_measurement",
+  needs_measurement: "measured",
+};
+
+/**
+ * Moves a job forward through the early stages its measurement already satisfies, so entering
+ * and checking a measurement lands the job on Measured without tapping through each stage.
+ * Each step still goes through the gate; it stops at the first one that isn't met.
+ */
+export async function catchUpStage(
+  tx: TenantTx,
+  user: WorkingUser,
+  input: { jobId: string; appUrl: string },
+): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    const loaded = await loadSnapshot(tx, input.jobId);
+    if (loaded === null) return;
+    const from = loaded.snapshot.stage;
+    const to = CATCH_UP[from];
+    if (to === undefined) return;
+    const result = await moveJob(tx, user, { jobId: input.jobId, from, to, appUrl: input.appUrl });
+    if (result.kind !== "moved") return;
+  }
 }

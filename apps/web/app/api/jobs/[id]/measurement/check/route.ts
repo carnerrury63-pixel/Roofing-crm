@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { checkMeasurement } from "@reroof/db";
 import { mayOpenJob, UUID } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { catchUpStage } from "@/lib/move";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!UUID.test(measurementId)) return new NextResponse("Bad request", { status: 400 });
   const done = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: true }, id))) return null;
-    return checkMeasurement(tx, { jobId: id, measurementId, actorUserId: user.userId });
+    const ok = await checkMeasurement(tx, { jobId: id, measurementId, actorUserId: user.userId });
+    if (ok) await catchUpStage(tx, user, { jobId: id, appUrl: appUrl(request) });
+    return ok;
   });
   if (done === null) return new NextResponse("Not found", { status: 404 });
   return NextResponse.redirect(new URL(`/jobs/${id}?m=${done ? "checked" : "stale"}#measurement`, request.url), 303);

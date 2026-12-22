@@ -358,6 +358,20 @@ export async function decideOutbox(
   return rows.length > 0;
 }
 
+/** A lost job sends nothing: every message still waiting for it is cancelled, and open install offers end. */
+export async function cancelJobMessages(tx: TenantTx, jobId: string): Promise<number> {
+  const rows = await tx.query(
+    `UPDATE outbox SET status = 'cancelled', reason = 'The job was marked lost.'
+      WHERE job_id = $1 AND status IN ('waiting_approval', 'ready', 'needs_setup') RETURNING id`,
+    [jobId],
+  );
+  await tx.query(
+    "UPDATE install_offers SET cancelled_at = now() WHERE job_id = $1 AND picked_day IS NULL AND cancelled_at IS NULL",
+    [jobId],
+  );
+  return rows.length;
+}
+
 export type PurchaseOrder = {
   id: string;
   poNumber: number;
