@@ -3659,3 +3659,85 @@ input.color {
   align-items: center;
   gap: 6px;
 }
+
+/* ---------- Brand accents: every screen takes on the company's colors ----------
+   Built from the company's two colors (and a warm highlight mixed from the first), so a
+   blue company reads blue and an orange/red company reads like its logo. */
+.shell,
+.crew-app,
+.auth {
+  --brand-hi: color-mix(in srgb, var(--brand-primary) 55%, #ffd23f);
+  --brand-glow: linear-gradient(90deg, var(--brand-hi), var(--brand-primary) 50%, var(--brand-secondary));
+  --brand-tint: color-mix(in srgb, var(--brand-primary) 14%, transparent);
+  --link: color-mix(in srgb, var(--brand-primary) 72%, #ffffff);
+}
+
+/* The logo's stripe: under the phone top bar, down the edge of the sidebar. */
+.mobile-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--brand-glow);
+}
+.side::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(180deg, var(--brand-hi), var(--brand-primary) 50%, var(--brand-secondary));
+  opacity: 0.85;
+}
+
+/* Where you are: the active menu item and tab glow in the brand color. */
+.side a[aria-current="page"] {
+  background: var(--brand-tint);
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+.tabbar a[aria-current="page"] {
+  color: var(--link);
+  background: var(--brand-tint);
+}
+
+/* Page titles get a short brand underline. */
+.page-title::after {
+  content: "";
+  display: block;
+  width: 34px;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--brand-glow);
+}
+
+/* Pipeline: counts, cards and stage chips pick up the brand. */
+.col-head .count,
+.board-jump .has-jobs .count {
+  color: var(--link);
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--brand-primary) 45%, var(--border));
+}
+.board-jump button.has-jobs {
+  border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--border));
+}
+
+/* The division chip uses the brand instead of a fixed blue; Restoration keeps the second color. */
+.division-chip {
+  background: var(--brand-tint);
+  color: var(--link);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 40%, transparent);
+}
+.division-chip[data-division="restoration"] {
+  background: color-mix(in srgb, var(--brand-secondary) 16%, transparent);
+  color: color-mix(in srgb, var(--brand-secondary) 55%, #ffffff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-secondary) 45%, transparent);
+}
+
+:focus-visible {
+  outline-color: var(--brand-primary);
+}
