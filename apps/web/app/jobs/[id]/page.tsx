@@ -320,6 +320,22 @@ export default async function JobPage({ params, searchParams }: Props) {
                             Fill these in under Homeowner&apos;s choice, then tap Save choice
                           </a>
                         )}
+                        {(to === "ready" || to === "closed") &&
+                          check.problems.some((p) => /deposit|owed|payment/i.test(p)) && (
+                            <a className="btn btn-sm btn-primary step-fix" href="#payments">
+                              {to === "ready" ? "Record the deposit" : "Record the final payment"}
+                            </a>
+                          )}
+                        {to === "scheduled" && (
+                          <a className="btn btn-sm btn-primary step-fix" href="#install">
+                            Set the crew and install date
+                          </a>
+                        )}
+                        {to === "claim_filed" && (
+                          <a className="btn btn-sm btn-primary step-fix" href="#claim">
+                            Enter the claim
+                          </a>
+                        )}
                       </>
                     )}
                   </div>

@@ -699,6 +699,10 @@ select[aria-invalid="true"] {
   gap: 4px;
   font-size: 14px;
 }
+.step-fix {
+  align-self: flex-start;
+  margin-top: 6px;
+}
 .tight {
   margin: 4px 0 0;
   padding-left: 18px;

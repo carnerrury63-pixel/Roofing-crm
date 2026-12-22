@@ -261,7 +261,7 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
         if (job.depositVerifiedCents < needed) {
           problems.push(
             Number.isFinite(needed)
-              ? `Verify the ${Math.round(settings.depositRate * 100)}% deposit (${formatDollars(needed)}) first.`
+              ? `Record the ${Math.round(settings.depositRate * 100)}% deposit (${formatDollars(needed)}) under Payments first.`
               : "The job has no contract price.",
           );
         }
