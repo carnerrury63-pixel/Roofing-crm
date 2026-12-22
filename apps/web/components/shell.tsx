@@ -1,5 +1,6 @@
 import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
+import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
 type Section =
@@ -275,6 +276,7 @@ export function Shell({
           <h1 className="page-title">{title}</h1>
           {actions}
         </header>
+        <InstallHint />
         {children}
       </main>
 
