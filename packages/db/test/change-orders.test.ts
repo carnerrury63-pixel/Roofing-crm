@@ -80,7 +80,7 @@ describe("change orders", () => {
     const { jobId, base } = await soldJob();
     const before = await db.withTenant(a.tenantId, (tx) => jobCosting(tx, jobId));
     expect(await add(jobId, "850")).toEqual([]);
-    expect((await add(jobId, "-200", false, "Skip gutter guard"))[0]).toMatch(/owner or manager/);
+    expect((await add(jobId, "-200", false, "Skip gutter guard"))[0]).toMatch(/doesn.t let your role/);
     expect(await add(jobId, "-200", true, "Skip gutter guard")).toEqual([]);
     const price = await db.withTenant(a.tenantId, (tx) =>
       tx.one<{ p: number }>("SELECT price_cents AS p FROM jobs WHERE id = $1", [jobId]),

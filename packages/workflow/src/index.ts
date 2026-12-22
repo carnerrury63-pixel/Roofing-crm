@@ -317,9 +317,16 @@ export const OVERRIDABLE_STAGES: ReadonlySet<Stage> = new Set<Stage>(["ready", "
 export const OVERRIDE_REASON_MIN = 10;
 
 /** Why an override can't be used, in plain words; null when it may go ahead. */
-export function overrideProblem(input: { allowed: boolean; to: Stage; reason: string }): string | null {
-  if (!input.allowed) return "Only an owner or manager can override a step.";
-  if (!OVERRIDABLE_STAGES.has(input.to)) return `${STAGE_LABELS[input.to]} can't be overridden.`;
+export function overrideProblem(input: {
+  allowed: boolean;
+  to: Stage;
+  reason: string;
+  /** The steps this company lets people override (always within OVERRIDABLE_STAGES). */
+  stages?: readonly Stage[];
+}): string | null {
+  if (!input.allowed) return "Your company doesn't let your role override steps.";
+  const allowedHere = input.stages ? input.stages.includes(input.to) : true;
+  if (!OVERRIDABLE_STAGES.has(input.to) || !allowedHere) return `${STAGE_LABELS[input.to]} can't be overridden.`;
   if (input.reason.trim().length < OVERRIDE_REASON_MIN) {
     return `Write the reason for the override (at least ${OVERRIDE_REASON_MIN} characters).`;
   }
@@ -401,5 +408,58 @@ export function claimMoney(input: {
       Math.max(0, input.depreciationCents - Math.max(0, insurancePaid - firstCheck)),
     ),
     homeownerOutstandingCents: Math.min(balance, Math.max(0, homeownerShare - homeownerPaid)),
+  };
+}
+
+/**
+ * Each company's own money and approval rules, set by the owner. The defaults are how the app
+ * started: owners and managers override, approve under the floor, give credits and refunds; reps
+ * may discount down to the profit floor; an overpayment needs confirming.
+ */
+export type ApprovalRules = {
+  overrideRoles: string[];
+  overridableStages: Stage[];
+  repDiscount: "none" | "percent" | "floor";
+  repDiscountMaxPct: number;
+  belowFloorRoles: string[];
+  creditRoles: string[];
+  refundRoles: string[];
+  overpayment: "confirm" | "block";
+};
+
+export const APPROVAL_ROLES = ["owner", "manager", "office", "production", "sales"] as const;
+
+export const DEFAULT_APPROVAL_RULES: ApprovalRules = {
+  overrideRoles: ["owner", "manager"],
+  overridableStages: ["ready", "claim_filed", "closed"],
+  repDiscount: "floor",
+  repDiscountMaxPct: 10,
+  belowFloorRoles: ["owner", "manager"],
+  creditRoles: ["owner", "manager"],
+  refundRoles: ["owner", "manager"],
+  overpayment: "confirm",
+};
+
+/** Cleans saved rules: unknown values dropped, the owner always kept (nobody can lock the owner out). */
+export function normalizeApprovalRules(raw: Partial<ApprovalRules> | null | undefined): ApprovalRules {
+  const r = { ...DEFAULT_APPROVAL_RULES, ...(raw ?? {}) };
+  const roles = (list: unknown) => {
+    const kept = (Array.isArray(list) ? list : []).filter((x): x is string =>
+      (APPROVAL_ROLES as readonly string[]).includes(String(x)),
+    );
+    return [...new Set(["owner", ...kept])];
+  };
+  const pct = Number(r.repDiscountMaxPct);
+  return {
+    overrideRoles: roles(r.overrideRoles),
+    overridableStages: (Array.isArray(r.overridableStages) ? r.overridableStages : []).filter((s) =>
+      OVERRIDABLE_STAGES.has(s),
+    ),
+    repDiscount: r.repDiscount === "none" || r.repDiscount === "percent" ? r.repDiscount : "floor",
+    repDiscountMaxPct: Number.isFinite(pct) ? Math.min(50, Math.max(0, Math.round(pct * 10) / 10)) : 10,
+    belowFloorRoles: roles(r.belowFloorRoles),
+    creditRoles: roles(r.creditRoles),
+    refundRoles: roles(r.refundRoles),
+    overpayment: r.overpayment === "block" ? "block" : "confirm",
   };
 }

@@ -235,4 +235,32 @@ describe("ridge cap color", () => {
       expect((await pick({ priceCents: bad, reason: "x", mayGoBelowFloor: true })).ok).toBe(false);
     }
   });
+
+  it("follows the company's discount rule: none, or up to a set percent", async () => {
+    const jobId = await quotedJob(a.tenantId, a.ownerId);
+    const opt = (
+      await db.withTenant(a.tenantId, (tx) =>
+        tx.one<{ options: { key: string; priceCents: number }[] }>("SELECT options FROM quotes WHERE job_id = $1", [
+          jobId,
+        ]),
+      )
+    )?.options.find((o) => o.key === "highlander");
+    if (!opt) throw new Error("fixture");
+    const pick = (priceCents: number, mode: "none" | "percent" | "floor", maxPct = 0) =>
+      db.withTenant(a.tenantId, (tx) =>
+        saveSelection(tx, {
+          jobId,
+          today: TODAY,
+          selection: { optionKey: "highlander", colors: { field: "02MLHLXAWW" }, signedOn: TODAY },
+          price: { priceCents, reason: "", mayGoBelowFloor: false, repDiscount: { mode, maxPct } },
+        }),
+      );
+    const off = (pct: number) => Math.ceil((opt.priceCents * (100 - pct)) / 100 / 100) * 100;
+    const none = await pick(off(1), "none");
+    expect(none.ok ? "" : none.problems[0]).toMatch(/doesn't let your role discount/);
+    expect(await pick(off(5), "percent", 5)).toEqual({ ok: true });
+    const tooMuch = await pick(off(8), "percent", 5);
+    expect(tooMuch.ok ? "" : tooMuch.problems[0]).toMatch(/up to 5% off/);
+    expect(await pick(opt.priceCents + 10_000, "none")).toEqual({ ok: true });
+  });
 });

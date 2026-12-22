@@ -25,6 +25,14 @@ async function inDivision(c, division) {
   const r = await c.post('/api/division', { division, next: '/' });
   assert(r.status === 303 && !r.location.search.includes('denied'), 'division switch denied', { division, loc: r.location?.href });
 }
+const DEFAULT_RULES = { overrideRoles: ['owner', 'manager'], overridableStages: ['ready', 'claim_filed', 'closed'], repDiscount: 'floor', repDiscountMaxPct: 10, belowFloorRoles: ['owner', 'manager'], creditRoles: ['owner', 'manager'], refundRoles: ['owner', 'manager'], overpayment: 'confirm' };
+async function rulesOf(tenantId) {
+  const row = await q1('SELECT approval_rules FROM tenant_settings WHERE tenant_id = $1', [tenantId]);
+  return { ...DEFAULT_RULES, ...(row?.approval_rules ?? {}) };
+}
+async function roleOf(email, tenantId) {
+  return (await q1('SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2', [email, tenantId])).role;
+}
 const cover = (k) => { ck.coverage[k] = (ck.coverage[k] ?? 0) + 1; };
 const ok303 = (r, path) => r.status === 303 && (path ? r.location.pathname.startsWith(path) : true);
 const qp = (r, k) => r.location?.searchParams.get(k);
@@ -94,6 +102,8 @@ async function oneRun(runNo) {
   };
   const usersIn = async (email) => { const c = await as(email, co.slug); await inDivision(c, division); return c; };
   const ctx = { company: co.slug, division, steps: [] };
+  const rules = await rulesOf(co.tenantId);
+  const byRoles = (roles) => { const ok = roles.filter((r) => r !== 'sales'); return by(ok.length ? ok : ['owner']); };
   const step = (s) => ctx.steps.push(s);
   const track = division === 'restoration' ? R.pick(['insurance', 'insurance', 'retail']) : R.pick(['retail', 'retail', 'insurance']);
   const endLost = R.chance(0.08);
@@ -207,17 +217,23 @@ async function oneRun(runNo) {
   let floorPrice = Math.round(Math.ceil(opt.directCents / (1 - share - s.gpFloor)) / 100) * 100;
   while (marginAt(floorPrice) + 1e-9 < s.gpFloor) floorPrice += 100;
   let sellPrice = opt.priceCents; let sellBy = sales; let extra = {};
+  const sellerRole = await roleOf(salesEmail, co.tenantId);
+  const sellerApproves = rules.belowFloorRoles.includes(sellerRole);
+  // The lowest the seller may go on their own, by the company's rule.
+  const pctLowest = Math.ceil((opt.priceCents * (100 - rules.repDiscountMaxPct)) / 100 / 100) * 100;
+  const ownLowest = sellerApproves ? 0 : rules.repDiscount === 'none' ? opt.priceCents : rules.repDiscount === 'percent' ? Math.max(floorPrice, pctLowest) : floorPrice;
   const roll = R.next();
-  if (roll < 0.12 && floorPrice < opt.priceCents) { // a discount the rep may give
-    sellPrice = floorPrice + Math.round(R.next() * (opt.priceCents - floorPrice) / 100) * 100;
-    extra = { price: (sellPrice / 100).toLocaleString('en-US') }; cover('discount_within_floor');
-  } else if (roll < 0.17) { // under the floor: the rep is refused, a manager approves with a reason
-    sellPrice = Math.max(100, floorPrice - 100 * R.int(1, 20));
-    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+  if (roll < 0.12 && ownLowest < opt.priceCents && floorPrice < opt.priceCents) { // a discount the seller may give on their own
+    const low = Math.max(ownLowest, floorPrice);
+    sellPrice = low + Math.round(R.next() * (opt.priceCents - low) / 100) * 100;
+    extra = { price: (sellPrice / 100).toLocaleString('en-US') }; cover(`discount_${rules.repDiscount}`);
+  } else if (roll < 0.17) { // past what the seller may give: refused, then someone the company allows approves it
+    sellPrice = Math.max(100, Math.min(floorPrice, ownLowest || floorPrice) - 100 * R.int(1, 20));
+    if (!sellerApproves) {
       r = await sales.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, price: (sellPrice / 100).toFixed(2), ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
-      assert(qp(r, 'sp')?.includes('profit floor'), 'a rep sold under the profit floor', decodeURIComponent(r.location?.href ?? '')); cover('below_floor_refused_rep');
+      assert(qp(r, 'sp'), 'a seller went past the company\'s discount rule', decodeURIComponent(r.location?.href ?? '')); cover('discount_refused_by_rule');
     }
-    sellBy = await usersIn(by(['manager', 'owner']));
+    sellBy = await usersIn(byRoles(rules.belowFloorRoles));
     extra = { price: `$${(sellPrice / 100).toFixed(2)}`, price_reason: 'Matching a competitor bid; owner approved.' }; cover('below_floor_approved');
   }
   r = await sellBy.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, ...extra, ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
@@ -255,10 +271,10 @@ async function oneRun(runNo) {
   const books = await usersIn(by(['office', 'owner', 'manager']));
   let claimVals = null;
   let price = sell.price;
-  if (track === 'retail' && R.chance(0.08)) {
-    // Financing job: a manager moves it to Ready without the deposit, with a reason. A rep can't.
-    const mgrEmail = by(['manager', 'owner']);
-    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+  if (track === 'retail' && R.chance(0.08) && rules.overridableStages.includes('ready')) {
+    // Financing job: someone the company allows moves it to Ready without the deposit, with a reason. Others can't.
+    const mgrEmail = byRoles(rules.overrideRoles);
+    if (!rules.overrideRoles.includes(await roleOf(salesEmail, co.tenantId))) {
       r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved, deposit later.' });
       assert(qp(r, 'm') === 'blocked', 'a sales rep could override a blocked step'); cover('override_refused_rep');
     }
@@ -272,6 +288,11 @@ async function oneRun(runNo) {
     const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action = 'job.override'", [jobId]);
     assert(au.n === 1, 'override not in the audit log', au); cover('override');
   } else if (track === 'retail') {
+    if (!rules.overridableStages.includes('ready') && R.chance(0.15)) { // this company doesn't allow it, not even the owner
+      const own = await usersIn(co.users.owner[0].email);
+      r = await own.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved; deposit comes later.' });
+      assert(qp(r, 'm') === 'blocked', 'override went through on a step the company does not allow'); cover('override_step_not_allowed');
+    }
     r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready' });
     assert(qp(r, 'm') === 'blocked', 'Ready allowed before the deposit');
     const dep = Math.round(price * s.depositRate / 100) * 100;
@@ -367,12 +388,12 @@ async function oneRun(runNo) {
     r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: `Replace ${R.int(2, 12)} sheets of decking`, price: (add / 100).toFixed(2), cost: (cost / 100).toFixed(2), approved: todayChicago() });
     assert(qp(r, 'm') === 'co_added', 'change order not added', decodeURIComponent(r.location?.href ?? ''));
     sell.price += add; sell.commission += Math.round(add * s.commissionRate); sell.override += Math.round(add * s.overrideRate); coCost += cost;
-    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+    if (!rules.creditRoles.includes(await roleOf(salesEmail, co.tenantId))) {
       r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
-      assert(qp(r, 'cop')?.includes('owner or manager'), 'a rep gave a credit'); cover('co_credit_refused_rep');
+      assert(qp(r, 'cop')?.includes("doesn't let your role"), 'someone outside the credit list gave a credit', decodeURIComponent(r.location?.href ?? '')); cover('co_credit_refused_by_rule');
     }
     if (R.chance(0.4)) {
-      const mgr = await usersIn(by(['manager', 'owner']));
+      const mgr = await usersIn(byRoles(rules.creditRoles));
       r = await mgr.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
       assert(qp(r, 'm') === 'co_added', 'manager credit failed', decodeURIComponent(r.location?.href ?? ''));
       sell.price -= 15000; sell.commission += Math.round(-15000 * s.commissionRate); sell.override += Math.round(-15000 * s.overrideRate); cover('co_credit');
@@ -500,19 +521,25 @@ async function oneRun(runNo) {
   }
   const overpay = R.chance(0.06) ? 5000 : 0;
   for (const [pi, [kind, method, cents]] of parts.entries()) {
-    if (overpay && pi === parts.length - 1) { // the homeowner pays $50 too much: refused until confirmed, then closing waits for the refund
+    if (overpay && pi === parts.length - 1) { // the homeowner pays $50 too much: refused until confirmed (or never, by company rule)
       r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
       assert(qp(r, 'pp')?.includes('more than'), 'an overpayment went in without confirming', decodeURIComponent(r.location?.href ?? ''));
       r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}`, overpay: '1' });
+      if (rules.overpayment === 'block') {
+        assert(qp(r, 'pp')?.includes("doesn't take overpayments"), 'an overpayment went in at a company that blocks them', decodeURIComponent(r.location?.href ?? ''));
+        r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+        cover('overpay_blocked_by_rule');
+      }
     } else {
       r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
     }
     assert(qp(r, 'm') === 'paid', 'final payment refused', decodeURIComponent(r.location?.href ?? ''));
   }
-  if (overpay) {
+  if (overpay && rules.overpayment === 'confirm') {
     r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'closed' });
     assert(qp(r, 'm') === 'blocked' && decodeURIComponent(r.location.search).includes('refund'), 'closed with an unrefunded overpayment', decodeURIComponent(r.location?.href ?? ''));
-    const mgr = await usersIn(by(['manager', 'owner']));
+    const refunder = byRoles(rules.refundRoles.filter((x) => ['owner', 'manager', 'office'].includes(x)));
+    const mgr = await usersIn(refunder);
     r = await mgr.post(`/api/jobs/${jobId}/payments`, { kind: 'refund', method: 'check', amount: '50.00', received: todayChicago(), reference: 'Returned overpayment' });
     assert(qp(r, 'm') === 'paid', 'refund refused', decodeURIComponent(r.location?.href ?? ''));
     const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action IN ('payment.refund', 'payment.overpaid')", [jobId]);

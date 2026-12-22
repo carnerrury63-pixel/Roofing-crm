@@ -80,8 +80,10 @@ export type PriceChange = {
   /** Whole cents; undefined or the quoted price means "sell at the quoted price". */
   priceCents?: number;
   reason: string;
-  /** Owners and managers may approve a price under the profit floor. */
+  /** Roles the company lets approve a price under the profit floor. */
   mayGoBelowFloor: boolean;
+  /** How far everyone else may discount (the company's rule; default: down to the floor). */
+  repDiscount?: { mode: "none" | "percent" | "floor"; maxPct: number };
 };
 
 export async function saveSelection(
@@ -128,9 +130,18 @@ export async function saveSelection(
     } else {
       const check = checkPrice(option, quote.settings, asked);
       const reason = (input.price?.reason ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
-      if (check.belowFloor && !input.price?.mayGoBelowFloor) {
+      const rule = input.price?.repDiscount ?? { mode: "floor" as const, maxPct: 0 };
+      const lowest =
+        rule.mode === "percent" ? Math.ceil((option.priceCents * (100 - rule.maxPct)) / 100 / 100) * 100 : 0;
+      if (!input.price?.mayGoBelowFloor && asked < option.priceCents && rule.mode === "none") {
+        problems.push("Your company doesn't let your role discount. Ask an owner or manager.");
+      } else if (!input.price?.mayGoBelowFloor && asked < lowest) {
         problems.push(
-          `${formatMoney(asked)} is under the ${Math.round(quote.settings.gpFloor * 100)}% profit floor (lowest is ${formatMoney(check.floorPriceCents)}). An owner or manager has to approve it.`,
+          `Your company lets your role take up to ${rule.maxPct}% off (lowest ${formatMoney(lowest)}). Ask an owner or manager for more.`,
+        );
+      } else if (check.belowFloor && !input.price?.mayGoBelowFloor) {
+        problems.push(
+          `${formatMoney(asked)} is under the ${Math.round(quote.settings.gpFloor * 100)}% profit floor (lowest is ${formatMoney(check.floorPriceCents)}). Someone your company allows has to approve it.`,
         );
       } else if (check.belowFloor && reason.length < 10) {
         problems.push("Write why this price is approved under the profit floor (at least 10 characters).");

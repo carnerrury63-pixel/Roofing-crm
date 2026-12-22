@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { recordPayment, voidPayment } from "@reroof/db";
+import { getApprovalRules, recordPayment, voidPayment } from "@reroof/db";
 import { mayOpenJob, todayIn, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
@@ -22,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return [];
     }
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
+    const rules = await getApprovalRules(tx);
     return recordPayment(
       tx,
       {
@@ -35,8 +36,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       {
         today: todayIn(tz?.time_zone ?? "America/Chicago"),
         actorUserId: user.userId,
-        mayRefund: can(user.role, "jobs.override"),
+        mayRefund: rules.refundRoles.includes(user.role),
         allowOverpay: f.get("overpay") === "1",
+        overpayment: rules.overpayment,
       },
     );
   });

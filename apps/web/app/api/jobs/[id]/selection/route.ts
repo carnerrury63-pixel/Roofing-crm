@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { COLOR_ROLES, saveSelection, type ColorRole } from "@reroof/db";
+import { COLOR_ROLES, getApprovalRules, saveSelection, type ColorRole } from "@reroof/db";
 import { loadSnapshot, mayOpenJob, todayIn } from "@/lib/jobs";
 import { catchUpStage, moveJob } from "@/lib/move";
 import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
@@ -28,11 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .slice(0, 20);
   const priceCents =
     priceText === "" ? undefined : /^\d+(\.\d{1,2})?$/.test(priceText) ? Math.round(Number(priceText) * 100) : -1;
-  const price = {
-    ...(priceCents === undefined ? {} : { priceCents }),
-    reason: String(form.get("price_reason") ?? "").slice(0, 300),
-    mayGoBelowFloor: can(user.role, "jobs.override"),
-  };
+  const priceText2 = { reason: String(form.get("price_reason") ?? "").slice(0, 300) };
 
   const result = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
@@ -41,6 +37,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return { ok: false as const, problems: ["This job is already sold. Changes after the sale come later."] };
     }
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
+    const rules = await getApprovalRules(tx);
+    const price = {
+      ...(priceCents === undefined ? {} : { priceCents }),
+      reason: priceText2.reason,
+      mayGoBelowFloor: rules.belowFloorRoles.includes(user.role),
+      repDiscount: { mode: rules.repDiscount, maxPct: rules.repDiscountMaxPct },
+    };
     const saved = await saveSelection(tx, {
       jobId: id,
       today: todayIn(tz?.time_zone ?? "America/Chicago"),

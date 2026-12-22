@@ -4023,3 +4023,12 @@ input.color {
   max-width: 460px;
   margin-top: 6px;
 }
+
+.role-boxes {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 12px;
+}
+.pct-input {
+  width: 72px;
+}

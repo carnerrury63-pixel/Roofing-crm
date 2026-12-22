@@ -83,7 +83,14 @@ export type PaymentInput = {
 export async function recordPayment(
   tx: TenantTx,
   input: PaymentInput,
-  options: { today: string; actorUserId?: string; mayRefund?: boolean; allowOverpay?: boolean },
+  options: {
+    today: string;
+    actorUserId?: string;
+    mayRefund?: boolean;
+    allowOverpay?: boolean;
+    /** The company's rule: an overpayment can be confirmed (default) or is never taken. */
+    overpayment?: "confirm" | "block";
+  },
 ): Promise<string[]> {
   const problems: string[] = [];
   if (!(input.kind in PAYMENT_KINDS)) problems.push("Pick what the payment is for.");
@@ -96,7 +103,7 @@ export async function recordPayment(
   }
   const refund = input.kind === "refund";
   const reference = input.reference.trim().slice(0, 80);
-  if (refund && !options.mayRefund) problems.push("Only an owner or manager can record a refund.");
+  if (refund && !options.mayRefund) problems.push("Your company doesn't let your role record refunds.");
   if (refund && reference.length < 3) problems.push("Say why the money went back (the reference box).");
   if (problems.length > 0) return problems;
   // Locking the job makes a double tap wait for the first save, so the checks below see it.
@@ -121,6 +128,11 @@ export async function recordPayment(
     )?.s ?? 0,
   );
   if (refund && cents > net) return [`A refund can't be more than the ${money(net)} received so far.`];
+  if (!refund && job.price_cents !== null && net + cents > job.price_cents && options.overpayment === "block") {
+    return [
+      `That's ${money(net + cents - job.price_cents)} more than the ${money(Math.max(0, job.price_cents - net))} still owed. Your company doesn't take overpayments; record only what's owed.`,
+    ];
+  }
   if (!refund && job.price_cents !== null && net + cents > job.price_cents && !options.allowOverpay) {
     const owed = Math.max(0, job.price_cents - net);
     return [

@@ -476,10 +476,12 @@ export function ChoicePanel({
   problems,
   soldPriceCents,
   canApproveBelowFloor,
+  repDiscount = { mode: "floor", maxPct: 0 },
 }: {
   jobId: string;
   soldPriceCents?: number | null;
   canApproveBelowFloor?: boolean;
+  repDiscount?: { mode: "none" | "percent" | "floor"; maxPct: number };
   quote: SavedQuote;
   colors: Record<string, ColorChoice[]>;
   selectedKey: string | null;
@@ -560,9 +562,22 @@ export function ChoicePanel({
             />
           </label>
           <p id="floor-hint" className="hint small">
-            Lowest without manager approval:{" "}
+            {canApproveBelowFloor
+              ? "Profit floor: "
+              : repDiscount.mode === "none"
+                ? "Discounts need an approver at your company. Profit floor: "
+                : "Lowest you can sell for: "}
             {quote.options
-              .map((o) => `${o.label} ${formatDollars(checkPrice(o, quote.settings, o.priceCents).floorPriceCents)}`)
+              .map((o) => {
+                const floor = checkPrice(o, quote.settings, o.priceCents).floorPriceCents;
+                const lowest =
+                  canApproveBelowFloor || repDiscount.mode === "none"
+                    ? floor
+                    : repDiscount.mode === "percent"
+                      ? Math.max(floor, Math.ceil((o.priceCents * (100 - repDiscount.maxPct)) / 100 / 100) * 100)
+                      : floor;
+                return `${o.label} ${formatDollars(lowest)}`;
+              })
               .join(" · ")}
           </p>
           {canApproveBelowFloor && (
@@ -708,6 +723,7 @@ export function PaymentsPanel({
   depositNeededCents,
   canRecord,
   canRefund = false,
+  overpayment = "confirm",
   problems,
   today,
   openForm = false,
@@ -719,6 +735,7 @@ export function PaymentsPanel({
   depositNeededCents: number | null;
   canRecord: boolean;
   canRefund?: boolean;
+  overpayment?: "confirm" | "block";
   problems: string[];
   today: string;
 }) {
@@ -834,9 +851,11 @@ export function PaymentsPanel({
               Check # or note <span className="hint">optional; for a refund, why</span>
               <input name="reference" maxLength={80} />
             </label>
-            <label className="check-line">
-              <input type="checkbox" name="overpay" value="1" /> They paid more than owed
-            </label>
+            {overpayment === "confirm" && (
+              <label className="check-line">
+                <input type="checkbox" name="overpay" value="1" /> They paid more than owed
+              </label>
+            )}
             <div className="form-actions">
               <button className="btn btn-primary btn-sm" type="submit">
                 Record payment

@@ -114,7 +114,7 @@ export async function addChangeOrder(
   if (!Number.isFinite(price) || price === 0 || Math.abs(price) > 100_000_000) {
     problems.push("Enter the price change, like 850 to add or -300 for a credit.");
   } else if (price < 0 && !options.mayCredit) {
-    problems.push("Only an owner or manager can give a credit.");
+    problems.push("Your company doesn't let your role give credits.");
   } else if (job.price + price < 0) {
     problems.push("A credit can't be more than the contract.");
   }

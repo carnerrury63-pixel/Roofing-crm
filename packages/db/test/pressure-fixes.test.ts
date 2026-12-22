@@ -112,7 +112,7 @@ describe("pressure-test fixes", () => {
     const pay = (
       kind: string,
       amount: string,
-      extra: { mayRefund?: boolean; allowOverpay?: boolean } = {},
+      extra: { mayRefund?: boolean; allowOverpay?: boolean; overpayment?: "confirm" | "block" } = {},
       reference = "x" + amount,
     ) =>
       db.withTenant(a.tenantId, (tx) =>
@@ -124,8 +124,11 @@ describe("pressure-test fixes", () => {
       );
     // The job is $10,000 with $3,000 already in (from the double-tap test above).
     expect((await pay("final", "7,500"))[0]).toMatch(/more than the \$7,000.00 still owed/);
+    expect((await pay("final", "7,500", { allowOverpay: true, overpayment: "block" }))[0]).toMatch(
+      /doesn't take overpayments/,
+    );
     expect(await pay("final", "7,500", { allowOverpay: true })).toEqual([]);
-    expect((await pay("refund", "500"))[0]).toMatch(/owner or manager/);
+    expect((await pay("refund", "500"))[0]).toMatch(/doesn.t let your role/);
     expect((await pay("refund", "11,000", { mayRefund: true }, "Overpaid by mistake"))[0]).toMatch(
       /can't be more than/,
     );

@@ -22,6 +22,7 @@ import {
   listOutbox,
   listRoomScans,
   listChangeOrders,
+  getApprovalRules,
   CHANGE_ORDER_STAGES,
 } from "@reroof/db";
 import {
@@ -122,6 +123,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     );
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
     const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
+    const rules = await getApprovalRules(tx);
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -158,6 +160,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       costing,
       payments,
       changeOrders,
+      rules,
       rooms,
     };
   });
@@ -177,6 +180,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crewRow,
     payments,
     changeOrders,
+    rules,
     field,
     invoice,
     status,
@@ -195,7 +199,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     .filter((s) => s !== "lost")
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
   const canLose = nextStages({ track: job.track, stage }).includes("lost");
-  const canOverride = can(user.role, "jobs.override");
+  const canOverride = rules.overrideRoles.includes(user.role);
 
   const parse = <T,>(text: string | undefined, fallback: T): T => {
     try {
@@ -372,33 +376,36 @@ export default async function JobPage({ params, searchParams }: Props) {
                             Enter the claim
                           </a>
                         )}
-                        {editable && canOverride && OVERRIDABLE_STAGES.has(to) && (
-                          <details className="override">
-                            <summary>Override (owner or manager)</summary>
-                            <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
-                              <input type="hidden" name="from" value={stage} />
-                              <input type="hidden" name="to" value={to} />
-                              <label>
-                                Why is it OK to skip this?
-                                <textarea
-                                  name="override"
-                                  required
-                                  minLength={OVERRIDE_REASON_MIN}
-                                  maxLength={300}
-                                  rows={2}
-                                  placeholder={
-                                    to === "closed"
-                                      ? "Example: Homeowner disputed $250; owner agreed to write it off."
-                                      : "Example: Financing approved; deposit comes with the first draw."
-                                  }
-                                />
-                              </label>
-                              <button className="btn btn-sm" type="submit">
-                                Move to {STAGE_LABELS[to]} anyway
-                              </button>
-                            </form>
-                          </details>
-                        )}
+                        {editable &&
+                          canOverride &&
+                          OVERRIDABLE_STAGES.has(to) &&
+                          rules.overridableStages.includes(to) && (
+                            <details className="override">
+                              <summary>Override (owner or manager)</summary>
+                              <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
+                                <input type="hidden" name="from" value={stage} />
+                                <input type="hidden" name="to" value={to} />
+                                <label>
+                                  Why is it OK to skip this?
+                                  <textarea
+                                    name="override"
+                                    required
+                                    minLength={OVERRIDE_REASON_MIN}
+                                    maxLength={300}
+                                    rows={2}
+                                    placeholder={
+                                      to === "closed"
+                                        ? "Example: Homeowner disputed $250; owner agreed to write it off."
+                                        : "Example: Financing approved; deposit comes with the first draw."
+                                    }
+                                  />
+                                </label>
+                                <button className="btn btn-sm" type="submit">
+                                  Move to {STAGE_LABELS[to]} anyway
+                                </button>
+                              </form>
+                            </details>
+                          )}
                       </>
                     )}
                   </div>
@@ -519,7 +526,8 @@ export default async function JobPage({ params, searchParams }: Props) {
             today={today}
             problems={selectionProblems}
             soldPriceCents={job.priceCents}
-            canApproveBelowFloor={can(user.role, "jobs.override")}
+            canApproveBelowFloor={rules.belowFloorRoles.includes(user.role)}
+            repDiscount={{ mode: rules.repDiscount, maxPct: rules.repDiscountMaxPct }}
           />
         )}
 
@@ -612,8 +620,11 @@ export default async function JobPage({ params, searchParams }: Props) {
             jobId={job.id}
             changeOrders={changeOrders}
             basePriceCents={job.basePriceCents}
-            canAdd={can(user.role, "quotes.create") && CHANGE_ORDER_STAGES.includes(stage)}
-            canCredit={can(user.role, "jobs.override") && CHANGE_ORDER_STAGES.includes(stage)}
+            canAdd={
+              (can(user.role, "quotes.create") || rules.creditRoles.includes(user.role)) &&
+              CHANGE_ORDER_STAGES.includes(stage)
+            }
+            canCredit={rules.creditRoles.includes(user.role) && CHANGE_ORDER_STAGES.includes(stage)}
             problems={parse<string[]>(query.cop, [])}
             today={today}
           />
@@ -630,7 +641,8 @@ export default async function JobPage({ params, searchParams }: Props) {
                 : null
             }
             canRecord={can(user.role, "books.edit")}
-            canRefund={can(user.role, "books.edit") && can(user.role, "jobs.override")}
+            canRefund={can(user.role, "books.edit") && rules.refundRoles.includes(user.role)}
+            overpayment={rules.overpayment}
             problems={parse<string[]>(query.pp, [])}
             today={today}
             openForm={

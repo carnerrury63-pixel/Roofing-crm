@@ -8,6 +8,9 @@
   "references": [
     {
       "path": "../pricing"
+    },
+    {
+      "path": "../workflow"
     }
   ]
 }

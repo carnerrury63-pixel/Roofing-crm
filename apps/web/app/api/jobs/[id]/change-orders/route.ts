@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { addChangeOrder, voidChangeOrder } from "@reroof/db";
+import { addChangeOrder, getApprovalRules, voidChangeOrder } from "@reroof/db";
 import { mayOpenJob, todayIn, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
@@ -11,7 +11,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
-  if (!can(user.role, "quotes.create")) return new NextResponse("Forbidden", { status: 403 });
+  if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
   if (!UUID.test(id)) return new NextResponse("Not found", { status: 404 });
   const f = await request.formData();
@@ -20,8 +20,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) {
       return ["That job wasn't found."];
     }
+    const rules = await getApprovalRules(tx);
+    const mayCredit = rules.creditRoles.includes(user.role);
+    // Adding work is selling (needs quoting); credits and voids follow the company's rule.
+    if (!can(user.role, "quotes.create") && !mayCredit) return ["Your role can't change the contract."];
+    if (t("action", 10) !== "void" && !can(user.role, "quotes.create") && !t("price", 20).trim().startsWith("-")) {
+      return ["Your role can give credits here but not add work. Ask a salesperson or manager."];
+    }
     if (t("action", 10) === "void") {
-      if (!can(user.role, "jobs.override")) return ["Only an owner or manager can void a change order."];
+      if (!mayCredit) {
+        return ["Your company doesn't let your role void change orders."];
+      }
       const co = t("change_order", 40);
       if (!UUID.test(co)) return ["Pick the change order."];
       const problem = await voidChangeOrder(tx, { jobId: id, changeOrderId: co, actorUserId: user.userId });
@@ -38,7 +47,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         cost: t("cost", 20),
         approvedOn: t("approved", 10),
       },
-      { today: todayIn(tz), actorUserId: user.userId, mayCredit: can(user.role, "jobs.override") },
+      {
+        today: todayIn(tz),
+        actorUserId: user.userId,
+        mayCredit,
+      },
     );
   });
   const url = new URL(`/jobs/${id}`, request.url);

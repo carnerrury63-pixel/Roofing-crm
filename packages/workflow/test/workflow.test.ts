@@ -13,7 +13,13 @@ import {
   type JobSnapshot,
   type Stage,
 } from "../src/index.js";
-import { claimMoney, isBackward, overrideProblem } from "../src/index.js";
+import {
+  claimMoney,
+  DEFAULT_APPROVAL_RULES,
+  isBackward,
+  normalizeApprovalRules,
+  overrideProblem,
+} from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
 const TODAY = "2027-01-10";
@@ -245,7 +251,7 @@ describe("manager overrides", () => {
     expect(overrideProblem({ allowed: true, to: "ready", reason })).toBeNull();
     expect(overrideProblem({ allowed: true, to: "closed", reason })).toBeNull();
     expect(overrideProblem({ allowed: true, to: "claim_filed", reason })).toBeNull();
-    expect(overrideProblem({ allowed: false, to: "ready", reason })).toMatch(/owner or manager/);
+    expect(overrideProblem({ allowed: false, to: "ready", reason })).toMatch(/doesn't let your role/);
     expect(overrideProblem({ allowed: true, to: "sold", reason })).toMatch(/can't be overridden/);
     expect(overrideProblem({ allowed: true, to: "scheduled", reason })).toMatch(/can't be overridden/);
     expect(overrideProblem({ allowed: true, to: "ready", reason: "   ok   " })).toMatch(/reason/);
@@ -365,5 +371,25 @@ describe("insurance claim money", () => {
       depreciationOutstandingCents: 0,
       homeownerOutstandingCents: 0,
     });
+  });
+});
+
+describe("company approval rules", () => {
+  it("keeps the owner in every list, drops unknown values, and limits overridable steps", () => {
+    const r = normalizeApprovalRules({
+      overrideRoles: ["manager", "hacker"],
+      refundRoles: [],
+      overridableStages: ["ready", "sold"] as never,
+      repDiscount: "percent",
+      repDiscountMaxPct: 80,
+    });
+    expect(r.overrideRoles).toEqual(["owner", "manager"]);
+    expect(r.refundRoles).toEqual(["owner"]);
+    expect(r.overridableStages).toEqual(["ready"]);
+    expect(r.repDiscountMaxPct).toBe(50);
+    expect(
+      overrideProblem({ allowed: true, to: "closed", reason: "Owner wrote off $40.", stages: r.overridableStages }),
+    ).toMatch(/can't be overridden/);
+    expect(normalizeApprovalRules(null)).toEqual(DEFAULT_APPROVAL_RULES);
   });
 });

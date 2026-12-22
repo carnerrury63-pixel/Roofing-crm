@@ -84,6 +84,13 @@ export default async function CompanySettingsPage({ searchParams }: Props) {
           restore: "pricing",
         },
         {
+          href: "/settings/approvals",
+          title: "Money and approval rules",
+          about: "Who can override steps, discount, approve under the floor, give credits and refunds",
+          show: manage,
+          restore: "approvals",
+        },
+        {
           href: "/onboarding/products",
           title: "Products",
           about: "The shingle lines you sell and their warranties",

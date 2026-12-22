@@ -1,6 +1,13 @@
 import "server-only";
 import { can } from "@reroof/auth";
-import { afterInvoiced, afterSold, cancelJobMessages, recordStageChange, type TenantTx } from "@reroof/db";
+import {
+  afterInvoiced,
+  afterSold,
+  cancelJobMessages,
+  getApprovalRules,
+  recordStageChange,
+  type TenantTx,
+} from "@reroof/db";
 import { canMove, nextStages, overrideProblem, type JobSnapshot, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn, UUID } from "./jobs";
 import type { WorkingUser } from "./server";
@@ -41,7 +48,13 @@ export async function moveJob(
     if (input.override === undefined) return { kind: "blocked", problems: check.problems };
     // Never past "can't go from X to Y": only the requirements of an allowed next step.
     if (!nextAllowed(loaded.snapshot, input.to)) return { kind: "blocked", problems: check.problems };
-    const problem = overrideProblem({ allowed: can(user.role, "jobs.override"), to: input.to, reason });
+    const rules = await getApprovalRules(tx);
+    const problem = overrideProblem({
+      allowed: rules.overrideRoles.includes(user.role),
+      to: input.to,
+      reason,
+      stages: rules.overridableStages,
+    });
     if (problem) return { kind: "blocked", problems: [...check.problems, problem] };
     warnings = [...check.warnings, ...check.problems.map((p) => `Overridden: ${p}`), `Override reason: ${reason}`];
     overridden = true;
