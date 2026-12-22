@@ -402,9 +402,12 @@ async function oneRun(runNo) {
     if (qp(r, 'dp')?.includes('no open install days')) {
       // Booked solid (in this test time never passes): the office adds a crew's worth of daily capacity.
       const cal = await q1('SELECT work_days, jobs_per_day, lead_days FROM install_calendar WHERE tenant_id = $1 AND division = $2', [co.tenantId, division]);
-      const cr = await sched.post('/api/calendar', { day: (cal?.work_days ?? [1, 2, 3, 4, 5]).map(String), per_day: String((cal?.jobs_per_day ?? 1) + 2), lead: String(cal?.lead_days ?? 3) });
-      assert(cr.location?.search.includes('m=saved'), 'could not raise daily capacity', decodeURIComponent(cr.location?.href ?? ''));
-      r = await sched.post(`/api/jobs/${jobId}/dates`, {}); cover('calendar_full');
+      if ((cal?.jobs_per_day ?? 1) < 50) {
+        const cr = await sched.post('/api/calendar', { day: (cal?.work_days ?? [1, 2, 3, 4, 5]).map(String), per_day: String(Math.min(50, (cal?.jobs_per_day ?? 1) + 2)), lead: String(cal?.lead_days ?? 3) });
+        assert(cr.location?.search.includes('m=saved'), 'could not raise daily capacity', decodeURIComponent(cr.location?.href ?? ''));
+        r = await sched.post(`/api/jobs/${jobId}/dates`, {});
+      }
+      cover('calendar_full');
       if (qp(r, 'dp')?.includes('no open install days')) {
         // At the 50-a-day limit: let time pass for jobs this test already finished (their installs move into the past).
         await q("UPDATE jobs SET install_date = install_date - 400 WHERE tenant_id = $1 AND stage = 'closed' AND install_date >= CURRENT_DATE", [co.tenantId]);

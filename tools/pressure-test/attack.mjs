@@ -122,6 +122,8 @@ for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/a
   check(`sales refused ${path.replace(/[0-9a-f-]{36}/, ':id')}`, res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.href });
 }
 // Sales trying to raise the team's seat count or make themselves owner through the team form.
+{ const h = await salesA.get('/home'); check('sales Home shows their own numbers', h.status === 200 && h.text.includes('Your numbers at a glance'), h.status);
+  const prodHome = await ownerA.get('/home'); check('Home opens for owners', prodHome.status === 200 && prodHome.text.includes('Your company at a glance'), prodHome.status); }
 { // A salesperson's commission page shows only their own jobs; they can't record or take back payments.
   const others = await q('SELECT DISTINCT c.name FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.sales_rep_id WHERE j.tenant_id = $1 AND u.email <> $2 AND j.job_number IS NOT NULL LIMIT 20', [A.tenantId, A.users.sales[0].email]);
   const page = await salesA.get('/commissions');

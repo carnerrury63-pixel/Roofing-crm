@@ -63,7 +63,7 @@ export function param(r, k) { return r.location?.searchParams.get(k) ?? null; }
 
 export async function login(c, email, password, tenant) {
   const r = await c.post('/api/auth/login', { email, password, ...(tenant ? { tenant } : {}) });
-  assert(r.status === 303 && r.location?.pathname === '/', `login failed for ${email}`, { status: r.status, loc: r.location?.href });
+  assert(r.status === 303 && r.location?.pathname === '/home', `login failed for ${email}`, { status: r.status, loc: r.location?.href });
   return r;
 }
 
