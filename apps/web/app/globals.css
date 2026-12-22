@@ -3940,3 +3940,22 @@ input.color {
     font-size: 20px;
   }
 }
+
+/* ---------- Manager override on a blocked step ---------- */
+.override {
+  margin-top: 8px;
+}
+.override summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.override-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 420px;
+}
+.override-form textarea {
+  width: 100%;
+}

@@ -32,7 +32,8 @@ export type Permission =
   | "users.manage" // invite, change roles, disable
   | "crew.manage" // invite crew members, set up crews
   | "tracking.view" // live map, routes and time on site
-  | "visits.check_in"; // clock in, check in and out at jobs (project managers)
+  | "visits.check_in" // clock in, check in and out at jobs (project managers)
+  | "jobs.override"; // push a job past a blocked step, with a written reason (owners and managers)
 
 const ALL: readonly Permission[] = [
   "jobs.view_all",
@@ -55,6 +56,7 @@ const ALL: readonly Permission[] = [
   "crew.manage",
   "tracking.view",
   "visits.check_in",
+  "jobs.override",
 ];
 
 const MATRIX: Record<Role, readonly Permission[]> = {

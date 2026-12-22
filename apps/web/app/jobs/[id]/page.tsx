@@ -33,6 +33,8 @@ import {
   STAGE_LABELS,
   type Milestone,
   type Stage,
+  OVERRIDABLE_STAGES,
+  OVERRIDE_REASON_MIN,
 } from "@reroof/workflow";
 import {
   ChoicePanel,
@@ -186,6 +188,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     .filter((s) => s !== "lost")
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
   const canLose = nextStages({ track: job.track, stage }).includes("lost");
+  const canOverride = can(user.role, "jobs.override");
 
   const parse = <T,>(text: string | undefined, fallback: T): T => {
     try {
@@ -219,6 +222,11 @@ export default async function JobPage({ params, searchParams }: Props) {
     >
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "overridden" && movedTo && (
+        <p className="notice notice-ok">
+          Moved to {movedTo} by override. The reason is saved in the job&apos;s history.
+        </p>
+      )}
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
@@ -346,6 +354,33 @@ export default async function JobPage({ params, searchParams }: Props) {
                           <a className="btn btn-sm btn-primary step-fix" href="#claim">
                             Enter the claim
                           </a>
+                        )}
+                        {editable && canOverride && OVERRIDABLE_STAGES.has(to) && (
+                          <details className="override">
+                            <summary>Override (owner or manager)</summary>
+                            <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
+                              <input type="hidden" name="from" value={stage} />
+                              <input type="hidden" name="to" value={to} />
+                              <label>
+                                Why is it OK to skip this?
+                                <textarea
+                                  name="override"
+                                  required
+                                  minLength={OVERRIDE_REASON_MIN}
+                                  maxLength={300}
+                                  rows={2}
+                                  placeholder={
+                                    to === "closed"
+                                      ? "Example: Homeowner disputed $250; owner agreed to write it off."
+                                      : "Example: Financing approved; deposit comes with the first draw."
+                                  }
+                                />
+                              </label>
+                              <button className="btn btn-sm" type="submit">
+                                Move to {STAGE_LABELS[to]} anyway
+                              </button>
+                            </form>
+                          </details>
                         )}
                       </>
                     )}

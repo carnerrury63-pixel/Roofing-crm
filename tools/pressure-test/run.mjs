@@ -230,7 +230,23 @@ async function oneRun(runNo) {
   // 7. Money in: deposit for retail; claim path for insurance.
   const books = await usersIn(by(['office', 'owner', 'manager']));
   const price = opt.priceCents;
-  if (track === 'retail') {
+  if (track === 'retail' && R.chance(0.08)) {
+    // Financing job: a manager moves it to Ready without the deposit, with a reason. A rep can't.
+    const mgrEmail = by(['manager', 'owner']);
+    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+      r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved, deposit later.' });
+      assert(qp(r, 'm') === 'blocked', 'a sales rep could override a blocked step'); cover('override_refused_rep');
+    }
+    const mgr = await usersIn(mgrEmail);
+    r = await mgr.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'short' });
+    assert(qp(r, 'm') === 'blocked', 'override without a real reason went through');
+    r = await mgr.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved; deposit comes with the first draw.' });
+    assert(qp(r, 'm') === 'overridden', 'manager override failed', decodeURIComponent(r.location?.href ?? ''));
+    const ev = await q1("SELECT warnings FROM stage_events WHERE job_id = $1 AND to_stage = 'ready' ORDER BY at DESC LIMIT 1", [jobId]);
+    assert(ev.warnings.some((w) => w.startsWith('Override reason: Financing approved')), 'override reason not kept on the job', ev);
+    const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action = 'job.override'", [jobId]);
+    assert(au.n === 1, 'override not in the audit log', au); cover('override');
+  } else if (track === 'retail') {
     r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready' });
     assert(qp(r, 'm') === 'blocked', 'Ready allowed before the deposit');
     const dep = Math.round(price * s.depositRate / 100) * 100;

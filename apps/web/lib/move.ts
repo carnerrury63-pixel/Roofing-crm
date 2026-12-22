@@ -1,7 +1,7 @@
 import "server-only";
 import { can } from "@reroof/auth";
 import { afterInvoiced, afterSold, cancelJobMessages, recordStageChange, type TenantTx } from "@reroof/db";
-import { canMove, type Stage } from "@reroof/workflow";
+import { canMove, nextStages, overrideProblem, type JobSnapshot, type Stage } from "@reroof/workflow";
 import { loadSnapshot, todayIn, UUID } from "./jobs";
 import type { WorkingUser } from "./server";
 
@@ -9,7 +9,7 @@ export type MoveOutcome =
   | { kind: "missing" }
   | { kind: "stale" }
   | { kind: "blocked"; problems: string[] }
-  | { kind: "moved"; warnings: string[] };
+  | { kind: "moved"; warnings: string[]; overridden?: boolean };
 
 /**
  * The one way a job changes stage: checks who's asking, re-reads the job, asks the gate,
@@ -18,7 +18,7 @@ export type MoveOutcome =
 export async function moveJob(
   tx: TenantTx,
   user: WorkingUser,
-  input: { jobId: string; from: string; to: Stage; appUrl: string },
+  input: { jobId: string; from: string; to: Stage; appUrl: string; override?: string },
 ): Promise<MoveOutcome> {
   if (!UUID.test(input.jobId)) return { kind: "missing" };
   // Lock the job first so two moves at once take turns: the second one then sees the new stage
@@ -33,12 +33,28 @@ export async function moveJob(
   if (loaded.snapshot.stage !== input.from) return { kind: "stale" };
   const today = todayIn(loaded.timeZone);
   const check = canMove(loaded.snapshot, input.to, loaded.settings, today);
-  if (!check.ok) return { kind: "blocked", problems: check.problems };
+  let warnings = check.warnings;
+  let overridden = false;
+  if (!check.ok) {
+    // A manager may push past some steps with a written reason; it's kept on the job's history.
+    const reason = (input.override ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
+    if (input.override === undefined) return { kind: "blocked", problems: check.problems };
+    // Never past "can't go from X to Y": only the requirements of an allowed next step.
+    if (!nextAllowed(loaded.snapshot, input.to)) return { kind: "blocked", problems: check.problems };
+    const problem = overrideProblem({ allowed: can(user.role, "jobs.override"), to: input.to, reason });
+    if (problem) return { kind: "blocked", problems: [...check.problems, problem] };
+    warnings = [...check.warnings, ...check.problems.map((p) => `Overridden: ${p}`), `Override reason: ${reason}`];
+    overridden = true;
+    await tx.query(
+      "INSERT INTO audit_log (actor_user_id, action, entity, entity_id, data) VALUES ($1, 'job.override', 'job', $2, $3)",
+      [user.userId, input.jobId, JSON.stringify({ from: input.from, to: input.to, skipped: check.problems, reason })],
+    );
+  }
   await recordStageChange(tx, {
     jobId: input.jobId,
     from: input.from,
     to: input.to,
-    warnings: check.warnings,
+    warnings,
     actorUserId: user.userId,
   });
   if (input.to === "sold") {
@@ -48,7 +64,7 @@ export async function moveJob(
   if (input.to === "invoiced") {
     await afterInvoiced(tx, { jobId: input.jobId, actorUserId: user.userId, today, appUrl: input.appUrl });
   }
-  return { kind: "moved", warnings: check.warnings };
+  return { kind: "moved", warnings, overridden };
 }
 
 /** Early stages that follow on their own once the work behind them is done. */
@@ -76,4 +92,8 @@ export async function catchUpStage(
     const result = await moveJob(tx, user, { jobId: input.jobId, from, to, appUrl: input.appUrl });
     if (result.kind !== "moved") return;
   }
+}
+
+function nextAllowed(job: JobSnapshot, to: Stage): boolean {
+  return nextStages(job).includes(to);
 }

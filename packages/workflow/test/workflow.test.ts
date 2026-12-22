@@ -13,6 +13,7 @@ import {
   type JobSnapshot,
   type Stage,
 } from "../src/index.js";
+import { overrideProblem } from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
 const TODAY = "2027-01-10";
@@ -235,5 +236,18 @@ describe("finishing a job", () => {
   it("insurance jobs can go through depreciation release before closing", () => {
     const ins = job({ track: "insurance", stage: "invoiced" });
     expect(nextStages(ins)).toEqual(["depreciation_release", "closed", "lost"]);
+  });
+});
+
+describe("manager overrides", () => {
+  it("lets owners and managers skip only the steps that allow it, with a real reason", () => {
+    const reason = "Financing approved; deposit comes with the first draw.";
+    expect(overrideProblem({ allowed: true, to: "ready", reason })).toBeNull();
+    expect(overrideProblem({ allowed: true, to: "closed", reason })).toBeNull();
+    expect(overrideProblem({ allowed: true, to: "claim_filed", reason })).toBeNull();
+    expect(overrideProblem({ allowed: false, to: "ready", reason })).toMatch(/owner or manager/);
+    expect(overrideProblem({ allowed: true, to: "sold", reason })).toMatch(/can't be overridden/);
+    expect(overrideProblem({ allowed: true, to: "scheduled", reason })).toMatch(/can't be overridden/);
+    expect(overrideProblem({ allowed: true, to: "ready", reason: "   ok   " })).toMatch(/reason/);
   });
 });

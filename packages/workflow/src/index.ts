@@ -300,3 +300,22 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
   }
   return { ok: problems.length === 0, problems, warnings };
 }
+
+/**
+ * Steps a manager may push a job past when the usual requirement isn't met, with a written reason:
+ * Ready without the full deposit, Claim filed before the claim details are in, Closed with a balance
+ * still owed (a write-off). Steps the system needs data for (Sold needs the chosen option for the
+ * order; Scheduled needs a crew and date) can't be overridden.
+ */
+export const OVERRIDABLE_STAGES: ReadonlySet<Stage> = new Set<Stage>(["ready", "claim_filed", "closed"]);
+export const OVERRIDE_REASON_MIN = 10;
+
+/** Why an override can't be used, in plain words; null when it may go ahead. */
+export function overrideProblem(input: { allowed: boolean; to: Stage; reason: string }): string | null {
+  if (!input.allowed) return "Only an owner or manager can override a step.";
+  if (!OVERRIDABLE_STAGES.has(input.to)) return `${STAGE_LABELS[input.to]} can't be overridden.`;
+  if (input.reason.trim().length < OVERRIDE_REASON_MIN) {
+    return `Write the reason for the override (at least ${OVERRIDE_REASON_MIN} characters).`;
+  }
+  return null;
+}
