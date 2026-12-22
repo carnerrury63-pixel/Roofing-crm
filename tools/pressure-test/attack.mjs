@@ -122,6 +122,18 @@ for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/a
   check(`sales refused ${path.replace(/[0-9a-f-]{36}/, ':id')}`, res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.href });
 }
 // Sales trying to raise the team's seat count or make themselves owner through the team form.
+{ // A salesperson's commission page shows only their own jobs; they can't record or take back payments.
+  const others = await q('SELECT DISTINCT c.name FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.sales_rep_id WHERE j.tenant_id = $1 AND u.email <> $2 AND j.job_number IS NOT NULL LIMIT 20', [A.tenantId, A.users.sales[0].email]);
+  const page = await salesA.get('/commissions');
+  check('sales sees My commissions', page.status === 200 && page.text.includes('My commissions'), page.status);
+  const leaked = others.filter((o) => o.name.length > 6 && page.text.includes(`> ${o.name}<`) );
+  check('sales commission page shows no one else\'s jobs', leaked.length === 0, leaked.map((o) => o.name));
+  const anyJob = await q1('SELECT id FROM jobs WHERE tenant_id = $1 AND job_number IS NOT NULL LIMIT 1', [A.tenantId]);
+  const pay = await salesA.post('/api/books', { job: anyJob.id, amount: '1', date: '2026-01-01', back: '/commissions' });
+  check('sales cannot record a commission payment', pay.status === 403, pay.status);
+  const tb = await salesA.post('/api/books', { job: anyJob.id, action: 'take_back', back: '/commissions' });
+  check('sales cannot take back commission', tb.status === 403, tb.status);
+  const crewPage = await ownerB.get('/commissions'); check('other company owner sees own commissions page only', crewPage.status === 200 && !crewPage.text.includes(A.users.sales[0].email), crewPage.status); }
 { const me = await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1", [A.users.sales[0].email]); check('sales still sales', me.role === 'sales', me); }
 
 // Crew: sign in by link, then try office routes and other jobs.

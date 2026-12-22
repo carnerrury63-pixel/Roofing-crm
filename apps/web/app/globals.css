@@ -5050,7 +5050,8 @@ button.job-check:hover {
 :root[data-theme="light"] .logo-on-dark {
   display: none !important;
 }
-.side-appearance {
+.side .side-appearance {
+  margin-top: 10px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -5060,4 +5061,35 @@ button.job-check:hover {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-strong);
+}
+
+/* Commission payouts */
+.pay-status {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+.pay-ready {
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+.pay-waiting {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.pay-paid {
+  color: var(--muted);
+}
+.pay-back {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+.payout-table td {
+  vertical-align: middle;
 }

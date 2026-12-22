@@ -15,6 +15,7 @@ type Section =
   | "photos"
   | "carriers"
   | "books"
+  | "commissions"
   | "divisionsettings"
   | "outbox"
   | "calendar"
@@ -167,10 +168,17 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
         </a>
-        {(can(user.role, "books.view") || canOutbox) && <p className="side-label">Office</p>}
+        {(can(user.role, "books.view") || canOutbox || can(user.role, "commissions.view_own")) && (
+          <p className="side-label">Office</p>
+        )}
         {can(user.role, "books.view") && (
           <a href="/books" aria-current={section === "books" ? "page" : undefined}>
             Books
+          </a>
+        )}
+        {(can(user.role, "books.view") || can(user.role, "commissions.view_own")) && (
+          <a href="/commissions" aria-current={section === "commissions" ? "page" : undefined}>
+            {can(user.role, "books.view") || can(user.role, "commissions.view_all") ? "Commissions" : "My commissions"}
           </a>
         )}
         {canOutbox && (
@@ -232,6 +240,9 @@ export function Shell({
             </ul>
           </>
         )}
+        <a className="side-appearance" href="/settings/appearance">
+          Appearance
+        </a>
         {PRODUCT_LOGO && PRODUCT_ICON && (
           <p className="side-product" title={PRODUCT_NAME}>
             <img src={PRODUCT_ICON} alt="" width={16} height={16} />
@@ -243,9 +254,6 @@ export function Shell({
             {user.name}
             <small>{ROLE_LABELS[user.role]}</small>
           </span>
-          <a className="side-appearance" href="/settings/appearance" title="Light or dark">
-            Appearance
-          </a>
           <form method="post" action="/api/auth/logout">
             <button className="link-btn" type="submit">
               Sign out

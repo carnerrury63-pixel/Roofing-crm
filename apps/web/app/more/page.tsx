@@ -46,6 +46,11 @@ export default async function MorePage() {
             <a href="/books">Books</a>
           </li>
         )}
+        {(can(user.role, "books.view") || can(user.role, "commissions.view_own")) && (
+          <li>
+            <a href="/commissions">{can(user.role, "books.view") ? "Commissions" : "My commissions"}</a>
+          </li>
+        )}
         {can(user.role, "schedule.manage") && (
           <li>
             <a href="/calendar">Install calendar</a>
