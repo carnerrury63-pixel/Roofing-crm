@@ -247,6 +247,29 @@ describe("change orders", () => {
     expect(d.stuck.map((x) => x.jobId)).toContain(stale);
     expect(d.stuck.map((x) => x.jobId)).not.toContain(jobId);
     expect(d.pipeline.reduce((s, p) => s + p.jobs, 0)).toBeGreaterThanOrEqual(2);
+    // Money owed reconciles with the records: contract price minus live payments, on every sold job.
+    const owedSql = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ owed: number; n: number }>(
+        `SELECT COALESCE(sum(GREATEST(0, j.price_cents - COALESCE(p.paid, 0))), 0)::int AS owed,
+                count(*) FILTER (WHERE j.price_cents - COALESCE(p.paid, 0) > 0)::int AS n
+           FROM jobs j LEFT JOIN (SELECT job_id, sum(amount_cents) paid FROM job_payments WHERE voided_at IS NULL GROUP BY job_id) p
+             ON p.job_id = j.id
+          WHERE j.job_number IS NOT NULL AND j.price_cents IS NOT NULL AND j.stage <> 'lost'`,
+      ),
+    );
+    expect(d.receivables.totalCents).toBe(owedSql?.owed);
+    expect(d.receivables.jobs).toBe(owedSql?.n);
+    expect(d.receivables.buckets.reduce((s, x) => s + x.cents, 0)).toBe(d.receivables.totalCents);
+    // The 12 months add up to the sales Books shows for the same months.
+    const twelve = await db.withTenant(a.tenantId, (tx) =>
+      booksSummary(tx, { from: `${d.months[0]!.month}-01`, to: `${d.months[11]!.month}-31` }),
+    );
+    expect(d.months.reduce((s, m) => s + m.soldCents, 0)).toBe(twelve.revenueCents);
+    // Filters narrow everything: no insurance jobs here, so the insurance view is empty.
+    const ins = await db.withTenant(a.tenantId, (tx) => dashboardSummary(tx, all, { track: "insurance" }));
+    expect(ins.books.jobs).toBe(0);
+    expect(ins.receivables.totalCents).toBe(0);
+    expect(d.sources.reduce((s, x) => s + x.leads, 0)).toBe(d.leads);
     // The other company sees none of it.
     const other = await db.withTenant(b.tenantId, (tx) => dashboardSummary(tx, all));
     expect(other.books.jobs).toBe(0);

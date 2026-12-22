@@ -60,6 +60,23 @@ Status per section. DONE = built, tested, live. Work goes top to bottom unless b
 | 18/19 | Performance and tests   | 1,000-run suites, load at 10 to 1,000 companies, heavy company                                  | Repeat at the end; backup and restore test                                                                                                                             |
 | 20    | Monitoring and backups  | None                                                                                            | Needs owner OK: error alerts and uptime service (free tiers exist). Backup restore test can be done now with a local copy                                              |
 
+## Subscriptions and integrations directive (Dec 22 2026; full text in docs/directive-subscriptions-integrations.md)
+
+Plans: Professional $299 / 15 full-access users, Growth $499 / 30, Enterprise $799 / 60, Corporate custom. Crews, subcontractors and homeowners don't count. Every plan gets the full roofing platform.
+
+| Phase | Item                                                                                                     | Status                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1     | Plans, user licensing (backend-enforced), deactivate to free a license                                   | IN PROGRESS                                                                          |
+| 1     | Platform admin dashboard: companies, plans, promos, MRR/ARR, users, usage, audit                         | TODO                                                                                 |
+| 1     | Stripe subscription billing (checkout, webhooks, upgrades, promos, failed payments, cancel)              | Build in test mode; BLOCKED for live on owner's Stripe account                       |
+| 1     | Migration wizard (CSV/Excel, JobNimbus, AccuLynx, Roofr exports): mapping, preview, duplicates, rollback | TODO. Owner said "no import yet" earlier on Dec 22; new directive puts it in phase 1 |
+| 2     | QuickBooks Online                                                                                        | Needs an Intuit developer account (free) and app review for production               |
+| 2     | Homeowner payments (Stripe Connect)                                                                      | Needs Stripe                                                                         |
+| 2     | Measurement import framework (EagleView, HOVER, GAF QuickMeasure, Roofr)                                 | File upload + manual now; APIs need partner approval                                 |
+| 3     | Supplier APIs (ABC, SRS, QXO)                                                                            | Need supplier partnerships; email PO stays the fallback                              |
+| 3     | Financing (GoodLeap, Upgrade, Service Finance, GreenSky)                                                 | Need lender approval; application links + manual status now                          |
+| 3     | Integrations page with honest status                                                                     | TODO                                                                                 |
+
 ## Required before beta (10 companies)
 
 | Item                                                                                                                                                                                                                                                                        | Directive § | Status                                                                                                                                                                                                                                                                   | Depends on                                               |
