@@ -26,6 +26,7 @@ import {
 } from "@reroof/db";
 import {
   canMove,
+  claimMoney,
   formatDollars,
   MILESTONE_LABELS,
   MILESTONES,
@@ -548,6 +549,18 @@ export default async function JobPage({ params, searchParams }: Props) {
           <ClaimPanel
             jobId={job.id}
             claim={insurance.claim}
+            money={
+              insurance.claim?.scopeTotalCents != null && job.priceCents !== null
+                ? claimMoney({
+                    scopeCents: insurance.claim.scopeTotalCents,
+                    supplementsCents: insurance.claim.supplementCents ?? 0,
+                    depreciationCents: insurance.claim.depreciationCents ?? 0,
+                    deductibleCents: insurance.claim.deductibleCents ?? 0,
+                    contractCents: job.priceCents,
+                    payments: payments.filter((p) => !p.voided),
+                  })
+                : null
+            }
             carriers={insurance.carriers}
             certificate={insurance.certificate}
             certificateProblems={insurance.certificateProblems}

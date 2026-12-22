@@ -332,3 +332,74 @@ const STAGE_ORDER = Object.keys(STAGE_LABELS) as Stage[];
 export function isBackward(from: Stage, to: Stage): boolean {
   return to !== "lost" && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(from);
 }
+
+/** Where an insurance job's money stands, split the way carriers and homeowners think about it. */
+export type ClaimMoney = {
+  /** Scope (replacement cost) plus approved supplements. */
+  approvedCents: number;
+  /** Actual cash value: approved minus held depreciation. */
+  acvCents: number;
+  /** What the carrier should send first: actual cash value minus the deductible. */
+  firstCheckCents: number;
+  depreciationCents: number;
+  deductibleCents: number;
+  /** Work in the contract beyond the claim (upgrades), which the homeowner pays. */
+  upgradesCents: number;
+  /** What the homeowner owes in all: the deductible plus upgrades. */
+  homeownerShareCents: number;
+  insurancePaidCents: number;
+  homeownerPaidCents: number;
+  /** First check still to come from the carrier. */
+  firstCheckOutstandingCents: number;
+  /** Held depreciation still to be released by the carrier. */
+  depreciationOutstandingCents: number;
+  homeownerOutstandingCents: number;
+};
+
+/**
+ * The claim's money from what's on file. Insurance-check payments count toward the carrier
+ * (first check, then depreciation); everything else is the homeowner's. Refunds come off the homeowner.
+ */
+export function claimMoney(input: {
+  scopeCents: number;
+  supplementsCents: number;
+  depreciationCents: number;
+  deductibleCents: number;
+  contractCents: number;
+  payments: { kind: string; amountCents: number }[];
+}): ClaimMoney {
+  const approved = input.scopeCents + input.supplementsCents;
+  const acv = approved - input.depreciationCents;
+  const firstCheck = Math.max(0, acv - input.deductibleCents);
+  const upgrades = Math.max(0, input.contractCents - approved);
+  const sum = (keep: (kind: string) => boolean) =>
+    input.payments.filter((p) => keep(p.kind)).reduce((s, p) => s + p.amountCents, 0);
+  const refunds = -sum((k) => k === "refund");
+  // A refund returns money to whoever paid too much: first any carrier overpayment, then the homeowner.
+  const carrierExpected = approved - input.deductibleCents;
+  const carrierIn = sum((k) => k === "insurance");
+  const backToCarrier = Math.min(refunds, Math.max(0, carrierIn - carrierExpected));
+  const insurancePaid = carrierIn - backToCarrier;
+  const homeownerPaid = sum((k) => k !== "insurance" && k !== "refund") - (refunds - backToCarrier);
+  // The homeowner's share can't be more than what the carrier won't pay (a credit can make the contract smaller than the claim).
+  const homeownerShare = Math.max(0, Math.min(input.deductibleCents + upgrades, input.contractCents - carrierExpected));
+  // Nothing shows as still to come once the contract is paid in full.
+  const balance = Math.max(0, input.contractCents - insurancePaid - homeownerPaid);
+  return {
+    approvedCents: approved,
+    acvCents: acv,
+    firstCheckCents: firstCheck,
+    depreciationCents: input.depreciationCents,
+    deductibleCents: input.deductibleCents,
+    upgradesCents: upgrades,
+    homeownerShareCents: homeownerShare,
+    insurancePaidCents: insurancePaid,
+    homeownerPaidCents: homeownerPaid,
+    firstCheckOutstandingCents: Math.min(balance, Math.max(0, firstCheck - insurancePaid)),
+    depreciationOutstandingCents: Math.min(
+      balance,
+      Math.max(0, input.depreciationCents - Math.max(0, insurancePaid - firstCheck)),
+    ),
+    homeownerOutstandingCents: Math.min(balance, Math.max(0, homeownerShare - homeownerPaid)),
+  };
+}

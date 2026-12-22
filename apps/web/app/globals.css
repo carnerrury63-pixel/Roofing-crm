@@ -3979,3 +3979,10 @@ input.color {
   gap: 8px;
   flex-direction: row;
 }
+
+/* ---------- Insurance claim money ---------- */
+.claim-money {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}

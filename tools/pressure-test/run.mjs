@@ -253,6 +253,7 @@ async function oneRun(runNo) {
 
   // 7. Money in: deposit for retail; claim path for insurance.
   const books = await usersIn(by(['office', 'owner', 'manager']));
+  let claimVals = null;
   let price = sell.price;
   if (track === 'retail' && R.chance(0.08)) {
     // Financing job: a manager moves it to Ready without the deposit, with a reason. A rep can't.
@@ -299,8 +300,11 @@ async function oneRun(runNo) {
       ?? await q1('SELECT id FROM insurance_carriers WHERE tenant_id = $1 LIMIT 1', [co.tenantId]);
     r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'claim_filed' });
     assert(qp(r, 'm') === 'blocked', 'Claim filed allowed without a claim number');
-    const scope = Math.round(price * R.dec(0.8, 1.1, 2) / 100) * 100;
-    r = await sales.post(`/api/jobs/${jobId}/claim`, { action: 'save', carrier: carrier.id, claim: `CLM-${runNo}-${R.int(100, 999)}`, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), adjuster: 'Sim Adjuster', adjuster_email: 'adj@carrier.example.test', adjuster_phone: '6155551234', scope: (scope / 100).toFixed(2), deductible: R.pick(['1000', '2500', '1,000.00']), depreciation: R.pick(['', '1500.50', '0']) });
+    // The carrier's numbers: scope plus supplements is usually the contract (sometimes less: the homeowner pays the upgrades).
+    const supp = R.chance(0.3) ? R.int(4, 30) * 5000 : 0;
+    const approved = R.chance(0.8) ? price : price - R.int(2, 20) * 5000;
+    claimVals = { scope: approved - supp, supp, ded: R.pick([100000, 250000]), dep: R.chance(0.8) ? Math.round(price * 0.15 / 100) * 100 : 0 };
+    r = await sales.post(`/api/jobs/${jobId}/claim`, { action: 'save', carrier: carrier.id, claim: `CLM-${runNo}-${R.int(100, 999)}`, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), adjuster: 'Sim Adjuster', adjuster_email: 'adj@carrier.example.test', adjuster_phone: '6155551234', scope: (claimVals.scope / 100).toFixed(2), supplements: supp ? (supp / 100).toFixed(2) : '', deductible: (claimVals.ded / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }), depreciation: (claimVals.dep / 100).toFixed(2) });
     assert(qp(r, 'm') === 'claim_saved', 'claim not saved', decodeURIComponent(r.location?.href ?? ''));
     for (const [from, to] of [['sold', 'claim_filed'], ...(R.chance(0.5) ? [['claim_filed', 'adjuster_meeting'], ['adjuster_meeting', 'scope_received']] : [['claim_filed', 'scope_received']]), ...(R.chance(0.3) ? [['scope_received', 'supplement'], ['supplement', 'ready']] : [['scope_received', 'ready']])]) {
       r = await sales.post(`/api/jobs/${jobId}/move`, { from, to });
@@ -483,10 +487,20 @@ async function oneRun(runNo) {
   if (track === 'retail' || price > 0) assert(qp(r, 'm') === 'blocked', 'closed with money still owed');
   const paidSoFar = (await q1('SELECT COALESCE(sum(amount_cents),0)::int s FROM job_payments WHERE job_id = $1 AND voided_at IS NULL', [jobId])).s;
   const due = price - paidSoFar;
-  const parts = track === 'insurance' ? [['insurance', 'insurance_check', due]] : [['final', R.pick(['check', 'ach', 'financing']), due]];
+  let parts = [['final', R.pick(['check', 'ach', 'financing']), due]];
+  if (track === 'insurance') {
+    // Independent claim math: first check = scope + supplements - depreciation - deductible; homeowner = deductible + upgrades.
+    const approvedTotal = claimVals.scope + claimVals.supp;
+    const firstCheck = approvedTotal - claimVals.dep - claimVals.ded;
+    const upgrades = Math.max(0, price - approvedTotal);
+    parts = price >= approvedTotal && paidSoFar === 0 && firstCheck > 0
+      ? [['insurance', 'insurance_check', firstCheck], ['deductible', 'check', claimVals.ded], ...(upgrades ? [['final', 'check', upgrades]] : []), ...(claimVals.dep ? [['insurance', 'insurance_check', claimVals.dep]] : [])]
+      : [['insurance', 'insurance_check', due]];
+    cover('claim_money');
+  }
   const overpay = R.chance(0.06) ? 5000 : 0;
-  for (const [kind, method, cents] of parts) {
-    if (overpay) { // the homeowner pays $50 too much: refused until confirmed, then closing waits for the refund
+  for (const [pi, [kind, method, cents]] of parts.entries()) {
+    if (overpay && pi === parts.length - 1) { // the homeowner pays $50 too much: refused until confirmed, then closing waits for the refund
       r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
       assert(qp(r, 'pp')?.includes('more than'), 'an overpayment went in without confirming', decodeURIComponent(r.location?.href ?? ''));
       r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}`, overpay: '1' });
@@ -510,6 +524,10 @@ async function oneRun(runNo) {
     r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'depreciation_release', to: 'closed' });
   } else r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'closed' });
   assert(qp(r, 'm') === 'moved', 'close refused after full payment', decodeURIComponent(r.location?.href ?? ''));
+  if (track === 'insurance' && claimVals) {
+    const page = (await closer.get(`/jobs/${jobId}`)).text.replace(/<!-- -->/g, '');
+    for (const want of ['First check: received', 'Depreciation: released', 'Homeowner: paid']) assert(page.includes(want), `claim money not settled on the job page: ${want}`);
+  }
 
   // 12. Final books for the job: independent profit-and-loss check.
   const fin = await q1(`SELECT j.stage, j.price_cents,

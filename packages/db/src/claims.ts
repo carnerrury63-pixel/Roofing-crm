@@ -76,6 +76,8 @@ export type Claim = {
   scopeTotalCents: number | null;
   deductibleCents: number | null;
   depreciationCents: number | null;
+  /** Approved supplements on top of the scope. */
+  supplementCents: number | null;
 };
 
 export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | null> {
@@ -92,10 +94,11 @@ export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | nul
     scope_total_cents: number | null;
     deductible_cents: number | null;
     depreciation_cents: number | null;
+    supplement_cents: number | null;
   }>(
     `SELECT c.carrier_id, k.name AS carrier_name, k.claims_email, c.claim_number, c.policy_number,
             c.date_of_loss::text AS date_of_loss, c.adjuster_name, c.adjuster_email, c.adjuster_phone,
-            c.scope_total_cents, c.deductible_cents, c.depreciation_cents
+            c.scope_total_cents, c.deductible_cents, c.depreciation_cents, c.supplement_cents
        FROM job_claims c LEFT JOIN insurance_carriers k ON k.id = c.carrier_id WHERE c.job_id = $1`,
     [jobId],
   );
@@ -113,6 +116,7 @@ export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | nul
     scopeTotalCents: r.scope_total_cents,
     deductibleCents: r.deductible_cents,
     depreciationCents: r.depreciation_cents,
+    supplementCents: r.supplement_cents,
   };
 }
 
@@ -127,6 +131,8 @@ export type ClaimInput = {
   scopeTotal: string;
   deductible: string;
   depreciation: string;
+  /** Approved supplements; blank leaves it empty. */
+  supplements?: string;
 };
 
 /** Saves the claim details for an insurance job. Returns problems in plain words. */
@@ -158,6 +164,10 @@ export async function saveClaim(
   const scope = parseMoney(input.scopeTotal);
   const deductible = parseMoney(input.deductible);
   const depreciation = parseMoney(input.depreciation);
+  const supplements = parseMoney(input.supplements ?? "");
+  if (Number.isNaN(supplements) || (supplements !== null && supplements > 100_000_000)) {
+    problems.push("Enter approved supplements like 1,500.00.");
+  }
   if (Number.isNaN(scope) || (scope !== null && scope > 100_000_000))
     problems.push("Enter the scope total like 18,450.00.");
   if (Number.isNaN(deductible) || (deductible !== null && deductible > 10_000_000)) {
@@ -166,20 +176,27 @@ export async function saveClaim(
   if (Number.isNaN(depreciation) || (depreciation !== null && depreciation > 100_000_000)) {
     problems.push("Enter the held depreciation like 3,200.00.");
   }
-  if (scope !== null && depreciation !== null && !Number.isNaN(scope) && depreciation > scope) {
-    problems.push("Held depreciation can't be more than the scope total.");
+  if (
+    scope !== null &&
+    depreciation !== null &&
+    !Number.isNaN(scope) &&
+    depreciation > scope + (supplements !== null && !Number.isNaN(supplements) ? supplements : 0)
+  ) {
+    problems.push("Held depreciation can't be more than the scope plus supplements.");
   }
   if (problems.length) return problems;
   await tx.query(
     `INSERT INTO job_claims (job_id, carrier_id, claim_number, policy_number, date_of_loss, adjuster_name,
-       adjuster_email, adjuster_phone, scope_total_cents, deductible_cents, depreciation_cents, updated_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       adjuster_email, adjuster_phone, scope_total_cents, deductible_cents, depreciation_cents, updated_by,
+       supplement_cents)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      ON CONFLICT (tenant_id, job_id) DO UPDATE SET
        carrier_id = EXCLUDED.carrier_id, claim_number = EXCLUDED.claim_number, policy_number = EXCLUDED.policy_number,
        date_of_loss = EXCLUDED.date_of_loss, adjuster_name = EXCLUDED.adjuster_name,
        adjuster_email = EXCLUDED.adjuster_email, adjuster_phone = EXCLUDED.adjuster_phone,
        scope_total_cents = EXCLUDED.scope_total_cents, deductible_cents = EXCLUDED.deductible_cents,
-       depreciation_cents = EXCLUDED.depreciation_cents, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+       depreciation_cents = EXCLUDED.depreciation_cents, supplement_cents = EXCLUDED.supplement_cents,
+       updated_by = EXCLUDED.updated_by, updated_at = now()`,
     [
       jobId,
       carrierId,
@@ -193,6 +210,7 @@ export async function saveClaim(
       deductible,
       depreciation,
       options.actorUserId ?? null,
+      supplements,
     ],
   );
   await tx.query(

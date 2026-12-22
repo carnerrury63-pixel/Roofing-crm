@@ -91,6 +91,20 @@ describe("claims", () => {
     ]);
   });
 
+  it("keeps approved supplements, and checks depreciation against scope plus supplements", async () => {
+    const bad = await db.withTenant(a.tenantId, (tx) =>
+      saveClaim(tx, jobId, claim({ supplements: "x" }), { today: TODAY }),
+    );
+    expect(bad).toEqual(["Enter approved supplements like 1,500.00."]);
+    // Depreciation over the scope alone is fine once supplements cover it.
+    const ok = await db.withTenant(a.tenantId, (tx) =>
+      saveClaim(tx, jobId, claim({ depreciation: "19,000", supplements: "1,500" }), { today: TODAY }),
+    );
+    expect(ok).toEqual([]);
+    expect(await db.withTenant(a.tenantId, (tx) => getClaim(tx, jobId))).toMatchObject({ supplementCents: 150_000 });
+    await db.withTenant(a.tenantId, (tx) => saveClaim(tx, jobId, claim(), { today: TODAY }));
+  });
+
   it("makes the certificate only once the job is complete", async () => {
     const early = await db.withTenant(a.tenantId, (tx) => createCertificate(tx, { jobId, today: TODAY }));
     expect(early).toEqual({ ok: false, problems: ["Move the job to Complete first."] });

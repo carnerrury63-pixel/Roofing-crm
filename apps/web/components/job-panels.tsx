@@ -10,7 +10,7 @@ import type {
   SavedQuote,
 } from "@reroof/db";
 import { checkPrice } from "@reroof/pricing";
-import { formatDollars } from "@reroof/workflow";
+import { formatDollars, type ClaimMoney } from "@reroof/workflow";
 
 const FIELDS = [
   { key: "squares", label: "Roof area", unit: "squares", hint: "1 square = 100 sq ft", required: true },
@@ -1204,6 +1204,7 @@ export function ClaimPanel({
   canEdit,
   problems,
   saved,
+  money = null,
 }: {
   jobId: string;
   claim: {
@@ -1217,7 +1218,9 @@ export function ClaimPanel({
     scopeTotalCents: number | null;
     deductibleCents: number | null;
     depreciationCents: number | null;
+    supplementCents?: number | null;
   } | null;
+  money?: ClaimMoney | null;
   carriers: { id: string; name: string; claimsEmail: string | null }[];
   certificate: {
     claimNumber: string;
@@ -1238,6 +1241,57 @@ export function ClaimPanel({
         {claim?.claimNumber && <span className="muted small">Claim {claim.claimNumber}</span>}
       </div>
       {saved && <p className="notice notice-ok">{saved}</p>}
+      {money && (
+        <div className="claim-money">
+          <table className="lines">
+            <tbody>
+              <tr>
+                <td>Approved claim (scope + supplements)</td>
+                <td className="num mono">{formatDollars(money.approvedCents)}</td>
+              </tr>
+              <tr>
+                <td>Held depreciation</td>
+                <td className="num mono">−{formatDollars(money.depreciationCents)}</td>
+              </tr>
+              <tr>
+                <td>Actual cash value</td>
+                <td className="num mono">{formatDollars(money.acvCents)}</td>
+              </tr>
+              <tr>
+                <td>First check from the carrier (ACV − deductible)</td>
+                <td className="num mono">{formatDollars(money.firstCheckCents)}</td>
+              </tr>
+              <tr>
+                <td>Homeowner pays (deductible{money.upgradesCents > 0 ? " + upgrades" : ""})</td>
+                <td className="num mono">{formatDollars(money.homeownerShareCents)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <ul className="tight small">
+            <li className={money.firstCheckOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              First check:{" "}
+              {money.firstCheckOutstandingCents === 0
+                ? "received"
+                : `${formatDollars(money.firstCheckOutstandingCents)} to come`}
+            </li>
+            <li className={money.depreciationOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              Depreciation:{" "}
+              {money.depreciationOutstandingCents === 0
+                ? "released"
+                : `${formatDollars(money.depreciationOutstandingCents)} to be released after completion`}
+            </li>
+            <li className={money.homeownerOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              Homeowner:{" "}
+              {money.homeownerOutstandingCents === 0
+                ? "paid"
+                : `${formatDollars(money.homeownerOutstandingCents)} still owed`}
+            </li>
+          </ul>
+          <p className="hint small">
+            Record carrier checks as &ldquo;Insurance check&rdquo; under Payments so they count here.
+          </p>
+        </div>
+      )}
       {problems.length > 0 && (
         <div className="notice notice-error" role="alert">
           <ul className="tight">
@@ -1328,6 +1382,19 @@ export function ClaimPanel({
               inputMode="decimal"
               maxLength={14}
               defaultValue={centsText(claim?.depreciationCents ?? null)}
+              disabled={!canEdit}
+            />
+            <span className="unit">$</span>
+          </span>
+        </label>
+        <label>
+          Approved supplements
+          <span className="unit-input">
+            <input
+              name="supplements"
+              inputMode="decimal"
+              maxLength={14}
+              defaultValue={centsText(claim?.supplementCents ?? null)}
               disabled={!canEdit}
             />
             <span className="unit">$</span>
