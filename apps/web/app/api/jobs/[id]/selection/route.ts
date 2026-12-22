@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { COLOR_ROLES, saveSelection, type ColorRole } from "@reroof/db";
-import { mayOpenJob, todayIn } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { loadSnapshot, mayOpenJob, todayIn } from "@/lib/jobs";
+import { catchUpStage, moveJob } from "@/lib/move";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +30,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return { ok: false as const, problems: ["This job is already sold. Changes after the sale come later."] };
     }
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
-    return saveSelection(tx, {
+    const saved = await saveSelection(tx, {
       jobId: id,
       today: todayIn(tz?.time_zone ?? "America/Chicago"),
       selection: { optionKey, colors, signedOn: signedRaw === "" ? null : signedRaw },
       actorUserId: user.userId,
     });
+    if (saved.ok) {
+      // The homeowner has seen the options and picked one, so the job is at least Presented.
+      const url = appUrl(request);
+      await catchUpStage(tx, user, { jobId: id, appUrl: url });
+      const now = await loadSnapshot(tx, id);
+      if (now?.snapshot.stage === "measured") {
+        await moveJob(tx, user, { jobId: id, from: "measured", to: "presented", appUrl: url });
+      }
+    }
+    return saved;
   });
   if (result === null) return new NextResponse("Not found", { status: 404 });
   // From the slideshow, go back to its last slide; from the job page, to the choice box.

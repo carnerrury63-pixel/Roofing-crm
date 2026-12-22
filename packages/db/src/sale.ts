@@ -92,6 +92,7 @@ export async function saveSelection(
     const field = option.materialLines.find((l) => l.role === "field");
     if (field) colors.field = field.itemNumber;
   }
+  if (!colors.field && !input.selection.colors.field) problems.push("Pick the shingle color first.");
   const signedOn = input.selection.signedOn;
   if (signedOn !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn) || signedOn > input.today)) {
     problems.push("The signed date can't be in the future.");

@@ -2,7 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createDatabase, type Database, type Division, type TenantTx } from "@reroof/db";
-import { readSession, type SessionUser } from "@reroof/auth";
+import { readSession, setSessionDivision, type SessionUser } from "@reroof/auth";
 import { resolveBranding, type Branding } from "@reroof/theme";
 
 export const SESSION_COOKIE = "session";
@@ -62,9 +62,28 @@ export async function requireSignedIn(): Promise<SessionUser> {
 export async function requireUser(): Promise<WorkingUser> {
   const user = await requireSignedIn();
   if (user.role === "crew") redirect("/crew");
-  if (!isWorking(user)) redirect(user.divisions.length === 0 ? "/divisions?none=1" : "/divisions");
-  return user;
+  if (isWorking(user)) return user;
+  if (user.divisions.length === 0) redirect("/divisions?none=1");
+  // Skip the picker when there's only one side, or go back to the side used last time.
+  const last = (await cookies()).get(LAST_DIVISION_COOKIE)?.value;
+  const pick =
+    user.divisions.length === 1
+      ? user.divisions[0]?.division
+      : user.divisions.find((d) => d.division === last)?.division;
+  if (pick === undefined) redirect("/divisions");
+  await setSessionDivision(db(), user, pick);
+  return { ...user, division: pick };
 }
+
+/** Remembers the side (Roofing or Restoration) last worked in, so sign-in goes straight there. */
+export const LAST_DIVISION_COOKIE = "last_division";
+export const LAST_DIVISION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 60 * 60 * 24 * 365,
+};
 
 /**
  * The only way screens read or write division data: one transaction limited to the

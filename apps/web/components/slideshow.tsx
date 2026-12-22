@@ -90,7 +90,7 @@ const ROOF_PARTS = [
   ["Underlayment", "A water-resistant layer over the decking: the backup that keeps wind-driven rain off the wood."],
   [
     "Ice and water shield",
-    "A self-sealing membrane where water collects most: eaves and valleys. It seals around nails.",
+    "A self-sealing membrane where water collects most, like valleys and around pipes. It seals around nails.",
   ],
   ["Flashing", "Metal where the roof meets a wall or chimney, turning water away from the joint."],
   [

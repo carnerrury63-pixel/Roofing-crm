@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { setSessionDivision } from "@reroof/auth";
 import { isDivision } from "@reroof/db";
-import { currentUser, db, safeNext, sameOrigin } from "@/lib/server";
+import {
+  currentUser,
+  db,
+  LAST_DIVISION_COOKIE,
+  LAST_DIVISION_COOKIE_OPTIONS,
+  safeNext,
+  sameOrigin,
+} from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,5 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.redirect(new URL("/divisions?e=denied", request.url), 303);
   }
   await setSessionDivision(db(), user, division);
-  return NextResponse.redirect(new URL(next, request.url), 303);
+  const response = NextResponse.redirect(new URL(next, request.url), 303);
+  response.cookies.set(LAST_DIVISION_COOKIE, division, LAST_DIVISION_COOKIE_OPTIONS);
+  return response;
 }
