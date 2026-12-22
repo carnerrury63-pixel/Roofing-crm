@@ -81,9 +81,12 @@ export default async function InvoicePage({ params }: Props) {
             {view.payments.map((p, i) => (
               <tr key={i} className="inv-paid">
                 <td>
-                  {p.kind} received {longDate(p.receivedOn)}
+                  {p.kind} {p.amountCents < 0 ? "sent" : "received"} {longDate(p.receivedOn)}
                 </td>
-                <td>−{formatDollars(p.amountCents)}</td>
+                <td>
+                  {p.amountCents < 0 ? "+" : "−"}
+                  {formatDollars(Math.abs(p.amountCents))}
+                </td>
               </tr>
             ))}
             <tr className="inv-total">

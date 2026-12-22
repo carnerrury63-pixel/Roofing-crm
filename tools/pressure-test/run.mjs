@@ -12,7 +12,7 @@ const ck = existsSync(CK) ? JSON.parse(readFileSync(CK, 'utf8')) : { totalRuns: 
 const { password: PW, companies } = JSON.parse(readFileSync(`${STATE}/companies.json`, 'utf8'));
 const started = Date.now();
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCjRRRXzZ9mFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//9k=', 'base64');
-const PNG = Buffer.from(readFileSync(`${STATE}/sig.b64`, 'utf8'), 'base64');
+const PNG = readFileSync(new URL('./fixtures/signature.png', import.meta.url));
 const file = (bytes, type, name) => new File([bytes], name, { type });
 
 const sessions = new Map(); // email -> Client
@@ -24,6 +24,14 @@ async function as(email, tenant) {
 async function inDivision(c, division) {
   const r = await c.post('/api/division', { division, next: '/' });
   assert(r.status === 303 && !r.location.search.includes('denied'), 'division switch denied', { division, loc: r.location?.href });
+}
+const DEFAULT_RULES = { overrideRoles: ['owner', 'manager'], overridableStages: ['ready', 'claim_filed', 'closed'], repDiscount: 'floor', repDiscountMaxPct: 10, belowFloorRoles: ['owner', 'manager'], creditRoles: ['owner', 'manager'], refundRoles: ['owner', 'manager'], overpayment: 'confirm' };
+async function rulesOf(tenantId) {
+  const row = await q1('SELECT approval_rules FROM tenant_settings WHERE tenant_id = $1', [tenantId]);
+  return { ...DEFAULT_RULES, ...(row?.approval_rules ?? {}) };
+}
+async function roleOf(email, tenantId) {
+  return (await q1('SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2', [email, tenantId])).role;
 }
 const cover = (k) => { ck.coverage[k] = (ck.coverage[k] ?? 0) + 1; };
 const ok303 = (r, path) => r.status === 303 && (path ? r.location.pathname.startsWith(path) : true);
@@ -94,6 +102,8 @@ async function oneRun(runNo) {
   };
   const usersIn = async (email) => { const c = await as(email, co.slug); await inDivision(c, division); return c; };
   const ctx = { company: co.slug, division, steps: [] };
+  const rules = await rulesOf(co.tenantId);
+  const byRoles = (roles) => { const ok = roles.filter((r) => r !== 'sales'); return by(ok.length ? ok : ['owner']); };
   const step = (s) => ctx.steps.push(s);
   const track = division === 'restoration' ? R.pick(['insurance', 'insurance', 'retail']) : R.pick(['retail', 'retail', 'insurance']);
   const endLost = R.chance(0.08);
@@ -201,11 +211,41 @@ async function oneRun(runNo) {
     assert(qp(r, 'sp'), 'contract signed in the future was accepted'); cover('future_signed_date');
   }
   const color = colorRows.length ? R.pick(colorRows).item_number : '';
-  r = await sales.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
+  // Selling price: usually the quote; sometimes a discount within the floor; sometimes a manager-approved price under it.
+  const share = s.marginBasis === 'stacked' ? s.commissionRate + s.overrideRate : 0;
+  const marginAt = (p) => (s.marginBasis === 'stacked' ? p - opt.directCents - Math.round(p * s.commissionRate) - Math.round(p * s.overrideRate) : p - opt.directCents) / p;
+  let floorPrice = Math.round(Math.ceil(opt.directCents / (1 - share - s.gpFloor)) / 100) * 100;
+  while (marginAt(floorPrice) + 1e-9 < s.gpFloor) floorPrice += 100;
+  let sellPrice = opt.priceCents; let sellBy = sales; let extra = {};
+  const sellerRole = await roleOf(salesEmail, co.tenantId);
+  const sellerApproves = rules.belowFloorRoles.includes(sellerRole);
+  // The lowest the seller may go on their own, by the company's rule.
+  const pctLowest = Math.ceil((opt.priceCents * (100 - rules.repDiscountMaxPct)) / 100 / 100) * 100;
+  const ownLowest = sellerApproves ? 0 : rules.repDiscount === 'none' ? opt.priceCents : rules.repDiscount === 'percent' ? Math.max(floorPrice, pctLowest) : floorPrice;
+  const roll = R.next();
+  if (roll < 0.12 && ownLowest < opt.priceCents && floorPrice < opt.priceCents) { // a discount the seller may give on their own
+    const low = Math.max(ownLowest, floorPrice);
+    sellPrice = low + Math.round(R.next() * (opt.priceCents - low) / 100) * 100;
+    extra = { price: (sellPrice / 100).toLocaleString('en-US') }; cover(`discount_${rules.repDiscount}`);
+  } else if (roll < 0.17) { // past what the seller may give: refused, then someone the company allows approves it
+    sellPrice = Math.max(100, Math.min(floorPrice, ownLowest || floorPrice) - 100 * R.int(1, 20));
+    if (!sellerApproves) {
+      r = await sales.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, price: (sellPrice / 100).toFixed(2), ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
+      assert(qp(r, 'sp'), 'a seller went past the company\'s discount rule', decodeURIComponent(r.location?.href ?? '')); cover('discount_refused_by_rule');
+    }
+    sellBy = await usersIn(byRoles(rules.belowFloorRoles));
+    extra = { price: `$${(sellPrice / 100).toFixed(2)}`, price_reason: 'Matching a competitor bid; owner approved.' }; cover('below_floor_approved');
+  }
+  r = await sellBy.post(`/api/jobs/${jobId}/selection`, { option: opt.key, signed, ...extra, ...(color ? { [`color_${opt.key}_field`]: color } : {}) });
   assert(ok303(r) && qp(r, 'm') === 'chosen', 'selection not saved', decodeURIComponent(r.location?.href ?? ''));
-  j = await q1('SELECT stage, price_cents, selected_option_key FROM jobs WHERE id = $1', [jobId]);
+  j = await q1('SELECT stage, price_cents, selected_option_key, sold_terms FROM jobs WHERE id = $1', [jobId]);
   assert(j.stage === 'presented', 'not Presented after the choice', j);
-  assert(j.price_cents === opt.priceCents && j.selected_option_key === opt.key, 'contract price is not the chosen option price', { job: j.price_cents, opt: opt.priceCents });
+  assert(j.price_cents === sellPrice && j.selected_option_key === opt.key, 'contract price is not the agreed price', { job: j.price_cents, want: sellPrice });
+  const sell = { price: sellPrice, commission: sellPrice === opt.priceCents ? opt.commissionCents : Math.round(sellPrice * s.commissionRate), override: sellPrice === opt.priceCents ? opt.overrideCents : Math.round(sellPrice * s.overrideRate) };
+  if (sellPrice !== opt.priceCents) {
+    assert(j.sold_terms?.commissionCents === sell.commission && j.sold_terms?.overrideCents === sell.override, 'discounted commission wrong', { terms: j.sold_terms, want: sell });
+    assert(j.sold_terms.belowFloor === (marginAt(sellPrice) + 1e-9 < s.gpFloor), 'floor flag wrong', j.sold_terms);
+  }
   if (endLost && lostAt === 'presented') return await loseJob(sales, jobId, 'presented', ctx);
 
   // 6. Wrong order and stale moves are refused; then Sold, sometimes from two tabs at once.
@@ -229,8 +269,30 @@ async function oneRun(runNo) {
 
   // 7. Money in: deposit for retail; claim path for insurance.
   const books = await usersIn(by(['office', 'owner', 'manager']));
-  const price = opt.priceCents;
-  if (track === 'retail') {
+  let claimVals = null;
+  let price = sell.price;
+  if (track === 'retail' && R.chance(0.08) && rules.overridableStages.includes('ready')) {
+    // Financing job: someone the company allows moves it to Ready without the deposit, with a reason. Others can't.
+    const mgrEmail = byRoles(rules.overrideRoles);
+    if (!rules.overrideRoles.includes(await roleOf(salesEmail, co.tenantId))) {
+      r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved, deposit later.' });
+      assert(qp(r, 'm') === 'blocked', 'a sales rep could override a blocked step'); cover('override_refused_rep');
+    }
+    const mgr = await usersIn(mgrEmail);
+    r = await mgr.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'short' });
+    assert(qp(r, 'm') === 'blocked', 'override without a real reason went through');
+    r = await mgr.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved; deposit comes with the first draw.' });
+    assert(qp(r, 'm') === 'overridden', 'manager override failed', decodeURIComponent(r.location?.href ?? ''));
+    const ev = await q1("SELECT warnings FROM stage_events WHERE job_id = $1 AND to_stage = 'ready' ORDER BY at DESC LIMIT 1", [jobId]);
+    assert(ev.warnings.some((w) => w.startsWith('Override reason: Financing approved')), 'override reason not kept on the job', ev);
+    const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action = 'job.override'", [jobId]);
+    assert(au.n === 1, 'override not in the audit log', au); cover('override');
+  } else if (track === 'retail') {
+    if (!rules.overridableStages.includes('ready') && R.chance(0.15)) { // this company doesn't allow it, not even the owner
+      const own = await usersIn(co.users.owner[0].email);
+      r = await own.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready', override: 'Financing approved; deposit comes later.' });
+      assert(qp(r, 'm') === 'blocked', 'override went through on a step the company does not allow'); cover('override_step_not_allowed');
+    }
     r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready' });
     assert(qp(r, 'm') === 'blocked', 'Ready allowed before the deposit');
     const dep = Math.round(price * s.depositRate / 100) * 100;
@@ -259,8 +321,11 @@ async function oneRun(runNo) {
       ?? await q1('SELECT id FROM insurance_carriers WHERE tenant_id = $1 LIMIT 1', [co.tenantId]);
     r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'claim_filed' });
     assert(qp(r, 'm') === 'blocked', 'Claim filed allowed without a claim number');
-    const scope = Math.round(price * R.dec(0.8, 1.1, 2) / 100) * 100;
-    r = await sales.post(`/api/jobs/${jobId}/claim`, { action: 'save', carrier: carrier.id, claim: `CLM-${runNo}-${R.int(100, 999)}`, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), adjuster: 'Sim Adjuster', adjuster_email: 'adj@carrier.example.test', adjuster_phone: '6155551234', scope: (scope / 100).toFixed(2), deductible: R.pick(['1000', '2500', '1,000.00']), depreciation: R.pick(['', '1500.50', '0']) });
+    // The carrier's numbers: scope plus supplements is usually the contract (sometimes less: the homeowner pays the upgrades).
+    const supp = R.chance(0.3) ? R.int(4, 30) * 5000 : 0;
+    const approved = R.chance(0.8) ? price : price - R.int(2, 20) * 5000;
+    claimVals = { scope: approved - supp, supp, ded: R.pick([100000, 250000]), dep: R.chance(0.8) ? Math.round(price * 0.15 / 100) * 100 : 0 };
+    r = await sales.post(`/api/jobs/${jobId}/claim`, { action: 'save', carrier: carrier.id, claim: `CLM-${runNo}-${R.int(100, 999)}`, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), adjuster: 'Sim Adjuster', adjuster_email: 'adj@carrier.example.test', adjuster_phone: '6155551234', scope: (claimVals.scope / 100).toFixed(2), supplements: supp ? (supp / 100).toFixed(2) : '', deductible: (claimVals.ded / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }), depreciation: (claimVals.dep / 100).toFixed(2) });
     assert(qp(r, 'm') === 'claim_saved', 'claim not saved', decodeURIComponent(r.location?.href ?? ''));
     for (const [from, to] of [['sold', 'claim_filed'], ...(R.chance(0.5) ? [['claim_filed', 'adjuster_meeting'], ['adjuster_meeting', 'scope_received']] : [['claim_filed', 'scope_received']]), ...(R.chance(0.3) ? [['scope_received', 'supplement'], ['supplement', 'ready']] : [['scope_received', 'ready']])]) {
       r = await sales.post(`/api/jobs/${jobId}/move`, { from, to });
@@ -315,6 +380,29 @@ async function oneRun(runNo) {
     cover('weather_reschedule');
   }
   step('scheduled');
+
+  // Change orders mid-job: extra work the homeowner approves; sometimes a manager's credit; a rep's credit is refused.
+  let coCost = 0;
+  if (R.chance(0.2)) {
+    const add = R.int(2, 40) * 2500; const cost = Math.round(add * R.dec(0.3, 0.6, 2));
+    r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: `Replace ${R.int(2, 12)} sheets of decking`, price: (add / 100).toFixed(2), cost: (cost / 100).toFixed(2), approved: todayChicago() });
+    assert(qp(r, 'm') === 'co_added', 'change order not added', decodeURIComponent(r.location?.href ?? ''));
+    sell.price += add; sell.commission += Math.round(add * s.commissionRate); sell.override += Math.round(add * s.overrideRate); coCost += cost;
+    if (!rules.creditRoles.includes(await roleOf(salesEmail, co.tenantId))) {
+      r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
+      assert(qp(r, 'cop')?.includes("doesn't let your role"), 'someone outside the credit list gave a credit', decodeURIComponent(r.location?.href ?? '')); cover('co_credit_refused_by_rule');
+    }
+    if (R.chance(0.4)) {
+      const mgr = await usersIn(byRoles(rules.creditRoles));
+      r = await mgr.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
+      assert(qp(r, 'm') === 'co_added', 'manager credit failed', decodeURIComponent(r.location?.href ?? ''));
+      sell.price -= 15000; sell.commission += Math.round(-15000 * s.commissionRate); sell.override += Math.round(-15000 * s.overrideRate); cover('co_credit');
+    }
+    const jp = await q1('SELECT price_cents FROM jobs WHERE id = $1', [jobId]);
+    assert(jp.price_cents === sell.price, 'contract price after change orders wrong', { app: jp.price_cents, want: sell.price });
+    cover('change_order');
+  }
+  price = sell.price;
 
   // 9. Crew on their phones: one-time link, steps checked off; can't open someone else's job.
   const crewBoss = await usersIn(by(['production', 'owner', 'manager']));
@@ -420,10 +508,42 @@ async function oneRun(runNo) {
   if (track === 'retail' || price > 0) assert(qp(r, 'm') === 'blocked', 'closed with money still owed');
   const paidSoFar = (await q1('SELECT COALESCE(sum(amount_cents),0)::int s FROM job_payments WHERE job_id = $1 AND voided_at IS NULL', [jobId])).s;
   const due = price - paidSoFar;
-  const parts = track === 'insurance' ? [['insurance', 'insurance_check', due]] : [['final', R.pick(['check', 'ach', 'financing']), due]];
-  for (const [kind, method, cents] of parts) {
-    r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+  let parts = [['final', R.pick(['check', 'ach', 'financing']), due]];
+  if (track === 'insurance') {
+    // Independent claim math: first check = scope + supplements - depreciation - deductible; homeowner = deductible + upgrades.
+    const approvedTotal = claimVals.scope + claimVals.supp;
+    const firstCheck = approvedTotal - claimVals.dep - claimVals.ded;
+    const upgrades = Math.max(0, price - approvedTotal);
+    parts = price >= approvedTotal && paidSoFar === 0 && firstCheck > 0
+      ? [['insurance', 'insurance_check', firstCheck], ['deductible', 'check', claimVals.ded], ...(upgrades ? [['final', 'check', upgrades]] : []), ...(claimVals.dep ? [['insurance', 'insurance_check', claimVals.dep]] : [])]
+      : [['insurance', 'insurance_check', due]];
+    cover('claim_money');
+  }
+  const overpay = R.chance(0.06) ? 5000 : 0;
+  for (const [pi, [kind, method, cents]] of parts.entries()) {
+    if (overpay && pi === parts.length - 1) { // the homeowner pays $50 too much: refused until confirmed (or never, by company rule)
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+      assert(qp(r, 'pp')?.includes('more than'), 'an overpayment went in without confirming', decodeURIComponent(r.location?.href ?? ''));
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: ((cents + overpay) / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}`, overpay: '1' });
+      if (rules.overpayment === 'block') {
+        assert(qp(r, 'pp')?.includes("doesn't take overpayments"), 'an overpayment went in at a company that blocks them', decodeURIComponent(r.location?.href ?? ''));
+        r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+        cover('overpay_blocked_by_rule');
+      }
+    } else {
+      r = await books.post(`/api/jobs/${jobId}/payments`, { kind, method, amount: (cents / 100).toFixed(2), received: todayChicago(), reference: `Final ${runNo}` });
+    }
     assert(qp(r, 'm') === 'paid', 'final payment refused', decodeURIComponent(r.location?.href ?? ''));
+  }
+  if (overpay && rules.overpayment === 'confirm') {
+    r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'closed' });
+    assert(qp(r, 'm') === 'blocked' && decodeURIComponent(r.location.search).includes('refund'), 'closed with an unrefunded overpayment', decodeURIComponent(r.location?.href ?? ''));
+    const refunder = byRoles(rules.refundRoles.filter((x) => ['owner', 'manager', 'office'].includes(x)));
+    const mgr = await usersIn(refunder);
+    r = await mgr.post(`/api/jobs/${jobId}/payments`, { kind: 'refund', method: 'check', amount: '50.00', received: todayChicago(), reference: 'Returned overpayment' });
+    assert(qp(r, 'm') === 'paid', 'refund refused', decodeURIComponent(r.location?.href ?? ''));
+    const au = await q1("SELECT count(*)::int n FROM audit_log WHERE entity_id = $1 AND action IN ('payment.refund', 'payment.overpaid')", [jobId]);
+    assert(au.n === 2, 'overpayment/refund not in the audit log', au); cover('overpay_refund');
   }
   if (track === 'insurance' && R.chance(0.4)) {
     r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'depreciation_release' });
@@ -431,6 +551,10 @@ async function oneRun(runNo) {
     r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'depreciation_release', to: 'closed' });
   } else r = await closer.post(`/api/jobs/${jobId}/move`, { from: 'invoiced', to: 'closed' });
   assert(qp(r, 'm') === 'moved', 'close refused after full payment', decodeURIComponent(r.location?.href ?? ''));
+  if (track === 'insurance' && claimVals) {
+    const page = (await closer.get(`/jobs/${jobId}`)).text.replace(/<!-- -->/g, '');
+    for (const want of ['First check: received', 'Depreciation: released', 'Homeowner: paid']) assert(page.includes(want), `claim money not settled on the job page: ${want}`);
+  }
 
   // 12. Final books for the job: independent profit-and-loss check.
   const fin = await q1(`SELECT j.stage, j.price_cents,
@@ -448,7 +572,7 @@ async function oneRun(runNo) {
   assert(ip.status === 200 && ip.text.includes('$0.00'), 'invoice page balance wrong', ip.status);
   // Commission: pay it once (double tap sometimes), overpaying is refused.
   const hasRep = (await q1('SELECT sales_rep_id FROM jobs WHERE id = $1', [jobId])).sales_rep_id !== null;
-  const comm = hasRep ? opt.commissionCents : 0;
+  const comm = hasRep ? sell.commission : 0;
   if (!hasRep) {
     const nr = await books.post('/api/books', { job: jobId, amount: '10.00', date: todayChicago(), back: '/books' });
     assert(qp(nr, 'e')?.includes('no salesperson'), 'commission paid on a job with no salesperson'); cover('commission_no_rep');
@@ -471,7 +595,7 @@ async function oneRun(runNo) {
   const cells = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, ''));
   const head = csv.split('\n')[0].split(',');
   const col = (name) => Math.round(Number(cells[head.indexOf(name)]) * 100);
-  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + opt.commissionCents + opt.overrideCents;
+  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + coCost + sell.commission + sell.override;
   assert(col('Contract') === price, 'books contract wrong', { app: col('Contract'), want: price });
   assert(col('Costs') === expCosts, 'books costs wrong', { app: col('Costs'), want: expCosts });
   assert(col('Profit') === price - expCosts, 'books profit wrong', { app: col('Profit'), want: price - expCosts });

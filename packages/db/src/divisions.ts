@@ -1,5 +1,5 @@
 import type { Database, Division, PlatformTx, TenantTx } from "./tenant-db.js";
-import { DIVISION_LABELS, isDivision } from "./tenant-db.js";
+import { DIVISION_LABELS, divisionEnabled, isDivision } from "./tenant-db.js";
 
 /**
  * Turning a division on, and deciding who can use it, are owner-level actions.
@@ -143,11 +143,12 @@ export type DivisionInfo = { division: Division; label: string };
 
 /** The divisions a contractor has turned on, in display order. */
 export async function activeDivisions(tx: TenantTx | PlatformTx, tenantId: string): Promise<DivisionInfo[]> {
-  return tx.query<DivisionInfo>(
+  const rows = await tx.query<DivisionInfo>(
     `SELECT division, label FROM tenant_divisions
       WHERE tenant_id = $1 AND active ORDER BY sort_order, division`,
     [tenantId],
   );
+  return rows.filter((d) => divisionEnabled(d.division));
 }
 
 export type DivisionSearchResult = {
@@ -204,7 +205,7 @@ export async function divisionAccess(db: Database, tenantId: string): Promise<Di
       "SELECT division, label, active FROM tenant_divisions WHERE tenant_id = $1",
       [tenantId],
     );
-    const divisions = (["roofing", "restoration"] as const).map((d) => {
+    const divisions = (["roofing", "restoration"] as const).filter(divisionEnabled).map((d) => {
       const row = on.find((r) => r.division === d);
       return { division: d, label: row?.label ?? DIVISION_LABELS[d], active: row?.active ?? false };
     });

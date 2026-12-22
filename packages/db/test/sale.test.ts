@@ -15,6 +15,7 @@ import {
   loadSampleCatalog,
   parseMeasurementForm,
   recordStageChange,
+  jobCosting,
   saveSelection,
   type Database,
 } from "../src/index.js";
@@ -174,5 +175,92 @@ describe("ridge cap color", () => {
       tx.one<{ selections: Record<string, string> }>("SELECT selections FROM jobs WHERE id = $1", [jobId]),
     );
     expect(row?.selections).toEqual({ field: "02MLHLXAWW", hipRidge: "04MLHR12WW" });
+  });
+
+  it("sells at a different price: commission follows it, the floor needs a manager and a reason", async () => {
+    const jobId = await quotedJob(a.tenantId, a.ownerId);
+    const pick = (price: { priceCents?: number; reason: string; mayGoBelowFloor: boolean }) =>
+      db.withTenant(a.tenantId, (tx) =>
+        saveSelection(tx, {
+          jobId,
+          today: TODAY,
+          selection: { optionKey: "highlander", colors: { field: "02MLHLXAWW" }, signedOn: TODAY },
+          actorUserId: a.ownerId,
+          price,
+        }),
+      );
+    const quoted = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{
+        options: { key: string; priceCents: number; directCents: number; commissionCents: number }[];
+        settings: { commissionRate: number; gpFloor: number };
+      }>("SELECT options, settings FROM quotes WHERE job_id = $1", [jobId]),
+    );
+    const opt = quoted?.options.find((o) => o.key === "highlander");
+    if (!opt || !quoted) throw new Error("fixture");
+    // A little off the quote, still above the floor: anyone who can sell may do it.
+    const smaller = opt.priceCents - 50_000;
+    expect(await pick({ priceCents: smaller, reason: "", mayGoBelowFloor: false })).toEqual({ ok: true });
+    let job = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ price_cents: number; sold_terms: { commissionCents: number; belowFloor: boolean } }>(
+        "SELECT price_cents, sold_terms FROM jobs WHERE id = $1",
+        [jobId],
+      ),
+    );
+    expect(job?.price_cents).toBe(smaller);
+    expect(job?.sold_terms.commissionCents).toBe(Math.round(smaller * quoted.settings.commissionRate));
+    expect(job?.sold_terms.belowFloor).toBe(false);
+    const costing = await db.withTenant(a.tenantId, (tx) => jobCosting(tx, jobId));
+    expect(costing?.commissionCents).toBe(Math.round(smaller * quoted.settings.commissionRate));
+    // Far under the floor: a rep is refused; a manager needs a reason, then it's kept with who approved it.
+    const cheap = Math.round((opt.directCents * 1.05) / 100) * 100;
+    const rep = await pick({ priceCents: cheap, reason: "", mayGoBelowFloor: false });
+    expect(rep.ok).toBe(false);
+    expect(rep.ok ? "" : rep.problems[0]).toMatch(/profit floor/);
+    const noReason = await pick({ priceCents: cheap, reason: "ok", mayGoBelowFloor: true });
+    expect(noReason.ok ? "" : noReason.problems[0]).toMatch(/Write why/);
+    expect(
+      await pick({ priceCents: cheap, reason: "Matching a competitor bid; owner approved.", mayGoBelowFloor: true }),
+    ).toEqual({ ok: true });
+    job = await db.withTenant(a.tenantId, (tx) =>
+      tx.one("SELECT price_cents, sold_terms FROM jobs WHERE id = $1", [jobId]),
+    );
+    expect(job?.sold_terms).toMatchObject({ belowFloor: true, approvedBy: a.ownerId, listPriceCents: opt.priceCents });
+    // Back to the quoted price clears the terms; nonsense prices are refused.
+    expect(await pick({ reason: "", mayGoBelowFloor: false })).toEqual({ ok: true });
+    job = await db.withTenant(a.tenantId, (tx) =>
+      tx.one("SELECT price_cents, sold_terms FROM jobs WHERE id = $1", [jobId]),
+    );
+    expect(job).toMatchObject({ price_cents: opt.priceCents, sold_terms: null });
+    for (const bad of [-100, 0, opt.priceCents * 4, 12.5]) {
+      expect((await pick({ priceCents: bad, reason: "x", mayGoBelowFloor: true })).ok).toBe(false);
+    }
+  });
+
+  it("follows the company's discount rule: none, or up to a set percent", async () => {
+    const jobId = await quotedJob(a.tenantId, a.ownerId);
+    const opt = (
+      await db.withTenant(a.tenantId, (tx) =>
+        tx.one<{ options: { key: string; priceCents: number }[] }>("SELECT options FROM quotes WHERE job_id = $1", [
+          jobId,
+        ]),
+      )
+    )?.options.find((o) => o.key === "highlander");
+    if (!opt) throw new Error("fixture");
+    const pick = (priceCents: number, mode: "none" | "percent" | "floor", maxPct = 0) =>
+      db.withTenant(a.tenantId, (tx) =>
+        saveSelection(tx, {
+          jobId,
+          today: TODAY,
+          selection: { optionKey: "highlander", colors: { field: "02MLHLXAWW" }, signedOn: TODAY },
+          price: { priceCents, reason: "", mayGoBelowFloor: false, repDiscount: { mode, maxPct } },
+        }),
+      );
+    const off = (pct: number) => Math.ceil((opt.priceCents * (100 - pct)) / 100 / 100) * 100;
+    const none = await pick(off(1), "none");
+    expect(none.ok ? "" : none.problems[0]).toMatch(/doesn't let your role discount/);
+    expect(await pick(off(5), "percent", 5)).toEqual({ ok: true });
+    const tooMuch = await pick(off(8), "percent", 5);
+    expect(tooMuch.ok ? "" : tooMuch.problems[0]).toMatch(/up to 5% off/);
+    expect(await pick(opt.priceCents + 10_000, "none")).toEqual({ ok: true });
   });
 });

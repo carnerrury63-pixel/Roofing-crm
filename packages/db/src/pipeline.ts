@@ -1,3 +1,4 @@
+import type { SoldTerms } from "./sale.js";
 import type { TenantTx } from "./tenant-db.js";
 
 export type PipelineJob = {
@@ -117,6 +118,10 @@ export type JobDetail = PipelineJob & {
   source: string;
   salesRepId: string | null;
   createdAt: Date;
+  /** Set when the job sold at a price other than the quote. */
+  soldTerms: SoldTerms | null;
+  /** The price it sold at, before change orders. */
+  basePriceCents: number | null;
 };
 
 export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | null> {
@@ -130,9 +135,11 @@ export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | n
       source: string;
       sales_rep_id: string | null;
       created_at: Date;
+      sold_terms: SoldTerms | null;
+      base_price_cents: number | null;
     }
   >(
-    `SELECT q.*, c.email, c.phone, c.locale, p.zip, j.source, j.sales_rep_id, j.customer_id, j.created_at
+    `SELECT q.*, c.email, c.phone, c.locale, p.zip, j.source, j.sales_rep_id, j.customer_id, j.created_at, j.sold_terms, j.base_price_cents
        FROM (${SELECT_JOB} WHERE j.id = $1) q
        JOIN jobs j ON j.id = q.id
        JOIN customers c ON c.id = j.customer_id
@@ -150,6 +157,8 @@ export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | n
     source: row.source,
     salesRepId: row.sales_rep_id,
     createdAt: row.created_at,
+    soldTerms: row.sold_terms,
+    basePriceCents: row.base_price_cents,
   };
 }
 

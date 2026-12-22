@@ -561,3 +561,55 @@ export function pricingProblems(s: PricingSettings): string[] {
   }
   return p;
 }
+
+/** What selling an option at a different price does to commission, override and profit. */
+export type PriceCheck = {
+  priceCents: number;
+  listPriceCents: number;
+  commissionCents: number;
+  overrideCents: number;
+  gpCents: number;
+  /** Profit share the floor is measured on (after commission and override when stacked). */
+  marginRate: number;
+  /** The lowest whole-dollar price that still meets the profit floor. */
+  floorPriceCents: number;
+  belowFloor: boolean;
+};
+
+type MarginSettings = Pick<PricingSettings, "commissionRate" | "overrideRate" | "gpFloor" | "marginBasis">;
+
+function marginAt(directCents: number, priceCents: number, s: MarginSettings): number {
+  const commission = Math.round(priceCents * s.commissionRate);
+  const override = Math.round(priceCents * s.overrideRate);
+  const kept =
+    s.marginBasis === "stacked" ? priceCents - directCents - commission - override : priceCents - directCents;
+  return kept / priceCents;
+}
+
+/**
+ * Checks a selling price for a quoted option against the quote's own frozen settings. Commission and
+ * override follow the price; the floor price is the cheapest whole dollar that keeps the floor margin.
+ */
+export function checkPrice(
+  option: Pick<OptionQuote, "directCents" | "priceCents">,
+  settings: MarginSettings,
+  priceCents: number,
+): PriceCheck {
+  if (!Number.isInteger(priceCents) || priceCents <= 0) throw new PricingError("The price has to be more than zero.");
+  const share = settings.marginBasis === "stacked" ? settings.commissionRate + settings.overrideRate : 0;
+  let floor = roundToDollar(Math.ceil(option.directCents / (1 - share - settings.gpFloor)));
+  while (marginAt(option.directCents, floor, settings) + 1e-9 < settings.gpFloor) floor += 100;
+  while (floor > 100 && marginAt(option.directCents, floor - 100, settings) + 1e-9 >= settings.gpFloor) floor -= 100;
+  const commissionCents = Math.round(priceCents * settings.commissionRate);
+  const overrideCents = Math.round(priceCents * settings.overrideRate);
+  return {
+    priceCents,
+    listPriceCents: option.priceCents,
+    commissionCents,
+    overrideCents,
+    gpCents: priceCents - option.directCents - commissionCents - overrideCents,
+    marginRate: marginAt(option.directCents, priceCents, settings),
+    floorPriceCents: floor,
+    belowFloor: marginAt(option.directCents, priceCents, settings) + 1e-9 < settings.gpFloor,
+  };
+}

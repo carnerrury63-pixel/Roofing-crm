@@ -39,6 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           scopeTotal: t("scope", 20),
           deductible: t("deductible", 20),
           depreciation: t("depreciation", 20),
+          supplements: t("supplements", 20),
         },
         { today, actorUserId: user.userId },
       );

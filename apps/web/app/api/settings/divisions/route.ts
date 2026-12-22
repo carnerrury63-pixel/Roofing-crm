@@ -4,6 +4,7 @@ import {
   disableDivision,
   enableDivision,
   grantDivision,
+  divisionEnabled,
   isDivision,
   revokeDivision,
   setCrossDivisionSearch,
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   };
   const base = { tenantId: user.tenantId, actorUserId: user.userId };
   try {
+    if (action === "on" && isDivision(division) && !divisionEnabled(division)) {
+      return back({ e: JSON.stringify(["That side of the business isn't available yet."]) });
+    }
     if (action === "on" && isDivision(division)) {
       await enableDivision(db(), { ...base, division });
       // Stay in the division you were working in, instead of being asked to pick one.

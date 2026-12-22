@@ -3940,3 +3940,95 @@ input.color {
     font-size: 20px;
   }
 }
+
+/* ---------- Manager override on a blocked step ---------- */
+.override {
+  margin-top: 8px;
+}
+.override summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.override-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 420px;
+}
+.override-form textarea {
+  width: 100%;
+}
+
+/* ---------- Selling price on the homeowner's choice ---------- */
+.sell-price {
+  display: grid;
+  gap: 6px;
+  max-width: 460px;
+}
+.sell-price input {
+  max-width: 220px;
+}
+.sell-price label:last-child input {
+  max-width: 100%;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-direction: row;
+}
+
+/* ---------- Insurance claim money ---------- */
+.claim-money {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* ---------- Company Settings ---------- */
+.settings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.settings-list li {
+  border-top: 1px solid var(--line, rgba(127, 127, 127, 0.2));
+  padding: 10px 0;
+}
+.settings-list li:first-child {
+  border-top: 0;
+}
+.settings-link {
+  display: grid;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+.settings-link:hover strong {
+  text-decoration: underline;
+}
+.restore summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.restore-form {
+  display: grid;
+  gap: 8px;
+  max-width: 460px;
+  margin-top: 6px;
+}
+
+.role-boxes {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 12px;
+}
+.pct-input {
+  width: 72px;
+}

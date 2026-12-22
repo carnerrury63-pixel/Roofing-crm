@@ -22,7 +22,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const back = (query: string) => NextResponse.redirect(new URL(`/jobs/${id}?${query}`, request.url), 303);
   if (!(to in STAGE_LABELS)) return back("m=unknown");
 
-  const outcome = await inDivision(user, (tx) => moveJob(tx, user, { jobId: id, from, to, appUrl: appUrl(request) }));
+  const override = form.has("override") ? String(form.get("override") ?? "").slice(0, 300) : undefined;
+  const outcome = await inDivision(user, (tx) =>
+    moveJob(tx, user, {
+      jobId: id,
+      from,
+      to,
+      appUrl: appUrl(request),
+      ...(override === undefined ? {} : { override }),
+    }),
+  );
   switch (outcome.kind) {
     case "missing":
       return new NextResponse("Not found", { status: 404 });
@@ -31,6 +40,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     case "blocked":
       return back(`m=blocked&to=${to}&p=${encodeURIComponent(JSON.stringify(outcome.problems))}`);
     case "moved":
-      return back(`m=moved&to=${to}`);
+      return back(`m=${outcome.overridden ? "overridden" : "moved"}&to=${to}`);
   }
 }

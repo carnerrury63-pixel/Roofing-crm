@@ -7,6 +7,7 @@ export const PAYMENT_KINDS = {
   insurance: "Insurance check",
   deductible: "Deductible",
   other: "Other",
+  refund: "Refund",
 } as const;
 export const PAYMENT_METHODS = {
   check: "Check",
@@ -82,7 +83,14 @@ export type PaymentInput = {
 export async function recordPayment(
   tx: TenantTx,
   input: PaymentInput,
-  options: { today: string; actorUserId?: string },
+  options: {
+    today: string;
+    actorUserId?: string;
+    mayRefund?: boolean;
+    allowOverpay?: boolean;
+    /** The company's rule: an overpayment can be confirmed (default) or is never taken. */
+    overpayment?: "confirm" | "block";
+  },
 ): Promise<string[]> {
   const problems: string[] = [];
   if (!(input.kind in PAYMENT_KINDS)) problems.push("Pick what the payment is for.");
@@ -93,30 +101,60 @@ export async function recordPayment(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn) || input.receivedOn > options.today) {
     problems.push("Pick the day it was received (not in the future).");
   }
+  const refund = input.kind === "refund";
+  const reference = input.reference.trim().slice(0, 80);
+  if (refund && !options.mayRefund) problems.push("Your company doesn't let your role record refunds.");
+  if (refund && reference.length < 3) problems.push("Say why the money went back (the reference box).");
   if (problems.length > 0) return problems;
-  // Locking the job makes a double tap wait for the first save, so the check below sees it.
-  const job = await tx.one("SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
+  // Locking the job makes a double tap wait for the first save, so the checks below see it.
+  const job = await tx.one<{ price_cents: number | null }>("SELECT price_cents FROM jobs WHERE id = $1 FOR UPDATE", [
+    input.jobId,
+  ]);
   if (job === null) return ["That job wasn't found."];
+  const signed = refund ? -cents : cents;
   const twin = await tx.one(
     `SELECT 1 FROM job_payments WHERE job_id = $1 AND kind = $2 AND method = $3 AND amount_cents = $4
         AND received_on = $5 AND reference = $6 AND voided_at IS NULL AND created_at > now() - interval '2 minutes'`,
-    [input.jobId, input.kind, input.method, cents, input.receivedOn, input.reference.trim().slice(0, 80)],
+    [input.jobId, input.kind, input.method, signed, input.receivedOn, reference],
   );
   if (twin)
     return ["That exact payment was just recorded. If it's a second payment, add its check or reference number."];
+  const net = Number(
+    (
+      await tx.one<{ s: string }>(
+        "SELECT COALESCE(sum(amount_cents), 0)::text AS s FROM job_payments WHERE job_id = $1 AND voided_at IS NULL",
+        [input.jobId],
+      )
+    )?.s ?? 0,
+  );
+  if (refund && cents > net) return [`A refund can't be more than the ${money(net)} received so far.`];
+  if (!refund && job.price_cents !== null && net + cents > job.price_cents && options.overpayment === "block") {
+    return [
+      `That's ${money(net + cents - job.price_cents)} more than the ${money(Math.max(0, job.price_cents - net))} still owed. Your company doesn't take overpayments; record only what's owed.`,
+    ];
+  }
+  if (!refund && job.price_cents !== null && net + cents > job.price_cents && !options.allowOverpay) {
+    const owed = Math.max(0, job.price_cents - net);
+    return [
+      `That's ${money(net + cents - job.price_cents)} more than the ${money(owed)} still owed. If the homeowner really paid more, tick "They paid more than owed" and save again.`,
+    ];
+  }
   await tx.query(
     `INSERT INTO job_payments (job_id, kind, method, amount_cents, received_on, reference, recorded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [
-      input.jobId,
-      input.kind,
-      input.method,
-      cents,
-      input.receivedOn,
-      input.reference.trim().slice(0, 80),
-      options.actorUserId ?? null,
-    ],
+    [input.jobId, input.kind, input.method, signed, input.receivedOn, reference, options.actorUserId ?? null],
   );
+  if (refund || (job.price_cents !== null && net + cents > job.price_cents)) {
+    await tx.query(
+      "INSERT INTO audit_log (actor_user_id, action, entity, entity_id, data) VALUES ($1, $2, 'job', $3, $4)",
+      [
+        options.actorUserId ?? null,
+        refund ? "payment.refund" : "payment.overpaid",
+        input.jobId,
+        JSON.stringify({ amountCents: signed, reference, paidBefore: net, priceCents: job.price_cents }),
+      ],
+    );
+  }
   await syncDeposit(tx, input.jobId);
   return [];
 }
@@ -131,4 +169,8 @@ export async function voidPayment(
     [input.paymentId, input.jobId, input.actorUserId],
   );
   await syncDeposit(tx, input.jobId);
+}
+
+function money(cents: number): string {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }

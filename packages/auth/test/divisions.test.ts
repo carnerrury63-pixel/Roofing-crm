@@ -15,6 +15,8 @@ async function signIn(userId: string, role: "owner" | "office") {
 }
 
 beforeAll(async () => {
+  // These cover two-sided companies; Restoration is paused by default, so switch it on here.
+  process.env.RESTORATION_ENABLED = "on";
   ({ db, drop } = await freshDatabase());
   ({ tenantId, ownerId } = await createTenant(db, {
     slug: "dads-co",
@@ -35,9 +37,23 @@ beforeAll(async () => {
   await grantDivision(db, { tenantId, userId: roofOnlyId, division: "roofing" });
 });
 
-afterAll(async () => drop());
+afterAll(async () => {
+  delete process.env.RESTORATION_ENABLED;
+  await drop();
+});
 
 describe("sessions and divisions", () => {
+  it("while Restoration is paused, it's hidden and roofing opens straight away", async () => {
+    delete process.env.RESTORATION_ENABLED;
+    try {
+      const session = await readSession(db, await signIn(ownerId, "owner"));
+      expect(session?.divisions.map((d) => d.division)).toEqual(["roofing"]);
+      expect(session?.division).toBe("roofing");
+    } finally {
+      process.env.RESTORATION_ENABLED = "on";
+    }
+  });
+
   it("someone with two divisions has to pick one first", async () => {
     const session = await readSession(db, await signIn(ownerId, "owner"));
     expect(session?.division).toBeNull();

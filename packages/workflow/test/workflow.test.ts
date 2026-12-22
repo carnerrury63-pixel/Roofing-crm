@@ -13,6 +13,13 @@ import {
   type JobSnapshot,
   type Stage,
 } from "../src/index.js";
+import {
+  claimMoney,
+  DEFAULT_APPROVAL_RULES,
+  isBackward,
+  normalizeApprovalRules,
+  overrideProblem,
+} from "../src/index.js";
 
 const SETTINGS: GateSettings = { depositRate: 0.3, insuranceGateBlocking: false };
 const TODAY = "2027-01-10";
@@ -235,5 +242,154 @@ describe("finishing a job", () => {
   it("insurance jobs can go through depreciation release before closing", () => {
     const ins = job({ track: "insurance", stage: "invoiced" });
     expect(nextStages(ins)).toEqual(["depreciation_release", "closed", "lost"]);
+  });
+});
+
+describe("manager overrides", () => {
+  it("lets owners and managers skip only the steps that allow it, with a real reason", () => {
+    const reason = "Financing approved; deposit comes with the first draw.";
+    expect(overrideProblem({ allowed: true, to: "ready", reason })).toBeNull();
+    expect(overrideProblem({ allowed: true, to: "closed", reason })).toBeNull();
+    expect(overrideProblem({ allowed: true, to: "claim_filed", reason })).toBeNull();
+    expect(overrideProblem({ allowed: false, to: "ready", reason })).toMatch(/doesn't let your role/);
+    expect(overrideProblem({ allowed: true, to: "sold", reason })).toMatch(/can't be overridden/);
+    expect(overrideProblem({ allowed: true, to: "scheduled", reason })).toMatch(/can't be overridden/);
+    expect(overrideProblem({ allowed: true, to: "ready", reason: "   ok   " })).toMatch(/reason/);
+  });
+});
+
+describe("moving back a step", () => {
+  it("doesn't re-check the deposit when rain moves a scheduled job back to Ready", () => {
+    expect(isBackward("scheduled", "ready")).toBe(true);
+    expect(isBackward("ready", "scheduled")).toBe(false);
+    expect(isBackward("sold", "lost")).toBe(false);
+    const job = {
+      track: "retail" as const,
+      stage: "scheduled" as const,
+      hasMeasurement: true,
+      measurementChecked: true,
+      hasQuote: true,
+      contractSigned: true,
+      signedOn: "2027-01-02",
+      selectedOptionKey: "a",
+      colorsChosen: true,
+      priceCents: 1_000_000,
+      depositVerifiedCents: 0,
+      crewAssigned: true,
+      supplierAssigned: true,
+      installDate: "2027-02-01",
+      cancellationWindowEndsOn: null,
+      fundingConfirmed: false,
+      deductibleCollectedOrScheduled: false,
+      mustHaveSupplementsSent: false,
+    };
+    expect(canMove(job, "ready", { depositRate: 0.3, insuranceGateBlocking: false }, "2027-01-20").ok).toBe(true);
+  });
+});
+
+describe("insurance claim money", () => {
+  it("splits an $18,000 claim into first check, depreciation and the homeowner's deductible and upgrades", () => {
+    const base = {
+      scopeCents: 1_650_000,
+      supplementsCents: 150_000,
+      depreciationCents: 320_000,
+      deductibleCents: 100_000,
+      contractCents: 1_900_000,
+    };
+    const start = claimMoney({ ...base, payments: [] });
+    expect(start).toMatchObject({
+      approvedCents: 1_800_000,
+      acvCents: 1_480_000,
+      firstCheckCents: 1_380_000,
+      upgradesCents: 100_000,
+      homeownerShareCents: 200_000,
+      firstCheckOutstandingCents: 1_380_000,
+      depreciationOutstandingCents: 320_000,
+      homeownerOutstandingCents: 200_000,
+    });
+    const mid = claimMoney({
+      ...base,
+      payments: [
+        { kind: "insurance", amountCents: 1_380_000 },
+        { kind: "deductible", amountCents: 100_000 },
+      ],
+    });
+    expect(mid).toMatchObject({
+      firstCheckOutstandingCents: 0,
+      depreciationOutstandingCents: 320_000,
+      homeownerOutstandingCents: 100_000,
+    });
+    const done = claimMoney({
+      ...base,
+      payments: [
+        { kind: "insurance", amountCents: 1_380_000 },
+        { kind: "deductible", amountCents: 100_000 },
+        { kind: "final", amountCents: 100_000 },
+        { kind: "insurance", amountCents: 320_000 },
+      ],
+    });
+    expect(done).toMatchObject({
+      firstCheckOutstandingCents: 0,
+      depreciationOutstandingCents: 0,
+      homeownerOutstandingCents: 0,
+    });
+    expect(done.insurancePaidCents + done.homeownerPaidCents).toBe(base.contractCents);
+  });
+
+  it("sends a refund of a carrier overpayment back to the carrier, not against the homeowner", () => {
+    const m = claimMoney({
+      scopeCents: 2_874_500,
+      supplementsCents: 0,
+      depreciationCents: 431_200,
+      deductibleCents: 250_000,
+      contractCents: 2_874_500,
+      payments: [
+        { kind: "insurance", amountCents: 2_193_300 },
+        { kind: "deductible", amountCents: 250_000 },
+        { kind: "insurance", amountCents: 436_200 },
+        { kind: "refund", amountCents: -5_000 },
+      ],
+    });
+    expect(m).toMatchObject({
+      firstCheckOutstandingCents: 0,
+      depreciationOutstandingCents: 0,
+      homeownerOutstandingCents: 0,
+    });
+  });
+
+  it("shows nothing owed once a contract smaller than the claim (after credits) is paid in full", () => {
+    const m = claimMoney({
+      scopeCents: 1_110_200,
+      supplementsCents: 0,
+      depreciationCents: 166_500,
+      deductibleCents: 250_000,
+      contractCents: 1_107_700,
+      payments: [{ kind: "insurance", amountCents: 1_107_700 }],
+    });
+    expect(m).toMatchObject({
+      firstCheckOutstandingCents: 0,
+      depreciationOutstandingCents: 0,
+      homeownerOutstandingCents: 0,
+    });
+  });
+});
+
+describe("company approval rules", () => {
+  it("keeps the owner in every list, drops unknown values, and limits overridable steps", () => {
+    const r = normalizeApprovalRules({
+      overrideRoles: ["manager", "hacker"],
+      refundRoles: [],
+      overridableStages: ["ready", "sold"] as never,
+      repDiscount: "percent",
+      repDiscountMaxPct: 80,
+    });
+    expect(r.overrideRoles).toEqual(["owner", "manager"]);
+    expect(r.refundRoles).toEqual(["owner"]);
+    expect(r.overridableStages).toEqual(["ready"]);
+    expect(r.repDiscountMaxPct).toBe(50);
+    expect(
+      overrideProblem({ allowed: true, to: "closed", reason: "Owner wrote off $40.", stages: r.overridableStages }),
+    ).toMatch(/can't be overridden/);
+    expect(normalizeApprovalRules(null)).toEqual(DEFAULT_APPROVAL_RULES);
   });
 });

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { isDivision, type Database, type Division, type PlatformTx } from "@reroof/db";
+import { divisionEnabled, isDivision, type Database, type Division, type PlatformTx } from "@reroof/db";
 import { isRole, type Role } from "./permissions.js";
 
 export type SignInMethod = "password" | "phone_code" | "platform_switch" | "crew_link";
@@ -112,7 +112,10 @@ export async function readSession(
             ORDER BY d.sort_order, d.division`,
       row.role === null ? [row.tenant_id] : [row.tenant_id, row.user_id],
     );
-    const allowed = divisions.filter((d): d is { division: Division; label: string } => isDivision(d.division));
+    // A paused division (restoration before launch) is hidden from everyone, even if switched on.
+    const allowed = divisions.filter(
+      (d): d is { division: Division; label: string } => isDivision(d.division) && divisionEnabled(d.division),
+    );
     // The picked division if still allowed; otherwise the only one they have; otherwise none (pick first).
     const picked = allowed.find((d) => d.division === row.division);
     const division: Division | null =

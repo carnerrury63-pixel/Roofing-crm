@@ -21,9 +21,13 @@ import {
   latestQuote,
   listOutbox,
   listRoomScans,
+  listChangeOrders,
+  getApprovalRules,
+  CHANGE_ORDER_STAGES,
 } from "@reroof/db";
 import {
   canMove,
+  claimMoney,
   formatDollars,
   MILESTONE_LABELS,
   MILESTONES,
@@ -33,8 +37,11 @@ import {
   STAGE_LABELS,
   type Milestone,
   type Stage,
+  OVERRIDABLE_STAGES,
+  OVERRIDE_REASON_MIN,
 } from "@reroof/workflow";
 import {
+  ChangeOrdersPanel,
   ChoicePanel,
   CrewPicker,
   InstallPanel,
@@ -115,6 +122,8 @@ export default async function JobPage({ params, searchParams }: Props) {
       [id],
     );
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
+    const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
+    const rules = await getApprovalRules(tx);
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -150,6 +159,8 @@ export default async function JobPage({ params, searchParams }: Props) {
       insurance,
       costing,
       payments,
+      changeOrders,
+      rules,
       rooms,
     };
   });
@@ -168,6 +179,8 @@ export default async function JobPage({ params, searchParams }: Props) {
     crews,
     crewRow,
     payments,
+    changeOrders,
+    rules,
     field,
     invoice,
     status,
@@ -186,6 +199,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     .filter((s) => s !== "lost")
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
   const canLose = nextStages({ track: job.track, stage }).includes("lost");
+  const canOverride = rules.overrideRoles.includes(user.role);
 
   const parse = <T,>(text: string | undefined, fallback: T): T => {
     try {
@@ -219,6 +233,15 @@ export default async function JobPage({ params, searchParams }: Props) {
     >
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "co_voided" && (
+        <p className="notice notice-ok">Change order voided. The contract price is updated.</p>
+      )}
+      {query.m === "overridden" && movedTo && (
+        <p className="notice notice-ok">
+          Moved to {movedTo} by override. The reason is saved in the job&apos;s history.
+        </p>
+      )}
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
@@ -281,6 +304,12 @@ export default async function JobPage({ params, searchParams }: Props) {
                   ? quote.options.map((o) => formatDollars(o.priceCents)).join(" / ")
                   : "No quote yet"}
             </strong>
+            {job.soldTerms && (
+              <span className="muted small">
+                Quoted {formatDollars(job.soldTerms.listPriceCents)}
+                {job.soldTerms.belowFloor ? " · under the profit floor, approved" : ""}
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -347,6 +376,36 @@ export default async function JobPage({ params, searchParams }: Props) {
                             Enter the claim
                           </a>
                         )}
+                        {editable &&
+                          canOverride &&
+                          OVERRIDABLE_STAGES.has(to) &&
+                          rules.overridableStages.includes(to) && (
+                            <details className="override">
+                              <summary>Override (owner or manager)</summary>
+                              <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
+                                <input type="hidden" name="from" value={stage} />
+                                <input type="hidden" name="to" value={to} />
+                                <label>
+                                  Why is it OK to skip this?
+                                  <textarea
+                                    name="override"
+                                    required
+                                    minLength={OVERRIDE_REASON_MIN}
+                                    maxLength={300}
+                                    rows={2}
+                                    placeholder={
+                                      to === "closed"
+                                        ? "Example: Homeowner disputed $250; owner agreed to write it off."
+                                        : "Example: Financing approved; deposit comes with the first draw."
+                                    }
+                                  />
+                                </label>
+                                <button className="btn btn-sm" type="submit">
+                                  Move to {STAGE_LABELS[to]} anyway
+                                </button>
+                              </form>
+                            </details>
+                          )}
                       </>
                     )}
                   </div>
@@ -466,6 +525,9 @@ export default async function JobPage({ params, searchParams }: Props) {
             signedOn={choice?.contract_signed_on ?? null}
             today={today}
             problems={selectionProblems}
+            soldPriceCents={job.priceCents}
+            canApproveBelowFloor={rules.belowFloorRoles.includes(user.role)}
+            repDiscount={{ mode: rules.repDiscount, maxPct: rules.repDiscountMaxPct }}
           />
         )}
 
@@ -495,6 +557,18 @@ export default async function JobPage({ params, searchParams }: Props) {
           <ClaimPanel
             jobId={job.id}
             claim={insurance.claim}
+            money={
+              insurance.claim?.scopeTotalCents != null && job.priceCents !== null
+                ? claimMoney({
+                    scopeCents: insurance.claim.scopeTotalCents,
+                    supplementsCents: insurance.claim.supplementCents ?? 0,
+                    depreciationCents: insurance.claim.depreciationCents ?? 0,
+                    deductibleCents: insurance.claim.deductibleCents ?? 0,
+                    contractCents: job.priceCents,
+                    payments: payments.filter((p) => !p.voided),
+                  })
+                : null
+            }
             carriers={insurance.carriers}
             certificate={insurance.certificate}
             certificateProblems={insurance.certificateProblems}
@@ -542,6 +616,21 @@ export default async function JobPage({ params, searchParams }: Props) {
         )}
 
         {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
+          <ChangeOrdersPanel
+            jobId={job.id}
+            changeOrders={changeOrders}
+            basePriceCents={job.basePriceCents}
+            canAdd={
+              (can(user.role, "quotes.create") || rules.creditRoles.includes(user.role)) &&
+              CHANGE_ORDER_STAGES.includes(stage)
+            }
+            canCredit={rules.creditRoles.includes(user.role) && CHANGE_ORDER_STAGES.includes(stage)}
+            problems={parse<string[]>(query.cop, [])}
+            today={today}
+          />
+        )}
+
+        {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
           <PaymentsPanel
             jobId={job.id}
             payments={payments}
@@ -552,6 +641,8 @@ export default async function JobPage({ params, searchParams }: Props) {
                 : null
             }
             canRecord={can(user.role, "books.edit")}
+            canRefund={can(user.role, "books.edit") && rules.refundRoles.includes(user.role)}
+            overpayment={rules.overpayment}
             problems={parse<string[]>(query.pp, [])}
             today={today}
             openForm={

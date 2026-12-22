@@ -1,5 +1,6 @@
 import { COLOR_ROLE_LABELS, dayLabel, PAYMENT_KINDS, PAYMENT_METHODS } from "@reroof/db";
 import type {
+  ChangeOrder,
   ColorChoice,
   InstallOffer,
   JobPayment,
@@ -8,7 +9,8 @@ import type {
   SavedMeasurement,
   SavedQuote,
 } from "@reroof/db";
-import { formatDollars } from "@reroof/workflow";
+import { checkPrice } from "@reroof/pricing";
+import { formatDollars, type ClaimMoney } from "@reroof/workflow";
 
 const FIELDS = [
   { key: "squares", label: "Roof area", unit: "squares", hint: "1 square = 100 sq ft", required: true },
@@ -472,8 +474,14 @@ export function ChoicePanel({
   signedOn,
   today,
   problems,
+  soldPriceCents,
+  canApproveBelowFloor,
+  repDiscount = { mode: "floor", maxPct: 0 },
 }: {
   jobId: string;
+  soldPriceCents?: number | null;
+  canApproveBelowFloor?: boolean;
+  repDiscount?: { mode: "none" | "percent" | "floor"; maxPct: number };
   quote: SavedQuote;
   colors: Record<string, ColorChoice[]>;
   selectedKey: string | null;
@@ -538,6 +546,51 @@ export function ChoicePanel({
             ))}
           </div>
         ))}
+        <div className="sell-price">
+          <label>
+            Selling price <span className="hint">blank = the quoted price</span>
+            <input
+              name="price"
+              inputMode="decimal"
+              placeholder="Quoted price"
+              defaultValue={
+                soldPriceCents && quote.options.every((o) => o.priceCents !== soldPriceCents)
+                  ? (soldPriceCents / 100).toFixed(2)
+                  : ""
+              }
+              aria-describedby="floor-hint"
+            />
+          </label>
+          <p id="floor-hint" className="hint small">
+            {canApproveBelowFloor
+              ? "Profit floor: "
+              : repDiscount.mode === "none"
+                ? "Discounts need an approver at your company. Profit floor: "
+                : "Lowest you can sell for: "}
+            {quote.options
+              .map((o) => {
+                const floor = checkPrice(o, quote.settings, o.priceCents).floorPriceCents;
+                const lowest =
+                  canApproveBelowFloor || repDiscount.mode === "none"
+                    ? floor
+                    : repDiscount.mode === "percent"
+                      ? Math.max(floor, Math.ceil((o.priceCents * (100 - repDiscount.maxPct)) / 100 / 100) * 100)
+                      : floor;
+                return `${o.label} ${formatDollars(lowest)}`;
+              })
+              .join(" · ")}
+          </p>
+          {canApproveBelowFloor && (
+            <label>
+              Reason for a price under the floor <span className="hint">needed only when it&apos;s under</span>
+              <input
+                name="price_reason"
+                maxLength={300}
+                placeholder="Example: Matching a competitor bid; owner approved."
+              />
+            </label>
+          )}
+        </div>
         <label className="signed">
           Contract signed on <span className="hint">leave blank until it&apos;s signed</span>
           <input type="date" name="signed" max={today} defaultValue={signedOn ?? ""} />
@@ -669,6 +722,8 @@ export function PaymentsPanel({
   priceCents,
   depositNeededCents,
   canRecord,
+  canRefund = false,
+  overpayment = "confirm",
   problems,
   today,
   openForm = false,
@@ -679,6 +734,8 @@ export function PaymentsPanel({
   priceCents: number | null;
   depositNeededCents: number | null;
   canRecord: boolean;
+  canRefund?: boolean;
+  overpayment?: "confirm" | "block";
   problems: string[];
   today: string;
 }) {
@@ -691,7 +748,9 @@ export function PaymentsPanel({
         <span className="muted small">
           {formatDollars(received)} received
           {priceCents !== null
-            ? ` of ${formatDollars(priceCents)} · ${formatDollars(Math.max(0, priceCents - received))} left`
+            ? received > priceCents
+              ? ` of ${formatDollars(priceCents)} · ${formatDollars(received - priceCents)} paid over; refund it`
+              : ` of ${formatDollars(priceCents)} · ${formatDollars(priceCents - received)} left`
             : ""}
         </span>
       </div>
@@ -765,11 +824,13 @@ export function PaymentsPanel({
             <label>
               For
               <select name="kind" defaultValue={deposits > 0 ? "progress" : "deposit"}>
-                {Object.entries(PAYMENT_KINDS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                {Object.entries(PAYMENT_KINDS)
+                  .filter(([k]) => k !== "refund" || canRefund)
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {k === "refund" ? "Refund (money back to the homeowner)" : v}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -787,9 +848,14 @@ export function PaymentsPanel({
               <input name="received" type="date" max={today} defaultValue={today} required />
             </label>
             <label>
-              Check # or note <span className="hint">optional</span>
+              Check # or note <span className="hint">optional; for a refund, why</span>
               <input name="reference" maxLength={80} />
             </label>
+            {overpayment === "confirm" && (
+              <label className="check-line">
+                <input type="checkbox" name="overpay" value="1" /> They paid more than owed
+              </label>
+            )}
             <div className="form-actions">
               <button className="btn btn-primary btn-sm" type="submit">
                 Record payment
@@ -1157,6 +1223,7 @@ export function ClaimPanel({
   canEdit,
   problems,
   saved,
+  money = null,
 }: {
   jobId: string;
   claim: {
@@ -1170,7 +1237,9 @@ export function ClaimPanel({
     scopeTotalCents: number | null;
     deductibleCents: number | null;
     depreciationCents: number | null;
+    supplementCents?: number | null;
   } | null;
+  money?: ClaimMoney | null;
   carriers: { id: string; name: string; claimsEmail: string | null }[];
   certificate: {
     claimNumber: string;
@@ -1191,6 +1260,57 @@ export function ClaimPanel({
         {claim?.claimNumber && <span className="muted small">Claim {claim.claimNumber}</span>}
       </div>
       {saved && <p className="notice notice-ok">{saved}</p>}
+      {money && (
+        <div className="claim-money">
+          <table className="lines">
+            <tbody>
+              <tr>
+                <td>Approved claim (scope + supplements)</td>
+                <td className="num mono">{formatDollars(money.approvedCents)}</td>
+              </tr>
+              <tr>
+                <td>Held depreciation</td>
+                <td className="num mono">−{formatDollars(money.depreciationCents)}</td>
+              </tr>
+              <tr>
+                <td>Actual cash value</td>
+                <td className="num mono">{formatDollars(money.acvCents)}</td>
+              </tr>
+              <tr>
+                <td>First check from the carrier (ACV − deductible)</td>
+                <td className="num mono">{formatDollars(money.firstCheckCents)}</td>
+              </tr>
+              <tr>
+                <td>Homeowner pays (deductible{money.upgradesCents > 0 ? " + upgrades" : ""})</td>
+                <td className="num mono">{formatDollars(money.homeownerShareCents)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <ul className="tight small">
+            <li className={money.firstCheckOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              First check:{" "}
+              {money.firstCheckOutstandingCents === 0
+                ? "received"
+                : `${formatDollars(money.firstCheckOutstandingCents)} to come`}
+            </li>
+            <li className={money.depreciationOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              Depreciation:{" "}
+              {money.depreciationOutstandingCents === 0
+                ? "released"
+                : `${formatDollars(money.depreciationOutstandingCents)} to be released after completion`}
+            </li>
+            <li className={money.homeownerOutstandingCents === 0 ? "status-ok" : "status-wait"}>
+              Homeowner:{" "}
+              {money.homeownerOutstandingCents === 0
+                ? "paid"
+                : `${formatDollars(money.homeownerOutstandingCents)} still owed`}
+            </li>
+          </ul>
+          <p className="hint small">
+            Record carrier checks as &ldquo;Insurance check&rdquo; under Payments so they count here.
+          </p>
+        </div>
+      )}
       {problems.length > 0 && (
         <div className="notice notice-error" role="alert">
           <ul className="tight">
@@ -1281,6 +1401,19 @@ export function ClaimPanel({
               inputMode="decimal"
               maxLength={14}
               defaultValue={centsText(claim?.depreciationCents ?? null)}
+              disabled={!canEdit}
+            />
+            <span className="unit">$</span>
+          </span>
+        </label>
+        <label>
+          Approved supplements
+          <span className="unit-input">
+            <input
+              name="supplements"
+              inputMode="decimal"
+              maxLength={14}
+              defaultValue={centsText(claim?.supplementCents ?? null)}
               disabled={!canEdit}
             />
             <span className="unit">$</span>
@@ -1545,6 +1678,134 @@ export function CostingPanel({
             <div className="form-actions">
               <button className="btn btn-primary btn-sm" type="submit">
                 Record cost
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function ChangeOrdersPanel({
+  jobId,
+  changeOrders,
+  basePriceCents,
+  canAdd,
+  canCredit,
+  problems,
+  today,
+}: {
+  jobId: string;
+  changeOrders: ChangeOrder[];
+  basePriceCents: number | null;
+  canAdd: boolean;
+  canCredit: boolean;
+  problems: string[];
+  today: string;
+}) {
+  const live = changeOrders.filter((c) => !c.voided);
+  const total = live.reduce((s, c) => s + c.priceCents, 0);
+  return (
+    <section className="panel span-all" id="change-orders">
+      <div className="panel-head">
+        <h2 className="section-title">Change orders</h2>
+        <span className="muted small">
+          {basePriceCents !== null && live.length > 0
+            ? `Sold at ${formatDollars(basePriceCents)} · changes ${total >= 0 ? "+" : "−"}${formatDollars(Math.abs(total))} · contract ${formatDollars(basePriceCents + total)}`
+            : "Work added or taken off after the sale"}
+        </span>
+      </div>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {changeOrders.length > 0 && (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Change</th>
+              <th>Approved</th>
+              <th className="num">Price</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {changeOrders.map((c) => (
+              <tr key={c.id} className={c.voided ? "voided" : undefined}>
+                <td>{c.number}</td>
+                <td>
+                  {c.description}
+                  {c.createdBy && <span className="muted small"> · {c.createdBy}</span>}
+                </td>
+                <td>{c.approvedOn}</td>
+                <td className="num mono">
+                  {c.priceCents >= 0 ? "+" : "−"}
+                  {formatDollars(Math.abs(c.priceCents))}
+                </td>
+                <td className="num">
+                  {c.voided ? (
+                    <span className="muted small">Voided</span>
+                  ) : (
+                    canCredit && (
+                      <form method="post" action={`/api/jobs/${jobId}/change-orders`}>
+                        <input type="hidden" name="action" value="void" />
+                        <input type="hidden" name="change_order" value={c.id} />
+                        <button className="link-btn" type="submit">
+                          Void
+                        </button>
+                      </form>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {canAdd && (
+        <details className="redo">
+          <summary>Add a change order</summary>
+          <form className="pay-form" method="post" action={`/api/jobs/${jobId}/change-orders`}>
+            <label className="span-2">
+              What changed
+              <input
+                name="description"
+                required
+                minLength={3}
+                maxLength={300}
+                placeholder="Replace 6 sheets of rotted decking"
+              />
+            </label>
+            <label>
+              Price change
+              <span className="hint">{canCredit ? "add, or a minus for a credit" : "added to the contract"}</span>
+              <span className="unit-input">
+                <input name="price" inputMode="decimal" required maxLength={14} placeholder="850.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              Cost to you
+              <span className="hint">optional, for profit</span>
+              <span className="unit-input">
+                <input name="cost" inputMode="decimal" maxLength={14} placeholder="0.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              Homeowner approved on
+              <input type="date" name="approved" required max={today} defaultValue={today} />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-sm" type="submit">
+                Add change order
               </button>
             </div>
           </form>

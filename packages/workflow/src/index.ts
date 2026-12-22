@@ -242,6 +242,9 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
       warnings,
     };
   }
+  // Going back a step (rain day, re-measure, more supplement work) never re-checks the way forward:
+  // the job already got past those requirements once, by meeting them or by a manager's override.
+  if (isBackward(job.stage, to)) return { ok: true, problems, warnings };
   switch (to) {
     case "measured":
       if (!job.hasMeasurement) problems.push("Add the roof measurement first.");
@@ -293,10 +296,170 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
     case "closed": {
       const owed = balanceCents(job);
       if (owed > 0) problems.push(`${formatDollars(owed)} is still owed. Record the final payment first.`);
+      const extra = (job.paidCents ?? 0) - (job.priceCents ?? 0);
+      if (extra > 0)
+        problems.push(`The homeowner paid ${formatDollars(extra)} more than the contract. Record the refund first.`);
       break;
     }
     default:
       break;
   }
   return { ok: problems.length === 0, problems, warnings };
+}
+
+/**
+ * Steps a manager may push a job past when the usual requirement isn't met, with a written reason:
+ * Ready without the full deposit, Claim filed before the claim details are in, Closed with a balance
+ * still owed (a write-off). Steps the system needs data for (Sold needs the chosen option for the
+ * order; Scheduled needs a crew and date) can't be overridden.
+ */
+export const OVERRIDABLE_STAGES: ReadonlySet<Stage> = new Set<Stage>(["ready", "claim_filed", "closed"]);
+export const OVERRIDE_REASON_MIN = 10;
+
+/** Why an override can't be used, in plain words; null when it may go ahead. */
+export function overrideProblem(input: {
+  allowed: boolean;
+  to: Stage;
+  reason: string;
+  /** The steps this company lets people override (always within OVERRIDABLE_STAGES). */
+  stages?: readonly Stage[];
+}): string | null {
+  if (!input.allowed) return "Your company doesn't let your role override steps.";
+  const allowedHere = input.stages ? input.stages.includes(input.to) : true;
+  if (!OVERRIDABLE_STAGES.has(input.to) || !allowedHere) return `${STAGE_LABELS[input.to]} can't be overridden.`;
+  if (input.reason.trim().length < OVERRIDE_REASON_MIN) {
+    return `Write the reason for the override (at least ${OVERRIDE_REASON_MIN} characters).`;
+  }
+  return null;
+}
+
+const STAGE_ORDER = Object.keys(STAGE_LABELS) as Stage[];
+
+/** True when a move goes to an earlier step of the same job (never "lost"). */
+export function isBackward(from: Stage, to: Stage): boolean {
+  return to !== "lost" && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(from);
+}
+
+/** Where an insurance job's money stands, split the way carriers and homeowners think about it. */
+export type ClaimMoney = {
+  /** Scope (replacement cost) plus approved supplements. */
+  approvedCents: number;
+  /** Actual cash value: approved minus held depreciation. */
+  acvCents: number;
+  /** What the carrier should send first: actual cash value minus the deductible. */
+  firstCheckCents: number;
+  depreciationCents: number;
+  deductibleCents: number;
+  /** Work in the contract beyond the claim (upgrades), which the homeowner pays. */
+  upgradesCents: number;
+  /** What the homeowner owes in all: the deductible plus upgrades. */
+  homeownerShareCents: number;
+  insurancePaidCents: number;
+  homeownerPaidCents: number;
+  /** First check still to come from the carrier. */
+  firstCheckOutstandingCents: number;
+  /** Held depreciation still to be released by the carrier. */
+  depreciationOutstandingCents: number;
+  homeownerOutstandingCents: number;
+};
+
+/**
+ * The claim's money from what's on file. Insurance-check payments count toward the carrier
+ * (first check, then depreciation); everything else is the homeowner's. Refunds come off the homeowner.
+ */
+export function claimMoney(input: {
+  scopeCents: number;
+  supplementsCents: number;
+  depreciationCents: number;
+  deductibleCents: number;
+  contractCents: number;
+  payments: { kind: string; amountCents: number }[];
+}): ClaimMoney {
+  const approved = input.scopeCents + input.supplementsCents;
+  const acv = approved - input.depreciationCents;
+  const firstCheck = Math.max(0, acv - input.deductibleCents);
+  const upgrades = Math.max(0, input.contractCents - approved);
+  const sum = (keep: (kind: string) => boolean) =>
+    input.payments.filter((p) => keep(p.kind)).reduce((s, p) => s + p.amountCents, 0);
+  const refunds = -sum((k) => k === "refund");
+  // A refund returns money to whoever paid too much: first any carrier overpayment, then the homeowner.
+  const carrierExpected = approved - input.deductibleCents;
+  const carrierIn = sum((k) => k === "insurance");
+  const backToCarrier = Math.min(refunds, Math.max(0, carrierIn - carrierExpected));
+  const insurancePaid = carrierIn - backToCarrier;
+  const homeownerPaid = sum((k) => k !== "insurance" && k !== "refund") - (refunds - backToCarrier);
+  // The homeowner's share can't be more than what the carrier won't pay (a credit can make the contract smaller than the claim).
+  const homeownerShare = Math.max(0, Math.min(input.deductibleCents + upgrades, input.contractCents - carrierExpected));
+  // Nothing shows as still to come once the contract is paid in full.
+  const balance = Math.max(0, input.contractCents - insurancePaid - homeownerPaid);
+  return {
+    approvedCents: approved,
+    acvCents: acv,
+    firstCheckCents: firstCheck,
+    depreciationCents: input.depreciationCents,
+    deductibleCents: input.deductibleCents,
+    upgradesCents: upgrades,
+    homeownerShareCents: homeownerShare,
+    insurancePaidCents: insurancePaid,
+    homeownerPaidCents: homeownerPaid,
+    firstCheckOutstandingCents: Math.min(balance, Math.max(0, firstCheck - insurancePaid)),
+    depreciationOutstandingCents: Math.min(
+      balance,
+      Math.max(0, input.depreciationCents - Math.max(0, insurancePaid - firstCheck)),
+    ),
+    homeownerOutstandingCents: Math.min(balance, Math.max(0, homeownerShare - homeownerPaid)),
+  };
+}
+
+/**
+ * Each company's own money and approval rules, set by the owner. The defaults are how the app
+ * started: owners and managers override, approve under the floor, give credits and refunds; reps
+ * may discount down to the profit floor; an overpayment needs confirming.
+ */
+export type ApprovalRules = {
+  overrideRoles: string[];
+  overridableStages: Stage[];
+  repDiscount: "none" | "percent" | "floor";
+  repDiscountMaxPct: number;
+  belowFloorRoles: string[];
+  creditRoles: string[];
+  refundRoles: string[];
+  overpayment: "confirm" | "block";
+};
+
+export const APPROVAL_ROLES = ["owner", "manager", "office", "production", "sales"] as const;
+
+export const DEFAULT_APPROVAL_RULES: ApprovalRules = {
+  overrideRoles: ["owner", "manager"],
+  overridableStages: ["ready", "claim_filed", "closed"],
+  repDiscount: "floor",
+  repDiscountMaxPct: 10,
+  belowFloorRoles: ["owner", "manager"],
+  creditRoles: ["owner", "manager"],
+  refundRoles: ["owner", "manager"],
+  overpayment: "confirm",
+};
+
+/** Cleans saved rules: unknown values dropped, the owner always kept (nobody can lock the owner out). */
+export function normalizeApprovalRules(raw: Partial<ApprovalRules> | null | undefined): ApprovalRules {
+  const r = { ...DEFAULT_APPROVAL_RULES, ...(raw ?? {}) };
+  const roles = (list: unknown) => {
+    const kept = (Array.isArray(list) ? list : []).filter((x): x is string =>
+      (APPROVAL_ROLES as readonly string[]).includes(String(x)),
+    );
+    return [...new Set(["owner", ...kept])];
+  };
+  const pct = Number(r.repDiscountMaxPct);
+  return {
+    overrideRoles: roles(r.overrideRoles),
+    overridableStages: (Array.isArray(r.overridableStages) ? r.overridableStages : []).filter((s) =>
+      OVERRIDABLE_STAGES.has(s),
+    ),
+    repDiscount: r.repDiscount === "none" || r.repDiscount === "percent" ? r.repDiscount : "floor",
+    repDiscountMaxPct: Number.isFinite(pct) ? Math.min(50, Math.max(0, Math.round(pct * 10) / 10)) : 10,
+    belowFloorRoles: roles(r.belowFloorRoles),
+    creditRoles: roles(r.creditRoles),
+    refundRoles: roles(r.refundRoles),
+    overpayment: r.overpayment === "block" ? "block" : "confirm",
+  };
 }

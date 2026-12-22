@@ -1,4 +1,11 @@
-export { createDatabase, DIVISION_LABELS, DIVISIONS, isDivision, TenantAccessError } from "./tenant-db.js";
+export {
+  createDatabase,
+  DIVISION_LABELS,
+  DIVISIONS,
+  divisionEnabled,
+  isDivision,
+  TenantAccessError,
+} from "./tenant-db.js";
 export type { Database, Division, PlatformTx, TenantOptions, TenantTx } from "./tenant-db.js";
 export {
   activeDivisions,
@@ -85,6 +92,8 @@ export {
   linesWithColors,
   listOutbox,
   saveSelection,
+  type PriceChange,
+  type SoldTerms,
 } from "./sale.js";
 export type { ColorChoice, ColorRole, OutboxItem, PurchaseOrder, Selection, SelectionResult } from "./sale.js";
 export {
@@ -218,3 +227,14 @@ export {
   verifyScannerKey,
 } from "./scanner.js";
 export type { ApiKeyInfo, RoomToSave, SavedRoom, ScannerJob } from "./scanner.js";
+export {
+  addChangeOrder,
+  CHANGE_ORDER_STAGES,
+  changeOrderTotals,
+  listChangeOrders,
+  voidChangeOrder,
+  type ChangeOrder,
+  type ChangeOrderTotals,
+} from "./change-orders.js";
+export { isRestorable, RESTORABLE, restoreDefaults, type RestorableSection } from "./settings-defaults.js";
+export { getApprovalRules, saveApprovalRules } from "./approval-rules.js";

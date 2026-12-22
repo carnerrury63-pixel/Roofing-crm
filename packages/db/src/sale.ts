@@ -1,4 +1,4 @@
-import type { MaterialLine, MaterialRole, OptionQuote } from "@reroof/pricing";
+import { checkPrice, type MaterialLine, type MaterialRole, type OptionQuote } from "@reroof/pricing";
 import { getSendRules, type SendRules } from "./catalog.js";
 import { dayLabel, offerInstallDates } from "./calendar.js";
 import { latestQuote } from "./quotes.js";
@@ -62,9 +62,33 @@ export type Selection = {
 export type SelectionResult = { ok: true } | { ok: false; problems: string[] };
 
 /** Saves what the homeowner chose. The contract price becomes that option's quoted price. */
+/** The price a job was sold at when it isn't the quoted price, with what follows from it. */
+export type SoldTerms = {
+  listPriceCents: number;
+  priceCents: number;
+  commissionCents: number;
+  overrideCents: number;
+  gpCents: number;
+  marginRate: number;
+  floorPriceCents: number;
+  belowFloor: boolean;
+  reason: string;
+  approvedBy: string | null;
+};
+
+export type PriceChange = {
+  /** Whole cents; undefined or the quoted price means "sell at the quoted price". */
+  priceCents?: number;
+  reason: string;
+  /** Roles the company lets approve a price under the profit floor. */
+  mayGoBelowFloor: boolean;
+  /** How far everyone else may discount (the company's rule; default: down to the floor). */
+  repDiscount?: { mode: "none" | "percent" | "floor"; maxPct: number };
+};
+
 export async function saveSelection(
   tx: TenantTx,
-  input: { jobId: string; selection: Selection; today: string; actorUserId?: string },
+  input: { jobId: string; selection: Selection; today: string; actorUserId?: string; price?: PriceChange },
 ): Promise<SelectionResult> {
   const quote = await latestQuote(tx, input.jobId);
   if (quote === null) return { ok: false, problems: ["Build the quote first."] };
@@ -97,18 +121,72 @@ export async function saveSelection(
   if (signedOn !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn) || signedOn > input.today)) {
     problems.push("The signed date can't be in the future.");
   }
+  // A selling price other than the quote: commission and profit follow it; under the floor needs a manager.
+  let terms: SoldTerms | null = null;
+  const asked = input.price?.priceCents;
+  if (asked !== undefined && asked !== option.priceCents) {
+    if (!Number.isInteger(asked) || asked <= 0 || asked > option.priceCents * 3) {
+      problems.push("Enter a selling price between $1 and three times the quoted price.");
+    } else {
+      const check = checkPrice(option, quote.settings, asked);
+      const reason = (input.price?.reason ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
+      const rule = input.price?.repDiscount ?? { mode: "floor" as const, maxPct: 0 };
+      const lowest =
+        rule.mode === "percent" ? Math.ceil((option.priceCents * (100 - rule.maxPct)) / 100 / 100) * 100 : 0;
+      if (!input.price?.mayGoBelowFloor && asked < option.priceCents && rule.mode === "none") {
+        problems.push("Your company doesn't let your role discount. Ask an owner or manager.");
+      } else if (!input.price?.mayGoBelowFloor && asked < lowest) {
+        problems.push(
+          `Your company lets your role take up to ${rule.maxPct}% off (lowest ${formatMoney(lowest)}). Ask an owner or manager for more.`,
+        );
+      } else if (check.belowFloor && !input.price?.mayGoBelowFloor) {
+        problems.push(
+          `${formatMoney(asked)} is under the ${Math.round(quote.settings.gpFloor * 100)}% profit floor (lowest is ${formatMoney(check.floorPriceCents)}). Someone your company allows has to approve it.`,
+        );
+      } else if (check.belowFloor && reason.length < 10) {
+        problems.push("Write why this price is approved under the profit floor (at least 10 characters).");
+      } else {
+        terms = {
+          listPriceCents: option.priceCents,
+          priceCents: asked,
+          commissionCents: check.commissionCents,
+          overrideCents: check.overrideCents,
+          gpCents: check.gpCents,
+          marginRate: check.marginRate,
+          floorPriceCents: check.floorPriceCents,
+          belowFloor: check.belowFloor,
+          reason,
+          approvedBy: check.belowFloor ? (input.actorUserId ?? null) : null,
+        };
+      }
+    }
+  }
   if (problems.length > 0) return { ok: false, problems };
   await tx.query(
-    `UPDATE jobs SET selected_option_key = $2, selections = $3, price_cents = $4, contract_signed_on = $5, updated_at = now()
+    `UPDATE jobs SET selected_option_key = $2, selections = $3, price_cents = $4, base_price_cents = $4,
+            contract_signed_on = $5, sold_terms = $6, updated_at = now()
       WHERE id = $1`,
-    [input.jobId, option.key, JSON.stringify(colors), option.priceCents, signedOn],
+    [
+      input.jobId,
+      option.key,
+      JSON.stringify(colors),
+      terms?.priceCents ?? option.priceCents,
+      signedOn,
+      terms === null ? null : JSON.stringify(terms),
+    ],
   );
   await tx.query(
     `INSERT INTO audit_log (actor_user_id, action, entity, entity_id, data) VALUES ($1, 'job.selection', 'job', $2, $3)`,
     [
       input.actorUserId ?? null,
       input.jobId,
-      JSON.stringify({ option: option.key, colors, signedOn, priceCents: option.priceCents }),
+      JSON.stringify({
+        option: option.key,
+        colors,
+        signedOn,
+        priceCents: terms?.priceCents ?? option.priceCents,
+        terms,
+      }),
     ],
   );
   return { ok: true };
@@ -480,4 +558,8 @@ export async function queueInstallDates(
     ],
   );
   return { ok: link !== null, problem, link };
+}
+
+function formatMoney(cents: number): string {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }

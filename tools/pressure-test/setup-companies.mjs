@@ -37,6 +37,8 @@ let phoneSeq = 2000000;
 const phone = () => `615${String(phoneSeq++).padStart(7, '0')}`;
 const future = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);
 
+// Restoration is paused for the roofing launch unless this test copy turns it on.
+for (const p of PROFILES) p.divisions = p.divisions.filter((d) => d === 'roofing' || process.env.RESTORATION_ENABLED === 'on');
 for (const p of PROFILES) {
   const ownerEmail = `owner@${p.slug}.example.test`;
   const r = await admin.post('/api/admin/companies', { company: p.company, slug: p.slug, ownerName: name(), ownerEmail, primary: '#16325C', secondary: '#0A0A0B', division: p.divisions });
