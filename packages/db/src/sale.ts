@@ -152,8 +152,8 @@ export async function saveSelection(
   }
   if (problems.length > 0) return { ok: false, problems };
   await tx.query(
-    `UPDATE jobs SET selected_option_key = $2, selections = $3, price_cents = $4, contract_signed_on = $5,
-            sold_terms = $6, updated_at = now()
+    `UPDATE jobs SET selected_option_key = $2, selections = $3, price_cents = $4, base_price_cents = $4,
+            contract_signed_on = $5, sold_terms = $6, updated_at = now()
       WHERE id = $1`,
     [
       input.jobId,

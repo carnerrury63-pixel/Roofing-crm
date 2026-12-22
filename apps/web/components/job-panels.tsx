@@ -1,5 +1,6 @@
 import { COLOR_ROLE_LABELS, dayLabel, PAYMENT_KINDS, PAYMENT_METHODS } from "@reroof/db";
 import type {
+  ChangeOrder,
   ColorChoice,
   InstallOffer,
   JobPayment,
@@ -1582,6 +1583,134 @@ export function CostingPanel({
             <div className="form-actions">
               <button className="btn btn-primary btn-sm" type="submit">
                 Record cost
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function ChangeOrdersPanel({
+  jobId,
+  changeOrders,
+  basePriceCents,
+  canAdd,
+  canCredit,
+  problems,
+  today,
+}: {
+  jobId: string;
+  changeOrders: ChangeOrder[];
+  basePriceCents: number | null;
+  canAdd: boolean;
+  canCredit: boolean;
+  problems: string[];
+  today: string;
+}) {
+  const live = changeOrders.filter((c) => !c.voided);
+  const total = live.reduce((s, c) => s + c.priceCents, 0);
+  return (
+    <section className="panel span-all" id="change-orders">
+      <div className="panel-head">
+        <h2 className="section-title">Change orders</h2>
+        <span className="muted small">
+          {basePriceCents !== null && live.length > 0
+            ? `Sold at ${formatDollars(basePriceCents)} · changes ${total >= 0 ? "+" : "−"}${formatDollars(Math.abs(total))} · contract ${formatDollars(basePriceCents + total)}`
+            : "Work added or taken off after the sale"}
+        </span>
+      </div>
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {changeOrders.length > 0 && (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Change</th>
+              <th>Approved</th>
+              <th className="num">Price</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {changeOrders.map((c) => (
+              <tr key={c.id} className={c.voided ? "voided" : undefined}>
+                <td>{c.number}</td>
+                <td>
+                  {c.description}
+                  {c.createdBy && <span className="muted small"> · {c.createdBy}</span>}
+                </td>
+                <td>{c.approvedOn}</td>
+                <td className="num mono">
+                  {c.priceCents >= 0 ? "+" : "−"}
+                  {formatDollars(Math.abs(c.priceCents))}
+                </td>
+                <td className="num">
+                  {c.voided ? (
+                    <span className="muted small">Voided</span>
+                  ) : (
+                    canCredit && (
+                      <form method="post" action={`/api/jobs/${jobId}/change-orders`}>
+                        <input type="hidden" name="action" value="void" />
+                        <input type="hidden" name="change_order" value={c.id} />
+                        <button className="link-btn" type="submit">
+                          Void
+                        </button>
+                      </form>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {canAdd && (
+        <details className="redo">
+          <summary>Add a change order</summary>
+          <form className="pay-form" method="post" action={`/api/jobs/${jobId}/change-orders`}>
+            <label className="span-2">
+              What changed
+              <input
+                name="description"
+                required
+                minLength={3}
+                maxLength={300}
+                placeholder="Replace 6 sheets of rotted decking"
+              />
+            </label>
+            <label>
+              Price change
+              <span className="hint">{canCredit ? "add, or a minus for a credit" : "added to the contract"}</span>
+              <span className="unit-input">
+                <input name="price" inputMode="decimal" required maxLength={14} placeholder="850.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              Cost to you
+              <span className="hint">optional, for profit</span>
+              <span className="unit-input">
+                <input name="cost" inputMode="decimal" maxLength={14} placeholder="0.00" />
+                <span className="unit">$</span>
+              </span>
+            </label>
+            <label>
+              Homeowner approved on
+              <input type="date" name="approved" required max={today} defaultValue={today} />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-sm" type="submit">
+                Add change order
               </button>
             </div>
           </form>

@@ -253,7 +253,7 @@ async function oneRun(runNo) {
 
   // 7. Money in: deposit for retail; claim path for insurance.
   const books = await usersIn(by(['office', 'owner', 'manager']));
-  const price = sell.price;
+  let price = sell.price;
   if (track === 'retail' && R.chance(0.08)) {
     // Financing job: a manager moves it to Ready without the deposit, with a reason. A rep can't.
     const mgrEmail = by(['manager', 'owner']);
@@ -355,6 +355,29 @@ async function oneRun(runNo) {
     cover('weather_reschedule');
   }
   step('scheduled');
+
+  // Change orders mid-job: extra work the homeowner approves; sometimes a manager's credit; a rep's credit is refused.
+  let coCost = 0;
+  if (R.chance(0.2)) {
+    const add = R.int(2, 40) * 2500; const cost = Math.round(add * R.dec(0.3, 0.6, 2));
+    r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: `Replace ${R.int(2, 12)} sheets of decking`, price: (add / 100).toFixed(2), cost: (cost / 100).toFixed(2), approved: todayChicago() });
+    assert(qp(r, 'm') === 'co_added', 'change order not added', decodeURIComponent(r.location?.href ?? ''));
+    sell.price += add; sell.commission += Math.round(add * s.commissionRate); sell.override += Math.round(add * s.overrideRate); coCost += cost;
+    if ((await q1("SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1 AND m.tenant_id = $2", [salesEmail, co.tenantId])).role === 'sales') {
+      r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
+      assert(qp(r, 'cop')?.includes('owner or manager'), 'a rep gave a credit'); cover('co_credit_refused_rep');
+    }
+    if (R.chance(0.4)) {
+      const mgr = await usersIn(by(['manager', 'owner']));
+      r = await mgr.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
+      assert(qp(r, 'm') === 'co_added', 'manager credit failed', decodeURIComponent(r.location?.href ?? ''));
+      sell.price -= 15000; sell.commission += Math.round(-15000 * s.commissionRate); sell.override += Math.round(-15000 * s.overrideRate); cover('co_credit');
+    }
+    const jp = await q1('SELECT price_cents FROM jobs WHERE id = $1', [jobId]);
+    assert(jp.price_cents === sell.price, 'contract price after change orders wrong', { app: jp.price_cents, want: sell.price });
+    cover('change_order');
+  }
+  price = sell.price;
 
   // 9. Crew on their phones: one-time link, steps checked off; can't open someone else's job.
   const crewBoss = await usersIn(by(['production', 'owner', 'manager']));
@@ -511,7 +534,7 @@ async function oneRun(runNo) {
   const cells = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, ''));
   const head = csv.split('\n')[0].split(',');
   const col = (name) => Math.round(Number(cells[head.indexOf(name)]) * 100);
-  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + sell.commission + sell.override;
+  const expCosts = costs.reduce((a, c) => a + c[1], 0) + opt.deliveryCents + opt.projectManagementCents + coCost + sell.commission + sell.override;
   assert(col('Contract') === price, 'books contract wrong', { app: col('Contract'), want: price });
   assert(col('Costs') === expCosts, 'books costs wrong', { app: col('Costs'), want: expCosts });
   assert(col('Profit') === price - expCosts, 'books profit wrong', { app: col('Profit'), want: price - expCosts });

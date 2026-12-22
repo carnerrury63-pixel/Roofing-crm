@@ -120,6 +120,8 @@ export type JobDetail = PipelineJob & {
   createdAt: Date;
   /** Set when the job sold at a price other than the quote. */
   soldTerms: SoldTerms | null;
+  /** The price it sold at, before change orders. */
+  basePriceCents: number | null;
 };
 
 export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | null> {
@@ -134,9 +136,10 @@ export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | n
       sales_rep_id: string | null;
       created_at: Date;
       sold_terms: SoldTerms | null;
+      base_price_cents: number | null;
     }
   >(
-    `SELECT q.*, c.email, c.phone, c.locale, p.zip, j.source, j.sales_rep_id, j.customer_id, j.created_at, j.sold_terms
+    `SELECT q.*, c.email, c.phone, c.locale, p.zip, j.source, j.sales_rep_id, j.customer_id, j.created_at, j.sold_terms, j.base_price_cents
        FROM (${SELECT_JOB} WHERE j.id = $1) q
        JOIN jobs j ON j.id = q.id
        JOIN customers c ON c.id = j.customer_id
@@ -155,6 +158,7 @@ export async function getJob(tx: TenantTx, jobId: string): Promise<JobDetail | n
     salesRepId: row.sales_rep_id,
     createdAt: row.created_at,
     soldTerms: row.sold_terms,
+    basePriceCents: row.base_price_cents,
   };
 }
 

@@ -21,6 +21,8 @@ import {
   latestQuote,
   listOutbox,
   listRoomScans,
+  listChangeOrders,
+  CHANGE_ORDER_STAGES,
 } from "@reroof/db";
 import {
   canMove,
@@ -37,6 +39,7 @@ import {
   OVERRIDE_REASON_MIN,
 } from "@reroof/workflow";
 import {
+  ChangeOrdersPanel,
   ChoicePanel,
   CrewPicker,
   InstallPanel,
@@ -117,6 +120,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       [id],
     );
     const payments = can(user.role, "prices.view") ? await listPayments(tx, id) : [];
+    const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -152,6 +156,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       insurance,
       costing,
       payments,
+      changeOrders,
       rooms,
     };
   });
@@ -170,6 +175,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crews,
     crewRow,
     payments,
+    changeOrders,
     field,
     invoice,
     status,
@@ -222,6 +228,10 @@ export default async function JobPage({ params, searchParams }: Props) {
     >
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
+      {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "co_voided" && (
+        <p className="notice notice-ok">Change order voided. The contract price is updated.</p>
+      )}
       {query.m === "overridden" && movedTo && (
         <p className="notice notice-ok">
           Moved to {movedTo} by override. The reason is saved in the job&apos;s history.
@@ -581,6 +591,18 @@ export default async function JobPage({ params, searchParams }: Props) {
             invoice={invoice}
             link={`${origin}/invoice/${invoice.token}`}
             paidCents={payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0)}
+          />
+        )}
+
+        {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
+          <ChangeOrdersPanel
+            jobId={job.id}
+            changeOrders={changeOrders}
+            basePriceCents={job.basePriceCents}
+            canAdd={can(user.role, "quotes.create") && CHANGE_ORDER_STAGES.includes(stage)}
+            canCredit={can(user.role, "jobs.override") && CHANGE_ORDER_STAGES.includes(stage)}
+            problems={parse<string[]>(query.cop, [])}
+            today={today}
           />
         )}
 

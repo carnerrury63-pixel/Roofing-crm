@@ -227,3 +227,12 @@ export {
   verifyScannerKey,
 } from "./scanner.js";
 export type { ApiKeyInfo, RoomToSave, SavedRoom, ScannerJob } from "./scanner.js";
+export {
+  addChangeOrder,
+  CHANGE_ORDER_STAGES,
+  changeOrderTotals,
+  listChangeOrders,
+  voidChangeOrder,
+  type ChangeOrder,
+  type ChangeOrderTotals,
+} from "./change-orders.js";
