@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { OptionQuote } from "@reroof/pricing";
 import { getApprovalRules } from "./approval-rules.js";
 import { signatureProblem } from "./claims.js";
+import { contractTemplate, fillFields, jobFieldValues } from "./documents.js";
 import { getProfile } from "./profile.js";
 import { latestQuote } from "./quotes.js";
 import { COLOR_ROLE_LABELS, type ColorRole } from "./sale.js";
@@ -52,6 +53,8 @@ export type Agreement = {
   createdAt: Date;
   voidedAt: Date | null;
   voidReason: string | null;
+  /** The company's own contract document this agreement carries, if it set one. */
+  contractTemplateId: string | null;
 };
 
 type Row = {
@@ -72,9 +75,10 @@ type Row = {
   created_at: Date;
   voided_at: Date | null;
   void_reason: string | null;
+  contract_template_id: string | null;
 };
 const COLS = `id, job_id, number, option_key, scope, price_cents, deposit_cents, terms, company, homeowner_name, address,
-  homeowner_signed_name, homeowner_signed_at, rep_name, created_at, voided_at, void_reason`;
+  homeowner_signed_name, homeowner_signed_at, rep_name, created_at, voided_at, void_reason, contract_template_id`;
 
 const toAgreement = (r: Row): Agreement => ({
   id: r.id,
@@ -94,6 +98,7 @@ const toAgreement = (r: Row): Agreement => ({
   createdAt: r.created_at,
   voidedAt: r.voided_at,
   voidReason: r.void_reason,
+  contractTemplateId: r.contract_template_id,
 });
 
 export async function getAgreementTerms(tx: TenantTx): Promise<{ terms: string; isDefault: boolean }> {
@@ -134,7 +139,7 @@ const BEFORE_SALE = ["lead", "needs_measurement", "measured", "presented"];
  */
 export async function prepareAgreement(
   tx: TenantTx,
-  input: { jobId: string; actorUserId: string; depositRate: number },
+  input: { jobId: string; actorUserId: string; depositRate: number; today?: string },
 ): Promise<{ ok: true; agreement: Agreement } | { ok: false; problems: string[] }> {
   await tx.query("SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE", [input.jobId]);
   const job = await tx.one<{
@@ -204,12 +209,25 @@ export async function prepareAgreement(
     "SELECT COALESCE(max(number), 0)::int + 1 AS n FROM job_agreements WHERE job_id = $1",
     [input.jobId],
   );
-  const { terms } = await getAgreementTerms(tx);
   const deposit = Math.round((job.price_cents * input.depositRate) / 100) * 100;
+  // The company's own contract, when it set one, replaces the terms page.
+  const own = await contractTemplate(tx);
+  let terms = (await getAgreementTerms(tx)).terms;
+  if (own?.kind === "text") {
+    const values = await jobFieldValues(
+      tx,
+      input.jobId,
+      input.today ?? new Date().toISOString().slice(0, 10),
+      input.depositRate,
+    );
+    terms = fillFields(own.body ?? "", values ?? {});
+  } else if (own?.kind === "pdf") {
+    terms = `The contractor's agreement, “${own.title}” (${own.pdfPages ?? 1} pages, attached), is part of this agreement. By signing below, the homeowner agrees to the work and price above and to that agreement.`;
+  }
   const row = await tx.one<Row>(
     `INSERT INTO job_agreements (id, job_id, number, option_key, scope, price_cents, deposit_cents, terms, company,
-       homeowner_name, address, rep_name, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${COLS}`,
+       homeowner_name, address, rep_name, created_by, contract_template_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ${COLS}`,
     [
       randomUUID(),
       input.jobId,
@@ -224,6 +242,7 @@ export async function prepareAgreement(
       `${job.street}, ${job.city}, ${job.state} ${job.zip}`,
       rep?.name ?? null,
       input.actorUserId,
+      own?.id ?? null,
     ],
   );
   if (row === null) throw new Error("Agreement insert returned nothing.");

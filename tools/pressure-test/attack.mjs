@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, STATE, login, q, q1, todayChicago, closeDb, BASE, log } from './lib.mjs';
 
+const PNG = readFileSync(new URL('./fixtures/signature.png', import.meta.url));
 const { password: PW, companies } = JSON.parse(readFileSync(`${STATE}/companies.json`, 'utf8'));
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); if (!ok) console.log('FAIL', name, JSON.stringify(detail)?.slice(0, 300)); };
@@ -92,6 +93,24 @@ for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/
     }
     const after = await q1('SELECT status, (SELECT count(*)::int FROM purchase_orders WHERE job_id = $2) n FROM purchase_orders WHERE id = $1', [poB.id, poB.job_id]);
     check("company A couldn't cancel or revise company B's PO", after.status === 'open' && after.n === Number((await q1('SELECT count(*)::int n FROM purchase_orders WHERE job_id = $1', [poB.job_id])).n), after);
+  }
+}
+
+// Company documents: A can't read, sign or download B's documents or uploaded PDFs.
+{
+  const tplB = await q1("SELECT id FROM document_templates WHERE tenant_id = $1 AND kind = 'pdf' LIMIT 1", [B.tenantId]);
+  const docB = await q1('SELECT id, job_id FROM job_documents WHERE tenant_id = $1 LIMIT 1', [B.tenantId]);
+  if (tplB) {
+    const res = await ownerA.get(`/api/documents/${tplB.id}/pdf`);
+    check("company A can't open company B's uploaded document", res.status === 404, res.status);
+  }
+  if (docB) {
+    for (const path of [`/api/jobs/${docB.job_id}/documents/${docB.id}/pdf`, `/api/jobs/${docB.job_id}/documents/${docB.id}/signature`, `/jobs/${docB.job_id}/documents/${docB.id}`]) {
+      const res = await ownerA.get(path);
+      check(`company A can't open company B's signed document (${path.split('/').slice(-1)[0]})`, res.status === 404, res.status);
+    }
+    const sg = await ownerA.post(`/api/jobs/${docB.job_id}/documents/${docB.id}/sign`, { who: 'homeowner', name: 'Eve Outsider', signature: new File([PNG], 's.png', { type: 'image/png' }) });
+    check("company A can't sign company B's document", sg.status >= 400 && sg.status < 500, sg.status);
   }
 }
 

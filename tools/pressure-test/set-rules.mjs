@@ -1,6 +1,16 @@
 // Gives each synthetic company its own money and approval rules through the settings page.
 import { readFileSync } from 'node:fs';
 import { Client, STATE, assert, login, closeDb, q } from './lib.mjs';
+import { PDFDocument, StandardFonts } from '../../node_modules/pdf-lib/cjs/index.js';
+
+// A real three-page PDF, like a company's own work authorization.
+async function samplePdf(company) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (let n = 1; n <= 3; n++) doc.addPage([612, 792]).drawText(`${company} work authorization, page ${n}`, { x: 60, y: 720, size: 14, font });
+  return doc.save();
+}
+const asFile = (bytes, name) => new File([bytes], name, { type: 'application/pdf' });
 const { password: PW, companies } = JSON.parse(readFileSync(`${STATE}/companies.json`, 'utf8'));
 const PLANS = [
   {}, // defaults
@@ -16,6 +26,21 @@ const PAY = [
   { basis: 'contract', company_rate: '', self_rate: '15', pay_on: 'sold', special: '11' },
 ];
 for (const [i, co] of companies.entries()) {
+  {
+    // Every company gets its own documents: an uploaded PDF, a pasted form, and (some) their own contract.
+    const c = new Client(); await login(c, co.users.owner[0].email, PW, co.slug);
+    const have = await q('SELECT count(*)::int n FROM document_templates WHERE tenant_id = $1', [co.tenantId]);
+    if (have[0].n === 0) {
+      let r = await c.post('/api/settings/documents', { action: 'add', title: 'Work authorization', company_signs: 'on', pdf: asFile(await samplePdf(co.slug), 'auth.pdf') });
+      assert(r.location?.search.includes('m=added'), 'PDF document not added', decodeURIComponent(r.location?.href ?? ''));
+      r = await c.post('/api/settings/documents', { action: 'add', title: 'Permit release', body: 'I, {{customer}}, allow {{company}} to pull the permit for {{address}}. Job {{job_number}}.' });
+      assert(r.location?.search.includes('m=added'), 'text document not added', decodeURIComponent(r.location?.href ?? ''));
+      if (i % 3 === 1) {
+        r = await c.post('/api/settings/documents', { action: 'add', title: 'Our contract', is_contract: 'on', body: 'Contract between {{company}} and {{customer}} for {{shingle}} at {{address}}. Price {{price}}, deposit {{deposit}}, balance {{balance}}.' });
+        assert(r.location?.search.includes('m=added'), 'contract not added', decodeURIComponent(r.location?.href ?? ''));
+      }
+    }
+  }
   const pay = PAY[(i + 1) % PAY.length];
   if (pay !== null) {
     const c = new Client(); await login(c, co.users.owner[0].email, PW, co.slug);

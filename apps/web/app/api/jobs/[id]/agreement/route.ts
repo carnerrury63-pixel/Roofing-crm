@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { getApprovalRules, prepareAgreement, voidAgreement } from "@reroof/db";
-import { loadSnapshot, mayOpenJob, UUID } from "@/lib/jobs";
+import { loadSnapshot, mayOpenJob, todayIn, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       jobId: id,
       actorUserId: user.userId,
       depositRate: loaded?.settings.depositRate ?? 0.5,
+      today: todayIn(loaded?.timeZone ?? "America/Chicago"),
     });
     return { problems: r.ok ? [] : r.problems };
   });

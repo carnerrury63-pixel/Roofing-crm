@@ -23,6 +23,8 @@ import {
   listRoomScans,
   listChangeOrders,
   currentAgreement,
+  listDocumentTemplates,
+  listJobDocuments,
   getApprovalRules,
   CHANGE_ORDER_STAGES,
 } from "@reroof/db";
@@ -57,6 +59,7 @@ import {
   MeasurementPanel,
   OutboxList,
   AgreementPanel,
+  DocumentsPanel,
   PurchaseOrderPanel,
   QuotePanel,
 } from "@/components/job-panels";
@@ -129,6 +132,8 @@ export default async function JobPage({ params, searchParams }: Props) {
     const changeOrders = can(user.role, "prices.view") ? await listChangeOrders(tx, id) : [];
     const rules = await getApprovalRules(tx);
     const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
+    const jobDocs = await listJobDocuments(tx, id);
+    const docTemplates = can(user.role, "jobs.edit") ? await listDocumentTemplates(tx) : [];
     const field = await fieldActivity(tx, id);
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
@@ -158,6 +163,8 @@ export default async function JobPage({ params, searchParams }: Props) {
       crews,
       crewRow,
       agreement,
+      jobDocs,
+      docTemplates,
       field,
       invoice,
       status,
@@ -185,6 +192,8 @@ export default async function JobPage({ params, searchParams }: Props) {
     crews,
     crewRow,
     agreement,
+    jobDocs,
+    docTemplates,
     payments,
     changeOrders,
     rules,
@@ -247,6 +256,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "doc_voided" && (
+        <p className="notice notice-ok">Document voided. It stays on the job as a record.</p>
+      )}
       {query.m === "agreement_voided" && (
         <p className="notice notice-ok">Agreement voided. Write up a new one when the homeowner is ready.</p>
       )}
@@ -600,6 +612,17 @@ export default async function JobPage({ params, searchParams }: Props) {
             ready={choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)}
             required={rules.requireAgreement}
             problems={parse<string[]>(query.agp, [])}
+            timeZone={loaded.timeZone}
+          />
+        )}
+        {(jobDocs.length > 0 || docTemplates.length > 0 || can(user.role, "settings.manage")) && (
+          <DocumentsPanel
+            jobId={job.id}
+            docs={jobDocs}
+            templates={docTemplates}
+            canPrepare={editable && can(user.role, "jobs.edit")}
+            canVoid={can(user.role, "settings.manage") || user.role === "manager"}
+            problems={parse<string[]>(query.dcp, [])}
             timeZone={loaded.timeZone}
           />
         )}
