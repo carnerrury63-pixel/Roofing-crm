@@ -43,6 +43,10 @@ import {
   OVERRIDABLE_STAGES,
   OVERRIDE_REASON_MIN,
   quoteGoodThrough,
+  balanceCents,
+  CREW_STEP_COUNT,
+  insuranceGateProblems,
+  type JobSnapshot,
 } from "@reroof/workflow";
 import {
   ChangeOrdersPanel,
@@ -216,6 +220,25 @@ export default async function JobPage({ params, searchParams }: Props) {
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
   const canLose = nextStages({ track: job.track, stage }).includes("lost");
   const canOverride = rules.overrideRoles.includes(user.role);
+  // The main way forward for this job; everything else goes under "Other options".
+  const primary = moves.find((m) => !isBack(stage, m.stage)) ?? null;
+  const others = moves.filter((m) => m !== primary);
+  const primaryOverridable =
+    primary !== null &&
+    !primary.check.ok &&
+    canOverride &&
+    OVERRIDABLE_STAGES.has(primary.stage) &&
+    rules.overridableStages.includes(primary.stage);
+  const checklist = primary
+    ? requirementsFor(primary.stage, loaded.snapshot, {
+        depositRate: loaded.settings.depositRate,
+        insuranceBlocking: loaded.settings.insuranceGateBlocking,
+        agreementRequired: rules.requireAgreement,
+        agreementSigned: agreement?.signedAt != null,
+        today,
+      })
+    : [];
+  const firstFix = checklist.find((c) => !c.done && !c.warnOnly && c.fix)?.fix ?? null;
 
   const parse = <T,>(text: string | undefined, fallback: T): T => {
     try {
@@ -401,112 +424,134 @@ export default async function JobPage({ params, searchParams }: Props) {
       <JobJump />
 
       <div className="job-grid">
-        <section className="panel" id="next" data-jump="Next steps">
-          <h2 className="section-title">Next steps</h2>
+        <section className="panel span-all next-card" id="next" data-jump="Next step">
           {moves.length === 0 ? (
-            <p className="muted">This job is {stage === "lost" ? "cancelled" : "closed"}. Nothing left to do.</p>
+            <>
+              <h2 className="section-title">All done</h2>
+              <p className="muted">This job is {stage === "lost" ? "lost" : "closed"}. Nothing left to do.</p>
+            </>
           ) : (
-            <ul className="steps">
-              {moves.map(({ stage: to, check }) => (
-                <li key={to} className="step">
-                  <div className="step-text">
-                    <strong>
-                      {isBack(stage, to) ? "Back to" : "Move to"} {STAGE_LABELS[to]}
-                    </strong>
-                    {check.ok ? (
-                      <span className="muted small">
-                        {check.warnings.length > 0 ? `Allowed, with ${check.warnings.length} warning(s)` : "Ready"}
-                      </span>
-                    ) : (
-                      <>
-                        <ul className="tight muted small">
-                          {check.problems.map((p) => (
-                            <li key={p}>{p}</li>
-                          ))}
-                        </ul>
-                        {to === "sold" && (
-                          <a className="small" href="#choice">
-                            Fill these in under Homeowner&apos;s choice, then tap Save choice
-                          </a>
-                        )}
-                        {(to === "ready" || to === "closed") &&
-                          check.problems.some((p) => /deposit|owed|payment/i.test(p)) && (
-                            <a className="btn btn-sm btn-primary step-fix" href="#payments">
-                              {to === "ready" ? "Record the deposit" : "Record the final payment"}
+            <>
+              <p className="next-eyebrow">Next step</p>
+              <h2 className="next-title">{NEXT_ACTION[stage] ?? `Move to ${STAGE_LABELS[primary?.stage ?? stage]}`}</h2>
+              {primary && (
+                <>
+                  {checklist.length > 0 && (
+                    <ul className="next-list">
+                      {checklist.map((c) => (
+                        <li key={c.label} className={c.done ? "done" : c.warnOnly ? "warn" : "todo"}>
+                          <span className="next-mark" aria-hidden="true">
+                            {c.done ? "✓" : c.warnOnly ? "!" : "○"}
+                          </span>
+                          <span className="next-label">{c.label}</span>
+                          {!c.done && c.fix && editable && (
+                            <a className="next-fix" href={c.fix.href}>
+                              {c.fix.label}
                             </a>
                           )}
-                        {to === "scheduled" && (
-                          <a className="btn btn-sm btn-primary step-fix" href="#install">
-                            Set the crew and install date
-                          </a>
-                        )}
-                        {to === "claim_filed" && (
-                          <a className="btn btn-sm btn-primary step-fix" href="#claim">
-                            Enter the claim
-                          </a>
-                        )}
-                        {editable &&
-                          canOverride &&
-                          OVERRIDABLE_STAGES.has(to) &&
-                          rules.overridableStages.includes(to) && (
-                            <details className="override">
-                              <summary>Override (owner or manager)</summary>
-                              <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
-                                <input type="hidden" name="from" value={stage} />
-                                <input type="hidden" name="to" value={to} />
-                                <label>
-                                  Why is it OK to skip this?
-                                  <textarea
-                                    name="override"
-                                    required
-                                    minLength={OVERRIDE_REASON_MIN}
-                                    maxLength={300}
-                                    rows={2}
-                                    placeholder={
-                                      to === "closed"
-                                        ? "Example: Homeowner disputed $250; owner agreed to write it off."
-                                        : "Example: Financing approved; deposit comes with the first draw."
-                                    }
-                                  />
-                                </label>
-                                <button className="btn btn-sm" type="submit">
-                                  Move to {STAGE_LABELS[to]} anyway
-                                </button>
-                              </form>
-                            </details>
-                          )}
-                      </>
-                    )}
-                  </div>
-                  {editable && (
-                    <form method="post" action={`/api/jobs/${job.id}/move`}>
-                      <input type="hidden" name="from" value={stage} />
-                      <input type="hidden" name="to" value={to} />
-                      <button
-                        className={`btn btn-sm ${isBack(stage, to) ? "btn-quiet" : "btn-primary"}`}
-                        type="submit"
-                        disabled={!check.ok}
-                      >
-                        {isBack(stage, to) ? "Go back" : "Move"}
-                      </button>
-                    </form>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {editable && canLose && (
-            <details className="lose">
-              <summary>Mark as lost</summary>
-              <form method="post" action={`/api/jobs/${job.id}/move`} className="lose-form">
-                <input type="hidden" name="from" value={stage} />
-                <input type="hidden" name="to" value="lost" />
-                <span className="muted small">A lost job can&apos;t be reopened.</span>
-                <button className="btn btn-sm btn-danger" type="submit">
-                  Yes, mark as lost
-                </button>
-              </form>
-            </details>
+                  {editable &&
+                    (primary.check.ok ? (
+                      <form method="post" action={`/api/jobs/${job.id}/move`} className="next-go">
+                        <input type="hidden" name="from" value={stage} />
+                        <input type="hidden" name="to" value={primary.stage} />
+                        <button className="btn btn-primary next-btn" type="submit">
+                          {MOVE_LABEL[primary.stage] ?? `Move to ${STAGE_LABELS[primary.stage]}`}
+                        </button>
+                        {primary.check.warnings.length > 0 && (
+                          <span className="small muted">Allowed. The items marked ! are worth a look first.</span>
+                        )}
+                      </form>
+                    ) : stage === "measured" && !loaded.snapshot.hasQuote && can(user.role, "quotes.create") ? (
+                      <form method="post" action={`/api/jobs/${job.id}/quote`} className="next-go">
+                        <button className="btn btn-primary next-btn" type="submit">
+                          Build the quote
+                        </button>
+                      </form>
+                    ) : firstFix ? (
+                      <a className="btn btn-primary next-btn" href={firstFix.href}>
+                        {GO_LABEL[firstFix.href] ?? firstFix.label}
+                      </a>
+                    ) : null)}
+                  {AUTO_NOTE[stage] && <p className="small muted next-note">{AUTO_NOTE[stage]}</p>}
+                </>
+              )}
+              {editable && (others.length > 0 || canLose || primaryOverridable) && (
+                <details className="next-more">
+                  <summary>Other options</summary>
+                  <ul className="steps">
+                    {others.map(({ stage: to, check }) => (
+                      <li key={to} className="step">
+                        <div className="step-text">
+                          <strong>
+                            {isBack(stage, to) ? "Back to" : "Move to"} {STAGE_LABELS[to]}
+                          </strong>
+                          {!check.ok && (
+                            <ul className="tight muted small">
+                              {check.problems.map((p) => (
+                                <li key={p}>{p}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <form method="post" action={`/api/jobs/${job.id}/move`}>
+                          <input type="hidden" name="from" value={stage} />
+                          <input type="hidden" name="to" value={to} />
+                          <button className="btn btn-sm btn-quiet" type="submit" disabled={!check.ok}>
+                            {isBack(stage, to) ? "Go back" : "Move"}
+                          </button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                  {primaryOverridable && primary && (
+                    <div className="override">
+                      <p className="small">
+                        <strong>Skip ahead to {STAGE_LABELS[primary.stage]} anyway</strong> (
+                        {rules.overrideRoles.join(", ")} only, with a reason on record)
+                      </p>
+                      <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
+                        <input type="hidden" name="from" value={stage} />
+                        <input type="hidden" name="to" value={primary.stage} />
+                        <label>
+                          Why is it OK to skip this?
+                          <textarea
+                            name="override"
+                            required
+                            minLength={OVERRIDE_REASON_MIN}
+                            maxLength={300}
+                            rows={2}
+                            placeholder={
+                              primary.stage === "closed"
+                                ? "Example: Homeowner disputed $250; owner agreed to write it off."
+                                : "Example: Financing approved; deposit comes with the first draw."
+                            }
+                          />
+                        </label>
+                        <button className="btn btn-sm" type="submit">
+                          Move to {STAGE_LABELS[primary.stage]} anyway
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                  {canLose && (
+                    <div className="lose">
+                      <form method="post" action={`/api/jobs/${job.id}/move`} className="lose-form">
+                        <input type="hidden" name="from" value={stage} />
+                        <input type="hidden" name="to" value="lost" />
+                        <span className="muted small">Homeowner said no? A lost job can&apos;t be reopened.</span>
+                        <button className="btn btn-sm btn-danger" type="submit">
+                          Mark as lost
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                </details>
+              )}
+            </>
           )}
         </section>
 
@@ -813,4 +858,194 @@ const STAGE_ORDER = Object.keys(STAGE_LABELS) as Stage[];
 /** A move to an earlier stage (like Presented back to Measured), shown as a step back, not the next step. */
 function isBack(from: Stage, to: Stage): boolean {
   return to !== "lost" && STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(from);
+}
+
+/** What the next step is, in the words a roofer would use. */
+const NEXT_ACTION: Partial<Record<Stage, string>> = {
+  lead: "Measure the roof",
+  needs_measurement: "Measure the roof",
+  measured: "Build the quote",
+  presented: "Get the homeowner's choice and mark it Sold",
+  sold: "Collect the deposit",
+  claim_filed: "Meet the adjuster or get the scope",
+  adjuster_meeting: "Get the insurance scope",
+  scope_received: "Get it ready to schedule",
+  supplement: "Get it ready to schedule",
+  ready: "Set the crew and install date",
+  scheduled: "Start the install",
+  in_progress: "Finish the install",
+  complete: "Send the invoice",
+  invoiced: "Collect the final payment and close",
+  depreciation_release: "Collect the depreciation and close",
+};
+
+const MOVE_LABEL: Partial<Record<Stage, string>> = {
+  needs_measurement: "Ready to measure",
+  measured: "Mark measured",
+  presented: "Mark presented",
+  sold: "Mark Sold",
+  ready: "Ready to schedule",
+  scheduled: "Mark scheduled",
+  in_progress: "Start the install",
+  complete: "Mark the install complete",
+  invoiced: "Mark invoiced",
+  claim_filed: "Claim filed",
+  scope_received: "Scope received",
+  closed: "Close the job",
+  depreciation_release: "Waiting on depreciation",
+};
+
+/** Things that move the job on by themselves, so nobody hunts for a Move button. */
+const AUTO_NOTE: Partial<Record<Stage, string>> = {
+  lead: "Adding and checking the measurement moves the job along by itself.",
+  needs_measurement: "Adding and checking the measurement moves the job along by itself.",
+  measured: "Building the quote moves the job to Presented by itself.",
+  presented: "Use Save and mark Sold in the Homeowner's choice box, and it's sold in one tap.",
+  sold: "Recording the deposit moves a retail job to Ready to schedule by itself.",
+  ready: "Assigning the crew moves the job to Scheduled once the install date and supplier are set.",
+};
+
+type Requirement = { label: string; done: boolean; warnOnly?: boolean; fix?: { href: string; label: string } };
+
+/** The big button's words when it takes you to where the work is done. */
+const GO_LABEL: Record<string, string> = {
+  "#measurement": "Go to the roof measurement",
+  "#quote": "Go to the quote",
+  "#choice": "Go to the homeowner's choice",
+  "#agreement": "Go to the agreement",
+  "#payments": "Go to payments",
+  "#install": "Go to install and crew",
+  "#claim": "Go to the claim",
+};
+
+/** Everything a step needs, ticked off or not, with where to go to finish each one. */
+function requirementsFor(
+  to: Stage,
+  j: JobSnapshot,
+  o: {
+    depositRate: number;
+    insuranceBlocking: boolean;
+    agreementRequired: boolean;
+    agreementSigned: boolean;
+    today: string;
+  },
+): Requirement[] {
+  const cents = (c: number) => formatDollars(c);
+  switch (to) {
+    case "needs_measurement":
+      return [];
+    case "measured":
+      return [
+        { label: "Roof measurement added", done: j.hasMeasurement, fix: { href: "#measurement", label: "Add it" } },
+        {
+          label: "Office checked the measurement",
+          done: j.measurementChecked,
+          fix: { href: "#measurement", label: "Check it" },
+        },
+      ];
+    case "presented":
+      return [{ label: "Quote built", done: j.hasQuote, fix: { href: "#quote", label: "Build it" } }];
+    case "sold":
+      return [
+        {
+          label: "Shingle option picked",
+          done: j.selectedOptionKey !== null,
+          fix: { href: "#choice", label: "Pick it" },
+        },
+        { label: "Shingle color picked", done: j.colorsChosen, fix: { href: "#choice", label: "Pick it" } },
+        {
+          label: j.contractSigned ? "Contract signed date" : "Contract signed date (today, if you leave it blank)",
+          done: j.contractSigned,
+          fix: { href: "#choice", label: "Enter it" },
+        },
+        ...(o.agreementRequired
+          ? [
+              {
+                label: "Homeowner signed the agreement",
+                done: o.agreementSigned,
+                fix: { href: "#agreement", label: "Sign it" },
+              },
+            ]
+          : []),
+      ];
+    case "ready": {
+      if (j.track === "retail") {
+        const need = requiredDepositCents(j, { depositRate: o.depositRate });
+        return [
+          {
+            label: Number.isFinite(need)
+              ? `${Math.round(o.depositRate * 100)}% deposit (${cents(need)}) recorded`
+              : "Contract price set",
+            done: j.depositVerifiedCents >= need,
+            fix: { href: "#payments", label: "Record it" },
+          },
+        ];
+      }
+      const gate = new Set(insuranceGateProblems(j, o.today));
+      const items: [string, string][] = [
+        ["Contract signed and the cancellation window closed", "Enter the date the contract was signed."],
+        ["Funding confirmed", "Funding isn't confirmed."],
+        ["Deductible collected or scheduled", "The deductible isn't collected or scheduled (never waived)."],
+        ["Must-have supplements sent", "Must-have supplements haven't been sent."],
+        ["Colors picked", "Selections aren't made."],
+      ];
+      return items.map(([label, problem]) => {
+        const missing =
+          gate.has(problem) ||
+          (problem.startsWith("Enter the date") && [...gate].some((g) => g.startsWith("The cancellation window")));
+        return {
+          label,
+          done: !missing,
+          warnOnly: missing && !o.insuranceBlocking,
+          fix: { href: "#claim", label: "Open claim" },
+        };
+      });
+    }
+    case "scheduled":
+      return [
+        { label: "Install date set", done: j.installDate !== null, fix: { href: "#install", label: "Set it" } },
+        { label: "Crew assigned", done: j.crewAssigned, fix: { href: "#install", label: "Assign" } },
+        { label: "Supplier on the order", done: j.supplierAssigned, fix: { href: "#install", label: "Set it" } },
+      ];
+    case "claim_filed":
+      return [
+        {
+          label: "Carrier and claim number entered",
+          done: j.claimEntered !== false,
+          fix: { href: "#claim", label: "Enter them" },
+        },
+      ];
+    case "complete": {
+      const done = j.crewStepsDone ?? 0;
+      return [
+        {
+          label: `Crew checked off ${done} of ${CREW_STEP_COUNT} install steps`,
+          done: done >= CREW_STEP_COUNT,
+          warnOnly: done < CREW_STEP_COUNT,
+        },
+      ];
+    }
+    case "closed": {
+      const owed = balanceCents(j);
+      const extra = (j.paidCents ?? 0) - (j.priceCents ?? 0);
+      return [
+        {
+          label: owed > 0 ? `${cents(owed)} still owed` : "Paid in full",
+          done: owed === 0,
+          fix: { href: "#payments", label: "Record payment" },
+        },
+        ...(extra > 0
+          ? [
+              {
+                label: `${cents(extra)} overpaid: refund it`,
+                done: false,
+                fix: { href: "#payments", label: "Record refund" },
+              },
+            ]
+          : []),
+      ];
+    }
+    default:
+      return [];
+  }
 }

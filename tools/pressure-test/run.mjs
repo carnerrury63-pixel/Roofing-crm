@@ -351,8 +351,13 @@ async function oneRun(runNo) {
     await Promise.all(Array.from({ length: payTaps }, () => books.post(`/api/jobs/${jobId}/payments`, { kind: 'deposit', method, amount: depAmt, received: todayChicago(), reference: ref })));
     const paid = await q1('SELECT COALESCE(sum(amount_cents),0)::int s, count(*)::int n FROM job_payments WHERE job_id = $1 AND voided_at IS NULL', [jobId]);
     assert(paid.s === dep && paid.n === 1, 'deposit recorded wrong (duplicate or missing)', { want: dep, got: paid });
-    r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready' });
-    assert(qp(r, 'm') === 'moved', 'Ready blocked after a full deposit', decodeURIComponent(r.location?.href ?? ''));
+    // Recording the full deposit moves the job to Ready to schedule by itself.
+    const st = await q1('SELECT stage FROM jobs WHERE id = $1', [jobId]);
+    if (st.stage === 'ready') cover('auto_ready_on_deposit');
+    else {
+      r = await sales.post(`/api/jobs/${jobId}/move`, { from: 'sold', to: 'ready' });
+      assert(qp(r, 'm') === 'moved', 'Ready blocked after a full deposit', decodeURIComponent(r.location?.href ?? ''));
+    }
   } else {
     const carrier = await q1('SELECT id FROM insurance_carriers WHERE tenant_id = $1 AND division = $2 ORDER BY created_at LIMIT 1', [co.tenantId, division]).catch(() => null)
       ?? await q1('SELECT id FROM insurance_carriers WHERE tenant_id = $1 LIMIT 1', [co.tenantId]);
@@ -411,16 +416,24 @@ async function oneRun(runNo) {
     return day;
   };
   let day = await pick();
-  r = await sched.post(`/api/jobs/${jobId}/move`, { from: 'ready', to: 'scheduled' });
-  assert(qp(r, 'm') === 'moved', 'Scheduled refused', decodeURIComponent(r.location?.href ?? ''));
+  // With the crew and supplier set, the homeowner's pick schedules the job by itself.
+  const afterPick = await q1('SELECT stage FROM jobs WHERE id = $1', [jobId]);
+  if (afterPick.stage === 'scheduled') cover('auto_scheduled_on_pick');
+  else {
+    r = await sched.post(`/api/jobs/${jobId}/move`, { from: 'ready', to: 'scheduled' });
+    assert(qp(r, 'm') === 'moved', 'Scheduled refused', decodeURIComponent(r.location?.href ?? ''));
+  }
   if (R.chance(0.15)) { // weather: block the day, move back, offer new dates
     await sched.post('/api/calendar/block', { day, reason: 'Rain (simulated)' });
     r = await sched.post(`/api/jobs/${jobId}/move`, { from: 'scheduled', to: 'ready' });
     assert(qp(r, 'm') === 'moved', 'weather move back refused', r.location?.href);
     day = await pick();
     assert(!(await q1('SELECT 1 x FROM install_blocked_days WHERE tenant_id = $1 AND division = $3 AND day = $2', [co.tenantId, day, division])), 'rescheduled onto a blocked day', day);
-    r = await sched.post(`/api/jobs/${jobId}/move`, { from: 'ready', to: 'scheduled' });
-    assert(qp(r, 'm') === 'moved', 'Scheduled refused after weather', r.location?.href);
+    const re = await q1('SELECT stage FROM jobs WHERE id = $1', [jobId]);
+    if (re.stage !== 'scheduled') {
+      r = await sched.post(`/api/jobs/${jobId}/move`, { from: 'ready', to: 'scheduled' });
+      assert(qp(r, 'm') === 'moved', 'Scheduled refused after weather', r.location?.href);
+    }
     cover('weather_reschedule');
   }
   step('scheduled');

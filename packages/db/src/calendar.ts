@@ -1,3 +1,4 @@
+import { recordStageChange } from "./jobs.js";
 import { randomBytes } from "node:crypto";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -363,5 +364,18 @@ export async function pickInstallDate(
     offer.job_id,
     JSON.stringify({ day: input.day, by: "homeowner" }),
   ]);
+  // Crew and supplier already set: the homeowner's pick is the last piece, so the job is Scheduled.
+  const ready = await tx.one<{ ok: boolean }>(
+    "SELECT (stage = 'ready' AND crew_id IS NOT NULL AND supplier_id IS NOT NULL) AS ok FROM jobs WHERE id = $1",
+    [offer.job_id],
+  );
+  if (ready?.ok) {
+    await recordStageChange(tx, {
+      jobId: offer.job_id,
+      from: "ready",
+      to: "scheduled",
+      warnings: ["Scheduled when the homeowner picked the install date."],
+    });
+  }
   return { ok: true, day: input.day };
 }

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { buildQuote } from "@reroof/db";
 import { mayOpenJob, todayIn } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { advanceTo } from "@/lib/move";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const result = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
     const tz = await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings");
-    return buildQuote(tx, { jobId: id, today: todayIn(tz?.time_zone ?? "America/Chicago"), actorUserId: user.userId });
+    const built = await buildQuote(tx, {
+      jobId: id,
+      today: todayIn(tz?.time_zone ?? "America/Chicago"),
+      actorUserId: user.userId,
+    });
+    // The quote is what gets presented: a Measured job moves on to Presented by itself.
+    if (built.ok) await advanceTo(tx, user, { jobId: id, appUrl: appUrl(request), steps: ["presented"] });
+    return built;
   });
   if (result === null) return new NextResponse("Not found", { status: 404 });
   const back = new URL(`/jobs/${id}`, request.url);

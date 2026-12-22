@@ -769,12 +769,15 @@ export function ChoicePanel({
           )}
         </div>
         <label className="signed">
-          Contract signed on <span className="hint">leave blank until it&apos;s signed</span>
+          Contract signed on <span className="hint">blank means today when you mark it Sold</span>
           <input type="date" name="signed" max={today} defaultValue={signedOn ?? ""} />
         </label>
-        <div className="form-actions">
-          <button className="btn btn-primary btn-sm" type="submit">
-            Save choice
+        <div className="form-actions choice-actions">
+          <button className="btn btn-primary" type="submit" name="sell" value="1">
+            Save and mark Sold
+          </button>
+          <button className="btn btn-quiet btn-sm" type="submit">
+            Save without selling yet
           </button>
         </div>
       </form>
