@@ -2886,6 +2886,7 @@ input.color {
   display: grid;
   gap: 10px;
   margin-bottom: 12px;
+  position: relative;
 }
 .crew-app label {
   display: grid;
@@ -4605,6 +4606,7 @@ input.color {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+  position: relative;
 }
 .fc-upload-btn {
   min-height: 52px;
@@ -4613,8 +4615,19 @@ input.color {
   justify-content: center;
   font-size: 16px;
 }
-.fc-upload-btn.disabled {
+.fc-upload-btn:disabled {
   opacity: 0.6;
+}
+.fc-buttons .fc-upload-btn.btn-quiet {
+  height: auto;
+  font-size: 16px;
+}
+.fc-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 .fc-job {

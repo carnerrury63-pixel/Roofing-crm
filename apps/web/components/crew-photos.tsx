@@ -73,18 +73,24 @@ export function CrewPhotoUpload({
           ))}
         </select>
       </label>
-      <label className="btn btn-primary crew-upload-btn">
+      <button
+        type="button"
+        className="btn btn-primary crew-upload-btn"
+        disabled={status?.kind === "busy"}
+        onClick={() => input.current?.click()}
+      >
         {labels.add}
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          disabled={status?.kind === "busy"}
-          onChange={(e) => void upload(e.target.files)}
-        />
-      </label>
+      </button>
+      <input
+        ref={input}
+        className="fc-file"
+        type="file"
+        accept="image/*"
+        multiple
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => void upload(e.target.files)}
+      />
       {status && (
         <p className={`notice ${status.kind === "error" ? "notice-error" : "notice-ok"}`} role="status">
           {status.text}
