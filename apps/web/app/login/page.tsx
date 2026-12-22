@@ -35,7 +35,7 @@ export default async function LoginPage({ searchParams }: Props) {
         ) : (
           <div className="brand">
             <BrandMark />
-            {company?.branding.companyName ?? "Roofing CRM"}
+            {company?.branding.companyName ?? "Onejob"}
           </div>
         )}
         <div>

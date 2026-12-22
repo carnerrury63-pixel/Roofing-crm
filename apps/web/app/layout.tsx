@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Roofing CRM",
+  title: "Onejob",
   robots: { index: false, follow: false },
   // Added to a phone's home screen, it opens full screen like an app.
-  appleWebApp: { capable: true, title: "CRM", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Onejob", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
