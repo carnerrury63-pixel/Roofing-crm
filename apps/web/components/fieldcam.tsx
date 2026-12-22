@@ -91,30 +91,43 @@ export function FieldCamUpload({ jobId, defaultTag }: { jobId: string; defaultTa
         </select>
       </label>
       <div className="fc-buttons">
-        <label className={`btn btn-primary fc-upload-btn${busy ? " disabled" : ""}`}>
+        <button
+          type="button"
+          className="btn btn-primary fc-upload-btn"
+          disabled={busy}
+          onClick={() => camera.current?.click()}
+        >
           Take photo
-          <input
-            ref={camera}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            disabled={busy}
-            onChange={(e) => void upload(e.target.files)}
-          />
-        </label>
-        <label className={`btn fc-upload-btn${busy ? " disabled" : ""}`}>
+        </button>
+        <button
+          type="button"
+          className="btn btn-quiet fc-upload-btn"
+          disabled={busy}
+          onClick={() => library.current?.click()}
+        >
           Upload photos
-          <input
-            ref={library}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            disabled={busy}
-            onChange={(e) => void upload(e.target.files)}
-          />
-        </label>
+        </button>
+        {/* Kept on the page (not display:none) so every phone's browser will open the camera from them. */}
+        <input
+          ref={camera}
+          className="fc-file"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => void upload(e.target.files)}
+        />
+        <input
+          ref={library}
+          className="fc-file"
+          type="file"
+          accept="image/*"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => void upload(e.target.files)}
+        />
       </div>
       {status && (
         <p className={`notice ${status.kind === "error" ? "notice-error" : "notice-ok"}`} role="status">
