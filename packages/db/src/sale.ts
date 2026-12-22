@@ -206,12 +206,12 @@ export function linesWithColors(
   });
 }
 
-function money(cents: number): string {
+export function money(cents: number): string {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 /** Status for a new outbox message, from the contractor's send switch and whether it can go at all. */
-function statusFor(rule: SendRules[keyof SendRules], missing: string | null) {
+export function statusFor(rule: SendRules[keyof SendRules], missing: string | null) {
   if (missing) return { status: "needs_setup", reason: missing } as const;
   if (rule === "approve") return { status: "waiting_approval", reason: "" } as const;
   return { status: "ready", reason: "Goes out once email or texting is connected." } as const;
@@ -457,32 +457,51 @@ export async function cancelJobMessages(tx: TenantTx, jobId: string): Promise<nu
 export type PurchaseOrder = {
   id: string;
   poNumber: number;
+  /** 0 for the original; 1, 2, … for each revision. */
+  revision: number;
+  status: "open" | "replaced" | "cancelled";
   supplierName: string;
   lines: MaterialLine[];
   totalCents: number;
+  note: string;
+  cancelReason: string | null;
   createdAt: Date;
+  closedAt: Date | null;
 };
 
+/** Every PO and revision on the job, oldest first. The open one is what's on order. */
 export async function jobPurchaseOrders(tx: TenantTx, jobId: string): Promise<PurchaseOrder[]> {
   const rows = await tx.query<{
     id: string;
     po_number: number;
+    revision: number;
+    status: PurchaseOrder["status"];
     supplier_name: string;
     lines: MaterialLine[];
     total_cents: number;
+    note: string;
+    cancel_reason: string | null;
     created_at: Date;
+    closed_at: Date | null;
   }>(
-    `SELECT p.id, p.po_number, s.name AS supplier_name, p.lines, p.total_cents, p.created_at
-       FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id WHERE p.job_id = $1 ORDER BY p.created_at`,
+    `SELECT p.id, p.po_number, p.revision, p.status, s.name AS supplier_name, p.lines, p.total_cents, p.note,
+            p.cancel_reason, p.created_at, p.closed_at
+       FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id WHERE p.job_id = $1
+      ORDER BY p.po_number, p.revision`,
     [jobId],
   );
   return rows.map((r) => ({
     id: r.id,
     poNumber: r.po_number,
+    revision: r.revision,
+    status: r.status,
     supplierName: r.supplier_name,
     lines: r.lines,
     totalCents: r.total_cents,
+    note: r.note,
+    cancelReason: r.cancel_reason,
     createdAt: r.created_at,
+    closedAt: r.closed_at,
   }));
 }
 

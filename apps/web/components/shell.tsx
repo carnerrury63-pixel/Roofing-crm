@@ -4,6 +4,7 @@ import { BrandMark, brandStyle } from "@/lib/brand";
 
 type Section =
   | "pipeline"
+  | "dashboard"
   | "new"
   | "pricing"
   | "statuses"
@@ -145,6 +146,11 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
         </a>
+        {(can(user.role, "books.view") || user.role === "sales") && (
+          <a href="/dashboard" aria-current={section === "dashboard" ? "page" : undefined}>
+            {can(user.role, "books.view") ? "Dashboard" : "My numbers"}
+          </a>
+        )}
         {can(user.role, "books.view") && (
           <a href="/books" aria-current={section === "books" ? "page" : undefined}>
             Books
@@ -292,6 +298,7 @@ export function Shell({
             section === "statuses" ||
             section === "carriers" ||
             section === "books" ||
+            section === "dashboard" ||
             section === "divisionsettings" ||
             section === "scanner"
               ? "page"

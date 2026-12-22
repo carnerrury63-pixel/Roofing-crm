@@ -70,7 +70,7 @@ for (const r of routes) {
   const res = r.method === 'GET' ? await anon.get(fill(r.path, openJobB.id)) : await anon.post(fill(r.path, openJobB.id), { a: '1' });
   check(`signed out ${r.method} ${r.path}`, res.status === 303 || res.status === 401 || res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.pathname });
 }
-for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/commissions', '/admin', '/crews', '/outbox', '/photos', `/jobs/${openJobB.id}`]) {
+for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/commissions', '/dashboard', '/admin', '/crews', '/outbox', '/photos', `/jobs/${openJobB.id}`]) {
   const res = await anon.get(page);
   check(`signed out page ${page.replace(openJobB.id, ':id')}`, res.status === 307 || res.status === 303 || res.status === 302 || res.status === 404 || (res.status === 200 && res.text.includes('name="password"')), res.status);
 }
@@ -79,10 +79,26 @@ for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/
 { const res = await ownerB.req('POST', `/api/jobs/${openJobB.id}/move`, { form: { from: openJobB.stage, to: 'lost' }, origin: 'https://evil.example' }); check('foreign origin refused', res.status === 403, res.status); }
 { const res = await ownerB.req('POST', `/api/jobs/${openJobB.id}/move`, { form: { from: openJobB.stage, to: 'lost' }, origin: null }); check('missing origin refused', res.status === 403, res.status); }
 
+// Purchase orders: company A tries to cancel or rewrite company B's PO, through its own job and through B's.
+{
+  const poB = await q1("SELECT p.id, p.job_id, p.status FROM purchase_orders p WHERE p.tenant_id = $1 AND p.status = 'open' LIMIT 1", [B.tenantId]);
+  const jobA = await q1("SELECT id FROM jobs WHERE tenant_id = $1 LIMIT 1", [A.tenantId]);
+  if (poB) {
+    for (const job of [poB.job_id, jobA?.id].filter(Boolean)) {
+      for (const form of [{ action: 'cancel', po: poB.id, reason: 'hacked from outside' }, { action: 'revise', po: poB.id, item: 'X', desc: 'hack', qty: '1', uom: 'EA', price: '1' }]) {
+        const res = await ownerA.post(`/api/jobs/${job}/purchase-orders`, form);
+        check('PO wall no crash', res.status < 500, res.status);
+      }
+    }
+    const after = await q1('SELECT status, (SELECT count(*)::int FROM purchase_orders WHERE job_id = $2) n FROM purchase_orders WHERE id = $1', [poB.id, poB.job_id]);
+    check("company A couldn't cancel or revise company B's PO", after.status === 'open' && after.n === Number((await q1('SELECT count(*)::int n FROM purchase_orders WHERE job_id = $1', [poB.job_id])).n), after);
+  }
+}
+
 // 4. Roles: sales and crew can't use office or owner tools.
 const salesA = new Client('salesA'); await login(salesA, A.users.sales[0].email, PW, A.slug);
 const ownJobA = await q1('SELECT j.id, j.stage FROM jobs j JOIN users u ON u.id = j.sales_rep_id WHERE u.email = $1 LIMIT 1', [A.users.sales[0].email]);
-for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/api/settings/price-list', {}], ['/api/settings/sample-catalog', {}], ['/api/crews', { action: 'save', name: 'x' }], ['/api/onboarding/team', { name: 'x', email: 'x@x.example.test', role: 'owner' }], ['/api/admin/companies', { company: 'x' }], ['/api/admin/seats', { tenant: A.tenantId, seats: '999' }], ['/api/admin/open', { tenant: B.tenantId }], ['/api/books', {}], ['/api/calendar', { day: '1' }], ['/api/outbox', {}], ['/api/settings/send-rules', {}], ['/api/settings/commissions', { company_rate: '90' }], ...(ownJobA ? [[`/api/jobs/${ownJobA.id}/payments`, { kind: 'other', method: 'cash', amount: '1', received: todayChicago() }], [`/api/jobs/${ownJobA.id}/costs`, { category: 'other', amount: '1', date: todayChicago() }]] : [])]) {
+for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/api/settings/price-list', {}], ['/api/settings/sample-catalog', {}], ['/api/crews', { action: 'save', name: 'x' }], ['/api/onboarding/team', { name: 'x', email: 'x@x.example.test', role: 'owner' }], ['/api/admin/companies', { company: 'x' }], ['/api/admin/seats', { tenant: A.tenantId, seats: '999' }], ['/api/admin/open', { tenant: B.tenantId }], ['/api/books', {}], ['/api/calendar', { day: '1' }], ['/api/outbox', {}], ['/api/settings/send-rules', {}], ['/api/settings/commissions', { company_rate: '90' }], ...(ownJobA ? [[`/api/jobs/${ownJobA.id}/payments`, { kind: 'other', method: 'cash', amount: '1', received: todayChicago() }], [`/api/jobs/${ownJobA.id}/costs`, { category: 'other', amount: '1', date: todayChicago() }], [`/api/jobs/${ownJobA.id}/purchase-orders`, { action: 'cancel', po: '00000000-0000-0000-0000-000000000000', reason: 'sales trying' }]] : [])]) {
   const res = await salesA.post(path, form);
   check(`sales refused ${path.replace(/[0-9a-f-]{36}/, ':id')}`, res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.href });
 }

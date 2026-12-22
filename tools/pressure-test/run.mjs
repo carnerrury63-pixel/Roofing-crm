@@ -393,6 +393,28 @@ async function oneRun(runNo) {
   }
   step('scheduled');
 
+  // Material order change: the office adds pipe boots and one more of the first item; a salesperson can't.
+  if (R.chance(0.25)) {
+    const po = await q1("SELECT id, po_number, total_cents, lines FROM purchase_orders WHERE job_id = $1 AND status = 'open'", [jobId]);
+    if ((await roleOf(salesEmail, co.tenantId)) === 'sales') {
+      r = await sales.post(`/api/jobs/${jobId}/purchase-orders`, { action: 'cancel', po: po.id, reason: 'rep trying to cancel' });
+      assert(r.status === 403, 'a salesperson changed a material order', r.status); cover('po_sales_refused');
+    }
+    const form = { action: 'revise', po: po.id, note: 'Homeowner asked for extra boots', role: [], item: [], desc: [], qty: [], uom: [], price: [] };
+    po.lines.forEach((l, i) => { form.role.push(l.role); form.item.push(l.itemNumber); form.desc.push(l.description); form.qty.push(String(i === 0 ? l.quantity + 1 : l.quantity)); form.uom.push(l.uom); form.price.push((l.unitCents / 100).toFixed(2)); });
+    form.role.push('extra'); form.item.push('PB-SIM'); form.desc.push('Pipe boot 3 in'); form.qty.push('3'); form.uom.push('ea'); form.price.push('12.50');
+    r = await office.post(`/api/jobs/${jobId}/purchase-orders`, form);
+    assert(qp(r, 'm') === 'po_revised', 'PO revision failed', decodeURIComponent(r.location?.href ?? ''));
+    const revs = await q('SELECT revision, status, total_cents FROM purchase_orders WHERE job_id = $1 ORDER BY revision', [jobId]);
+    const want = po.total_cents + po.lines[0].unitCents + 3750;
+    assert(revs.length === 2 && revs[0].status === 'replaced' && revs[1].status === 'open' && revs[1].total_cents === want, 'PO revision saved wrong', { revs, want });
+    const ob = await q1("SELECT subject FROM outbox WHERE job_id = $1 AND kind = 'supplier_po' AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 1", [jobId]);
+    assert(ob?.subject.startsWith(`REVISED PO ${po.po_number}-R1`), 'revised PO not in the outbox', ob);
+    const print = await office.get(`/po/${(await q1("SELECT id FROM purchase_orders WHERE job_id = $1 AND status = 'open'", [jobId])).id}`);
+    assert(print.status === 200 && print.text.includes(`${po.po_number}-R1`) && print.text.includes('Pipe boot 3 in'), 'printable PO wrong', print.status);
+    cover('po_revised');
+  }
+
   // Change orders mid-job: extra work the homeowner approves; sometimes a manager's credit; a rep's credit is refused.
   let coCost = 0;
   if (R.chance(0.2)) {

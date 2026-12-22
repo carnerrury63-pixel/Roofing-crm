@@ -234,6 +234,12 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "po_revised" && (
+        <p className="notice notice-ok">Revised PO saved. It&apos;s in the outbox for the supplier.</p>
+      )}
+      {query.m === "po_cancelled" && (
+        <p className="notice notice-ok">PO cancelled. The cancel notice is in the outbox for the supplier.</p>
+      )}
       {query.m === "co_voided" && (
         <p className="notice notice-ok">Change order voided. The contract price is updated.</p>
       )}
@@ -663,7 +669,15 @@ export default async function JobPage({ params, searchParams }: Props) {
           />
         )}
 
-        {orders.length > 0 && <PurchaseOrderPanel orders={orders} showCosts={can(user.role, "costs.view")} />}
+        {orders.length > 0 && (
+          <PurchaseOrderPanel
+            jobId={job.id}
+            orders={orders}
+            showCosts={can(user.role, "costs.view")}
+            canEdit={can(user.role, "orders.edit") && job.stage !== "closed" && job.stage !== "lost"}
+            problems={parse<string[]>(query.pop, [])}
+          />
+        )}
 
         {outbox.length > 0 && (
           <section className="panel span-all" id="outbox">

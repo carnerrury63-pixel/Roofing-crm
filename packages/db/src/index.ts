@@ -215,6 +215,8 @@ export {
 export type { Carrier, Certificate, Claim, ClaimInput } from "./claims.js";
 export { booksCsv, booksSummary, COST_CATEGORIES, jobCosting, payCommission, recordCost, voidCost } from "./books.js";
 export type { BooksRow, BooksSummary, CostCategory, CostLine, JobCosting } from "./books.js";
+export { dashboardSummary } from "./dashboard.js";
+export type { Dashboard, RepLine, StuckJob } from "./dashboard.js";
 export {
   createScannerKey,
   listRoomScans,
@@ -239,3 +241,11 @@ export {
 export { isRestorable, RESTORABLE, restoreDefaults, type RestorableSection } from "./settings-defaults.js";
 export { getApprovalRules, saveApprovalRules } from "./approval-rules.js";
 export { freezeCommission, getCommissionPlan, saveCommissionPlan } from "./commission-plan.js";
+export {
+  cancelPurchaseOrder,
+  parsePoLines,
+  poChanges,
+  purchaseOrderForPrint,
+  revisePurchaseOrder,
+} from "./purchase-orders.js";
+export type { PoLineInput, PrintablePo } from "./purchase-orders.js";

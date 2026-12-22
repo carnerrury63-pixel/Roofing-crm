@@ -424,19 +424,50 @@ export function OutboxList({
   );
 }
 
-export function PurchaseOrderPanel({ orders, showCosts }: { orders: PurchaseOrder[]; showCosts: boolean }) {
+const poName = (po: PurchaseOrder) => (po.revision > 0 ? `${po.poNumber}-R${po.revision}` : String(po.poNumber));
+
+export function PurchaseOrderPanel({
+  jobId,
+  orders,
+  showCosts,
+  canEdit,
+  problems = [],
+}: {
+  jobId: string;
+  orders: PurchaseOrder[];
+  showCosts: boolean;
+  canEdit: boolean;
+  problems?: string[];
+}) {
+  const open = orders.filter((o) => o.status === "open");
+  const history = orders.filter((o) => o.status !== "open").reverse();
   return (
     <section className="panel span-all" id="orders">
       <h2 className="section-title">Material order</h2>
-      {orders.map((po) => (
+      {problems.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          <ul className="tight">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {open.length === 0 && <p className="muted">No open material order. Cancelled orders are listed below.</p>}
+      {open.map((po) => (
         <div key={po.id} className="po">
           <p className="po-head">
-            <strong>PO {po.poNumber}</strong>
+            <strong>PO {poName(po)}</strong>
             <span className="muted small">
               {po.supplierName}
               {showCosts ? ` · ${formatDollars(po.totalCents)} before tax` : ""}
+              {po.revision > 0 ? " · revised" : ""}
             </span>
+            <a className="btn btn-quiet btn-sm" href={`/po/${po.id}`} target="_blank" rel="noopener">
+              Print / PDF
+            </a>
           </p>
+          {po.note && <p className="small">Note: {po.note}</p>}
           <table className="lines">
             <thead>
               <tr>
@@ -447,8 +478,8 @@ export function PurchaseOrderPanel({ orders, showCosts }: { orders: PurchaseOrde
               </tr>
             </thead>
             <tbody>
-              {po.lines.map((l) => (
-                <tr key={l.role}>
+              {po.lines.map((l, i) => (
+                <tr key={`${l.role}-${i}`}>
                   <td className="mono">{l.itemNumber}</td>
                   <td>{l.description}</td>
                   <td className="num mono">
@@ -459,8 +490,104 @@ export function PurchaseOrderPanel({ orders, showCosts }: { orders: PurchaseOrde
               ))}
             </tbody>
           </table>
+          {canEdit && (
+            <div className="po-actions">
+              <details className="redo">
+                <summary>Change the order</summary>
+                <form method="post" action={`/api/jobs/${jobId}/purchase-orders`} className="stack po-edit">
+                  <input type="hidden" name="po" value={po.id} />
+                  <input type="hidden" name="action" value="revise" />
+                  <p className="small muted">
+                    Change a quantity, set it to 0 to remove a line, or fill in a blank row to add one. The supplier
+                    gets a revised PO with the changes listed.
+                  </p>
+                  <div className="po-edit-rows">
+                    <div className="po-edit-row po-edit-head" aria-hidden="true">
+                      <span>Item #</span>
+                      <span>Description</span>
+                      <span>Qty</span>
+                      <span>Unit</span>
+                      <span>Price each</span>
+                    </div>
+                    {[...po.lines, ...Array.from({ length: 3 }, () => null)].map((l, i) => (
+                      <div className="po-edit-row" key={i}>
+                        <input type="hidden" name="role" value={l?.role ?? "extra"} />
+                        <input name="item" aria-label="Item number" defaultValue={l?.itemNumber ?? ""} />
+                        <input
+                          name="desc"
+                          aria-label="Description"
+                          defaultValue={l?.description ?? ""}
+                          placeholder={l ? "" : "Add a line"}
+                        />
+                        <input
+                          name="qty"
+                          aria-label="Quantity"
+                          inputMode="decimal"
+                          defaultValue={l ? String(l.quantity) : ""}
+                        />
+                        <input name="uom" aria-label="Unit" defaultValue={l?.uom ?? ""} placeholder="EA" />
+                        <input
+                          name="price"
+                          aria-label="Price each"
+                          inputMode="decimal"
+                          defaultValue={l ? (l.unitCents / 100).toFixed(2) : ""}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <label>
+                    Note to the supplier (optional)
+                    <input name="note" maxLength={500} placeholder="e.g. Customer upgraded to ridge vent" />
+                  </label>
+                  <div className="form-actions">
+                    <button className="btn btn-primary btn-sm" type="submit">
+                      Send revised PO to the outbox
+                    </button>
+                  </div>
+                </form>
+              </details>
+              <details className="redo">
+                <summary>Cancel the order</summary>
+                <form method="post" action={`/api/jobs/${jobId}/purchase-orders`} className="stack">
+                  <input type="hidden" name="po" value={po.id} />
+                  <input type="hidden" name="action" value="cancel" />
+                  <label>
+                    Why is it cancelled?
+                    <input
+                      name="reason"
+                      required
+                      minLength={5}
+                      maxLength={300}
+                      placeholder="e.g. Job postponed to spring"
+                    />
+                  </label>
+                  <div className="form-actions">
+                    <button className="btn btn-danger btn-sm" type="submit">
+                      Cancel PO {poName(po)}
+                    </button>
+                  </div>
+                </form>
+              </details>
+            </div>
+          )}
         </div>
       ))}
+      {history.length > 0 && (
+        <details className="po-history">
+          <summary className="small muted">Earlier versions ({history.length})</summary>
+          <ul className="tight small">
+            {history.map((po) => (
+              <li key={po.id}>
+                <a href={`/po/${po.id}`} target="_blank" rel="noopener">
+                  PO {poName(po)}
+                </a>{" "}
+                · {po.status === "cancelled" ? `cancelled: ${po.cancelReason ?? ""}` : "replaced by a newer version"}
+                {showCosts ? ` · ${formatDollars(po.totalCents)}` : ""}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

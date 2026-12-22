@@ -5,10 +5,16 @@ import { freshDatabase, twoTenants } from "../../../test-support/db.js";
 import {
   addChangeOrder,
   addMeasurement,
+  afterSold,
   booksSummary,
   buildQuote,
   checkMeasurement,
+  cancelPurchaseOrder,
   createLead,
+  jobPurchaseOrders,
+  purchaseOrderForPrint,
+  revisePurchaseOrder,
+  dashboardSummary,
   freezeCommission,
   payCommission,
   saveCommissionPlan,
@@ -20,6 +26,7 @@ import {
   saveSelection,
   voidChangeOrder,
   type Database,
+  type PoLineInput,
 } from "../src/index.js";
 
 const CSV = readFileSync(path.join(import.meta.dirname, "../../../data/sample-price-list.csv"), "utf8");
@@ -182,5 +189,169 @@ describe("change orders", () => {
       payCommission(tx, { jobId, amount: "100", paidOn: TODAY }, { today: TODAY }),
     );
     expect(early[0]).toMatch(/paid in full/);
+  });
+
+  it("dashboard agrees with Books, counts money in, flags stuck jobs, and stays inside the company", async () => {
+    const all = { from: "2000-01-01", to: "2100-01-01" };
+    const { jobId } = await soldJob();
+    await db.withTenant(a.tenantId, (tx) =>
+      tx.query(
+        "INSERT INTO job_payments (job_id, kind, method, amount_cents, received_on) VALUES ($1, 'deposit', 'check', 50000, $2)",
+        [jobId, TODAY],
+      ),
+    );
+    // An old lead that never moved.
+    const stale = await db.withTenant(a.tenantId, async (tx) => {
+      const { jobId: id } = await createLead(tx, {
+        customer: { name: "Stale Lead" },
+        property: { street: "9 Old Rd", city: "Nashville", state: "TN", zip: "37201" },
+        track: "retail",
+        salesRepId: a.ownerId,
+      });
+      return id;
+    });
+    await db.platform(async (tx) => {
+      await tx.query("UPDATE jobs SET created_at = now() - interval '40 days' WHERE id = $1", [stale]);
+      await tx.query("UPDATE stage_events SET at = now() - interval '40 days' WHERE job_id = $1", [stale]);
+    });
+    const d = await db.withTenant(a.tenantId, (tx) => dashboardSummary(tx, all));
+    const books = await db.withTenant(a.tenantId, (tx) => booksSummary(tx, all));
+    expect(d.books.revenueCents).toBe(books.revenueCents);
+    const owner = d.reps.find((r) => r.repId === a.ownerId);
+    expect(owner?.sold).toBe(books.rows.filter((r) => r.repId === a.ownerId).length);
+    expect(owner?.revenueCents).toBe(
+      books.rows.filter((r) => r.repId === a.ownerId).reduce((s, r) => s + r.priceCents, 0),
+    );
+    const paid = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ s: number }>("SELECT COALESCE(sum(amount_cents),0)::int s FROM job_payments WHERE voided_at IS NULL"),
+    );
+    expect(d.cashInCents).toBe(paid?.s);
+    expect(d.stuck.map((x) => x.jobId)).toContain(stale);
+    expect(d.stuck.map((x) => x.jobId)).not.toContain(jobId);
+    expect(d.pipeline.reduce((s, p) => s + p.jobs, 0)).toBeGreaterThanOrEqual(2);
+    // The other company sees none of it.
+    const other = await db.withTenant(b.tenantId, (tx) => dashboardSummary(tx, all));
+    expect(other.books.jobs).toBe(0);
+    expect(other.cashInCents).toBe(0);
+    expect(other.stuck).toEqual([]);
+    expect(other.reps).toEqual([]);
+  });
+
+  it("revises a PO into a new revision, keeps the old one, and Books counts only the open one", async () => {
+    const { jobId } = await soldJob();
+    await db.withTenant(a.tenantId, (tx) => afterSold(tx, { jobId, actorUserId: a.ownerId, today: TODAY }));
+    const [po] = await db.withTenant(a.tenantId, (tx) => jobPurchaseOrders(tx, jobId));
+    if (!po) throw new Error("fixture");
+    const asInput: PoLineInput[] = po.lines.map((l) => ({
+      role: l.role,
+      itemNumber: l.itemNumber,
+      description: l.description,
+      quantity: String(l.quantity),
+      uom: l.uom,
+      unitPrice: (l.unitCents / 100).toFixed(2),
+    }));
+    const revise = (poId: string, lines: typeof asInput, tenant = a.tenantId) =>
+      db.withTenant(tenant, (tx) =>
+        revisePurchaseOrder(tx, { jobId, poId, lines, note: "Upgrade", actorUserId: a.ownerId }),
+      );
+    expect(await revise(po.id, asInput)).toEqual({ ok: false, problems: ["Nothing changed on the PO."] });
+    expect((await revise(po.id, [{ ...asInput[0]!, quantity: "abc" }])).ok).toBe(false);
+    // The other company can't touch it.
+    expect((await revise(po.id, asInput.slice(1), b.tenantId)).ok).toBe(false);
+
+    const first = asInput[0]!;
+    const changed = [
+      { ...first, quantity: String(Number(first.quantity) + 2) },
+      ...asInput.slice(1, -1),
+      { itemNumber: "X1", description: "Extra pipe boots", quantity: "3", uom: "ea", unitPrice: "12.50" },
+    ];
+    const r = await revise(po.id, changed);
+    expect(r).toMatchObject({ ok: true, revision: 1 });
+    // The replaced revision can't be revised again.
+    expect((await revise(po.id, changed)).ok).toBe(false);
+    const orders = await db.withTenant(a.tenantId, (tx) => jobPurchaseOrders(tx, jobId));
+    expect(orders.map((o) => [o.revision, o.status])).toEqual([
+      [0, "replaced"],
+      [1, "open"],
+    ]);
+    const open = orders[1]!;
+    expect(open.lines).toHaveLength(asInput.length);
+    expect(open.lines.at(-1)).toMatchObject({ itemNumber: "X1", uom: "EA", unitCents: 1250, extendedCents: 3750 });
+    expect(open.totalCents).toBe(open.lines.reduce((s, l) => s + l.extendedCents, 0));
+    const costing = await db.withTenant(a.tenantId, (tx) => jobCosting(tx, jobId));
+    // Planned materials move by what the revision added, at the quote's tax rate; Books agrees.
+    const before = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ options: { key: string; materialCents: number; taxCents: number }[] }>(
+        "SELECT options FROM quotes WHERE job_id = $1",
+        [jobId],
+      ),
+    );
+    const opt = before?.options.find((o) => o.key === "highlander");
+    const want =
+      (opt?.materialCents ?? 0) +
+      (opt?.taxCents ?? 0) +
+      Math.round((open.totalCents - po.totalCents) * (1 + (opt?.taxCents ?? 0) / (opt?.materialCents ?? 1)));
+    expect(costing?.lines.find((l) => l.category === "materials")?.estimatedCents).toBe(want);
+    const booksRow = (
+      await db.withTenant(a.tenantId, (tx) => booksSummary(tx, { from: "2000-01-01", to: "2100-01-01" }))
+    ).rows.find((r) => r.jobId === jobId);
+    expect(booksRow?.costCents).toBe(costing?.actualCostCents);
+    const poCost = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ s: number }>(
+        "SELECT sum(total_cents)::int s FROM purchase_orders WHERE job_id = $1 AND status = 'open'",
+        [jobId],
+      ),
+    );
+    expect(poCost?.s).toBe(open.totalCents);
+    const outbox = await db.withTenant(a.tenantId, (tx) =>
+      tx.query<{ subject: string; status: string; body: string }>(
+        "SELECT subject, status, body FROM outbox WHERE job_id = $1 AND kind = 'supplier_po' ORDER BY created_at",
+        [jobId],
+      ),
+    );
+    expect(outbox.at(-1)?.subject).toMatch(/^REVISED PO \d+-R1/);
+    expect(outbox.at(-1)?.body).toMatch(/ADD {2}X1/);
+    expect(outbox.at(-1)?.body).toMatch(/REMOVE/);
+    expect(outbox.filter((o) => o.status !== "cancelled")).toHaveLength(1);
+    const print = await db.withTenant(a.tenantId, (tx) => purchaseOrderForPrint(tx, open.id));
+    expect(print?.name).toMatch(/-R1$/);
+    expect(await db.withTenant(b.tenantId, (tx) => purchaseOrderForPrint(tx, open.id))).toBeNull();
+
+    // Cancel needs a reason, then the PO stops counting.
+    expect(
+      (
+        await db.withTenant(a.tenantId, (tx) =>
+          cancelPurchaseOrder(tx, { jobId, poId: open.id, reason: "no", actorUserId: a.ownerId }),
+        )
+      ).ok,
+    ).toBe(false);
+    expect(
+      await db.withTenant(a.tenantId, (tx) =>
+        cancelPurchaseOrder(tx, { jobId, poId: open.id, reason: "Job postponed", actorUserId: a.ownerId }),
+      ),
+    ).toEqual({ ok: true });
+    const after = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ n: number }>("SELECT count(*)::int n FROM purchase_orders WHERE job_id = $1 AND status = 'open'", [
+        jobId,
+      ]),
+    );
+    expect(after?.n).toBe(0);
+    const last = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ subject: string }>("SELECT subject FROM outbox WHERE job_id = $1 ORDER BY created_at DESC LIMIT 1", [
+        jobId,
+      ]),
+    );
+    expect(last?.subject).toMatch(/^CANCEL PO/);
+  });
+
+  it("locks the PO once the job is closed", async () => {
+    const { jobId } = await soldJob();
+    await db.withTenant(a.tenantId, (tx) => afterSold(tx, { jobId, actorUserId: a.ownerId, today: TODAY }));
+    const [po] = await db.withTenant(a.tenantId, (tx) => jobPurchaseOrders(tx, jobId));
+    await db.platform((tx) => tx.query("UPDATE jobs SET stage = 'closed' WHERE id = $1", [jobId]));
+    const r = await db.withTenant(a.tenantId, (tx) =>
+      cancelPurchaseOrder(tx, { jobId, poId: po!.id, reason: "Too late now", actorUserId: a.ownerId }),
+    );
+    expect(r).toEqual({ ok: false, problems: ["This job is closed, so its purchase order can't change."] });
   });
 });
