@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstallHint } from "@/components/install-hint";
 import { crewJobs, type CrewJobCard } from "@reroof/db";
 import { LOCALE_NAMES, LOCALES, t, type Locale } from "@reroof/i18n";
 import { CrewFrame } from "@/components/crew";
@@ -24,6 +25,7 @@ export default async function CrewHome() {
 
   return (
     <CrewFrame branding={branding}>
+      <InstallHint />
       <header className="crew-head">
         <div>
           <p className="crew-kicker">{branding.companyName}</p>

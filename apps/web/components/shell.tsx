@@ -1,5 +1,6 @@
 import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
+import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
 import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME } from "@/lib/product";
 
@@ -282,6 +283,7 @@ export function Shell({
           <h1 className="page-title">{title}</h1>
           {actions}
         </header>
+        <InstallHint />
         {children}
       </main>
 

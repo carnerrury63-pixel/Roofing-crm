@@ -4869,3 +4869,30 @@ button.job-check:hover {
     color-scheme: dark;
   }
 }
+
+/* Tip on phones: put the app on the home screen. */
+.install-hint {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.install-hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.install-hint-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.install-steps {
+  margin: 10px 0 4px;
+  padding-left: 20px;
+  line-height: 1.6;
+}
