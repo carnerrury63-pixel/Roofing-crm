@@ -1,5 +1,6 @@
 import type { OptionQuote } from "@reroof/pricing";
 import { changeOrderTotals, type ChangeOrderTotals } from "./change-orders.js";
+import { getCommissionPlan } from "./commission-plan.js";
 import type { SoldTerms } from "./sale.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -78,6 +79,8 @@ function costingFrom(input: {
   collectedCents: number;
   /** Set when the job sold at a price other than the quote: commission and override follow that price. */
   terms?: { commissionCents: number; overrideCents: number } | null;
+  /** The commission frozen at the sale from the company's plan; wins over the quote's. */
+  commission?: { commissionCents: number } | null;
   /** Live change orders: their expected cost joins "other", their commission and override add on. */
   changeOrders?: ChangeOrderTotals | null;
 }): Omit<JobCosting, "entries"> {
@@ -101,7 +104,8 @@ function costingFrom(input: {
     };
   });
   const commissionCents =
-    (input.terms?.commissionCents ?? option?.commissionCents ?? 0) + (input.changeOrders?.commissionCents ?? 0);
+    (input.commission?.commissionCents ?? input.terms?.commissionCents ?? option?.commissionCents ?? 0) +
+    (input.changeOrders?.commissionCents ?? 0);
   const overrideCents =
     (input.terms?.overrideCents ?? option?.overrideCents ?? 0) + (input.changeOrders?.overrideCents ?? 0);
   const estimatedCostCents = lines.reduce((sum, l) => sum + l.estimatedCents, 0) + commissionCents + overrideCents;
@@ -124,10 +128,11 @@ function costingFrom(input: {
  * the plan from the sale stands in (materials use the purchase order total), and is marked so.
  */
 export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCosting | null> {
-  const job = await tx.one<{ price_cents: number | null; sold_terms: SoldTerms | null }>(
-    "SELECT price_cents, sold_terms FROM jobs WHERE id = $1",
-    [jobId],
-  );
+  const job = await tx.one<{
+    price_cents: number | null;
+    sold_terms: SoldTerms | null;
+    commission_terms: { commissionCents: number } | null;
+  }>("SELECT price_cents, sold_terms, commission_terms FROM jobs WHERE id = $1", [jobId]);
   if (job === null) return null;
   const option = await soldOption(tx, jobId);
   const po = await tx.one<{ total: string | null }>(
@@ -161,6 +166,7 @@ export async function jobCosting(tx: TenantTx, jobId: string): Promise<JobCostin
       live: live.map((e) => ({ category: e.category, amountCents: e.amount_cents })),
       collectedCents: Number(paid?.paid ?? 0),
       terms: job.sold_terms,
+      commission: job.commission_terms,
       changeOrders: (await changeOrderTotals(tx, [jobId])).get(jobId) ?? null,
     }),
     entries: entries.map((e) => ({
@@ -282,10 +288,11 @@ export async function booksSummary(
     price_cents: number;
     commission_paid: string;
     sold_terms: SoldTerms | null;
+    commission_terms: { commissionCents: number } | null;
   }>(
     `SELECT j.id, j.job_number, c.name AS customer_name, j.stage,
             (SELECT min(e.at AT TIME ZONE s.time_zone)::date::text FROM stage_events e WHERE e.job_id = j.id AND e.to_stage = 'sold') AS sold_on,
-            j.sales_rep_id AS rep_id, u.name AS rep_name, j.price_cents, j.sold_terms,
+            j.sales_rep_id AS rep_id, u.name AS rep_name, j.price_cents, j.sold_terms, j.commission_terms,
             (SELECT COALESCE(sum(cp.amount_cents), 0)::text FROM commission_payments cp
               WHERE cp.job_id = j.id AND cp.voided_at IS NULL) AS commission_paid
        FROM jobs j JOIN customers c ON c.id = j.customer_id LEFT JOIN users u ON u.id = j.sales_rep_id
@@ -348,6 +355,7 @@ export async function booksSummary(
       live: spentOf.get(j.id) ?? [],
       collectedCents: paidOf.get(j.id) ?? 0,
       terms: j.sold_terms,
+      commission: j.commission_terms,
       changeOrders: changesOf.get(j.id) ?? null,
     });
     rows.push({
@@ -400,6 +408,22 @@ export async function payCommission(
     problems.push("Pick the date it was paid (not in the future).");
   }
   if (problems.length) return problems;
+  const plan = await getCommissionPlan(tx);
+  if (plan.payOn !== "sold") {
+    const money = await tx.one<{ price: number | null; deposits: string; paid: string; stage: string }>(
+      `SELECT j.price_cents AS price, j.stage,
+              (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND kind = 'deposit' AND voided_at IS NULL) AS deposits,
+              (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND voided_at IS NULL) AS paid
+         FROM jobs j WHERE j.id = $1`,
+      [input.jobId],
+    );
+    if (plan.payOn === "deposit" && Number(money?.deposits ?? 0) <= 0 && Number(money?.paid ?? 0) <= 0) {
+      return ["Your company pays commission once a deposit is in. None is recorded yet."];
+    }
+    if (plan.payOn === "collected" && Number(money?.paid ?? 0) < (money?.price ?? Infinity)) {
+      return ["Your company pays commission once the job is paid in full."];
+    }
+  }
   const twin = await tx.one(
     `SELECT 1 FROM commission_payments WHERE job_id = $1 AND amount_cents = $2 AND paid_on = $3
         AND voided_at IS NULL AND created_at > now() - interval '2 minutes'`,

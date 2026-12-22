@@ -1,6 +1,7 @@
 import { checkPrice, type MaterialLine, type MaterialRole, type OptionQuote } from "@reroof/pricing";
 import { getSendRules, type SendRules } from "./catalog.js";
 import { dayLabel, offerInstallDates } from "./calendar.js";
+import { freezeCommission } from "./commission-plan.js";
 import { latestQuote } from "./quotes.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -225,6 +226,8 @@ export async function afterSold(
   tx: TenantTx,
   input: { jobId: string; actorUserId?: string; today?: string; appUrl?: string },
 ): Promise<{ purchaseOrderId: string; poNumber: number }> {
+  // The rep's commission is set by the company's plan at the moment of sale, and never changes after.
+  await freezeCommission(tx, input.jobId);
   const existing = await tx.one<{ id: string; po_number: number }>(
     "SELECT id, po_number FROM purchase_orders WHERE job_id = $1 ORDER BY created_at LIMIT 1",
     [input.jobId],

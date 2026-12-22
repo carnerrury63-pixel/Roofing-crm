@@ -8,6 +8,7 @@ export const RESTORABLE = {
   pricing: "Pricing numbers: profit targets, commission, labor, waste, tax, deposit",
   calendar: "Install calendar: work days, jobs per day, lead time",
   messages: "Message sending: back to the starting choice for each message",
+  commissions: "Commission plans: back to the Pricing commission % on the contract, payable at the sale",
   approvals:
     "Money and approval rules: owners and managers override, approve under the floor, credit and refund; reps discount to the floor",
 } as const;
@@ -36,6 +37,8 @@ export async function restoreDefaults(
       actorUserId,
     );
   }
+  if (section === "commissions")
+    await tx.query("UPDATE tenant_settings SET commission_plan = NULL, updated_at = now()");
   if (section === "approvals") await tx.query("UPDATE tenant_settings SET approval_rules = NULL, updated_at = now()");
   if (section === "messages") await tx.query("UPDATE tenant_settings SET send_rules = DEFAULT, updated_at = now()");
   if (problems.length === 0) {

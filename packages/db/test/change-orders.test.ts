@@ -9,6 +9,9 @@ import {
   buildQuote,
   checkMeasurement,
   createLead,
+  freezeCommission,
+  payCommission,
+  saveCommissionPlan,
   jobCosting,
   listChangeOrders,
   loadSampleCatalog,
@@ -133,5 +136,51 @@ describe("change orders", () => {
       }
     });
     expect((await add(jobId, "100"))[0]).toMatch(/after the sale and before the invoice/);
+  });
+
+  it("freezes the plan's commission at the sale; change orders and payouts follow the plan", async () => {
+    await db.withTenant(a.tenantId, (tx) =>
+      saveCommissionPlan(
+        tx,
+        { basis: "profit", companyLeadRate: 0.2, selfLeadRate: 0.3, payOn: "collected" },
+        a.ownerId,
+      ),
+    );
+    const { jobId, base } = await soldJob();
+    await db.platform((tx) => tx.query("UPDATE jobs SET lead_origin = 'self' WHERE id = $1", [jobId]));
+    const terms = await db.withTenant(a.tenantId, (tx) => freezeCommission(tx, jobId));
+    const q = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ options: { key: string; directCents: number; overrideCents: number }[] }>(
+        "SELECT options FROM quotes WHERE job_id = $1",
+        [jobId],
+      ),
+    );
+    const opt = q?.options.find((o) => o.key === "highlander");
+    expect(terms).toMatchObject({ rate: 0.3, basis: "profit", why: "self-generated lead rate" });
+    expect(terms?.commissionCents).toBe(Math.round((base - (opt?.directCents ?? 0) - (opt?.overrideCents ?? 0)) * 0.3));
+    // Changing the plan later doesn't change a sold job.
+    await db.withTenant(a.tenantId, (tx) =>
+      saveCommissionPlan(tx, { companyLeadRate: 0.01, selfLeadRate: 0.01 }, a.ownerId),
+    );
+    expect((await db.withTenant(a.tenantId, (tx) => freezeCommission(tx, jobId)))?.commissionCents).toBe(
+      terms?.commissionCents,
+    );
+    // A change order pays the frozen rate on its own profit.
+    expect(await add(jobId, "1000")).toEqual([]);
+    const co = await db.withTenant(a.tenantId, (tx) =>
+      tx.one<{ c: number }>(
+        "SELECT commission_cents AS c FROM job_change_orders WHERE job_id = $1 AND voided_at IS NULL",
+        [jobId],
+      ),
+    );
+    expect(co?.c).toBe(Math.round((100_000 - 30_000) * 0.3));
+    const costing = await db.withTenant(a.tenantId, (tx) => jobCosting(tx, jobId));
+    expect(costing?.commissionCents).toBe((terms?.commissionCents ?? 0) + (co?.c ?? 0));
+    // Payable only once the job is paid in full (the plan when the payment is made decides).
+    await db.withTenant(a.tenantId, (tx) => saveCommissionPlan(tx, { payOn: "collected" }, a.ownerId));
+    const early = await db.withTenant(a.tenantId, (tx) =>
+      payCommission(tx, { jobId, amount: "100", paidOn: TODAY }, { today: TODAY }),
+    );
+    expect(early[0]).toMatch(/paid in full/);
   });
 });

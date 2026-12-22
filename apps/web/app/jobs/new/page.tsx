@@ -85,6 +85,15 @@ export default async function NewLeadPage({ searchParams }: Props) {
           Lead source
           <input name="source" maxLength={60} placeholder="Door knock, referral, website…" defaultValue={v("source")} />
         </label>
+        <fieldset className="span-2 checks">
+          <legend>Who found this lead?</legend>
+          <label className="check-line">
+            <input type="radio" name="origin" value="company" defaultChecked /> The company (website, ads, office)
+          </label>
+          <label className="check-line">
+            <input type="radio" name="origin" value="self" /> The salesperson (door knock, their own referral)
+          </label>
+        </fieldset>
 
         <h2 className="span-2 section-title">Property</h2>
         <label className="span-2">

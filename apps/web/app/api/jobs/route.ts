@@ -39,6 +39,12 @@ export async function POST(request: Request) {
   }
   // Someone who only sees their own jobs always owns the leads they add, or they'd lose them.
   const lead = can(user.role, "jobs.view_all") ? parsed.lead : { ...parsed.lead, salesRepId: user.userId };
-  const { jobId } = await inDivision(user, (tx) => createLead(tx, { ...lead, actorUserId: user.userId }));
+  // Who found the lead (for commission plans): the company, or the salesperson themselves.
+  const origin = form.get("origin") === "self" ? "self" : "company";
+  const { jobId } = await inDivision(user, async (tx) => {
+    const made = await createLead(tx, { ...lead, actorUserId: user.userId });
+    if (origin === "self") await tx.query("UPDATE jobs SET lead_origin = 'self' WHERE id = $1", [made.jobId]);
+    return made;
+  });
   return NextResponse.redirect(new URL(`/jobs/${jobId}?created=1`, request.url), 303);
 }

@@ -127,7 +127,8 @@ async function oneRun(runNo) {
     const bad = await sales.post('/api/jobs', { name: '', street: '', city: 'X', state: 'ZZ', zip: '12', track });
     assert(ok303(bad, '/jobs/new') && qp(bad, 'e'), 'bad lead was not rejected', bad.location?.href); cover('invalid_lead');
   }
-  const lead = { name: hoName, phone: `615${String(5550000 + (runNo % 9999)).padStart(7, '0')}`, email: `ho${runNo}@homeowner.example.test`, street: `${R.int(10, 9999)} Simulated Ln`, city: 'Nashville', state: 'TN', zip: '37201', track, source: R.pick(['door_knock', 'referral', 'web', '']), locale: 'en', rep: '' };
+  const origin = R.chance(0.3) ? 'self' : 'company';
+  const lead = { origin, name: hoName, phone: `615${String(5550000 + (runNo % 9999)).padStart(7, '0')}`, email: `ho${runNo}@homeowner.example.test`, street: `${R.int(10, 9999)} Simulated Ln`, city: 'Nashville', state: 'TN', zip: '37201', track, source: R.pick(['door_knock', 'referral', 'web', '']), locale: 'en', rep: '' };
   let r = await sales.post('/api/jobs', lead);
   assert(ok303(r, '/jobs/') && qp(r, 'created') === '1', 'lead not created', { loc: decodeURIComponent(r.location?.href ?? ''), text: r.text.slice(0, 200) });
   const jobId = r.location.pathname.split('/')[2];
@@ -265,6 +266,17 @@ async function oneRun(runNo) {
   assert(poLines.length === optLines.length, 'order lines differ from the quote', { po: poLines.length, quote: optLines.length });
   const sent = await q1("SELECT count(*)::int n FROM outbox WHERE job_id = $1 AND status = 'sent'", [jobId]);
   assert(sent.n === 0, 'something was sent while sending is off'); step('sold'); cover('po_verified');
+  // Commission frozen at the sale, from the company's plan, checked independently.
+  const planRow = await q1('SELECT commission_plan FROM tenant_settings WHERE tenant_id = $1', [co.tenantId]);
+  const plan = { basis: 'contract', companyLeadRate: null, selfLeadRate: null, repRates: [], payOn: 'sold', ...(planRow?.commission_plan ?? {}) };
+  const jt = await q1('SELECT sales_rep_id, lead_origin, commission_terms FROM jobs WHERE id = $1', [jobId]);
+  assert(jt.lead_origin === origin, 'lead origin not saved', jt);
+  const planRate = plan.repRates.find((x) => x.userId === jt.sales_rep_id)?.rate ?? (origin === 'self' ? plan.selfLeadRate : plan.companyLeadRate) ?? s.commissionRate;
+  const planBase = plan.basis === 'profit' ? Math.max(0, sell.price - opt.directCents - sell.override) : sell.price;
+  const wantCommission = jt.sales_rep_id === null ? 0 : Math.round(planBase * planRate);
+  assert(jt.commission_terms?.commissionCents === wantCommission, 'frozen commission does not match the plan', { app: jt.commission_terms, want: wantCommission, planRate, basis: plan.basis });
+  sell.commission = wantCommission; sell.rate = jt.sales_rep_id === null ? 0 : planRate; sell.basis = plan.basis; sell.payOn = plan.payOn;
+  cover(`commission_plan_${plan.basis}_${origin}`);
   if (endLost && lostAt === 'sold') return await loseJob(sales, jobId, 'sold', ctx);
 
   // 7. Money in: deposit for retail; claim path for insurance.
@@ -387,7 +399,7 @@ async function oneRun(runNo) {
     const add = R.int(2, 40) * 2500; const cost = Math.round(add * R.dec(0.3, 0.6, 2));
     r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: `Replace ${R.int(2, 12)} sheets of decking`, price: (add / 100).toFixed(2), cost: (cost / 100).toFixed(2), approved: todayChicago() });
     assert(qp(r, 'm') === 'co_added', 'change order not added', decodeURIComponent(r.location?.href ?? ''));
-    sell.price += add; sell.commission += Math.round(add * s.commissionRate); sell.override += Math.round(add * s.overrideRate); coCost += cost;
+    sell.price += add; sell.commission += Math.round((sell.basis === 'profit' ? add - cost : add) * sell.rate); sell.override += Math.round(add * s.overrideRate); coCost += cost;
     if (!rules.creditRoles.includes(await roleOf(salesEmail, co.tenantId))) {
       r = await sales.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
       assert(qp(r, 'cop')?.includes("doesn't let your role"), 'someone outside the credit list gave a credit', decodeURIComponent(r.location?.href ?? '')); cover('co_credit_refused_by_rule');
@@ -396,7 +408,7 @@ async function oneRun(runNo) {
       const mgr = await usersIn(byRoles(rules.creditRoles));
       r = await mgr.post(`/api/jobs/${jobId}/change-orders`, { description: 'Credit for skipped gutter guard', price: '-150.00', cost: '', approved: todayChicago() });
       assert(qp(r, 'm') === 'co_added', 'manager credit failed', decodeURIComponent(r.location?.href ?? ''));
-      sell.price -= 15000; sell.commission += Math.round(-15000 * s.commissionRate); sell.override += Math.round(-15000 * s.overrideRate); cover('co_credit');
+      sell.price -= 15000; sell.commission += Math.round(-15000 * sell.rate); sell.override += Math.round(-15000 * s.overrideRate); cover('co_credit');
     }
     const jp = await q1('SELECT price_cents FROM jobs WHERE id = $1', [jobId]);
     assert(jp.price_cents === sell.price, 'contract price after change orders wrong', { app: jp.price_cents, want: sell.price });
