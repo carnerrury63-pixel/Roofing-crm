@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { can, ROLE_LABELS, type Role } from "@reroof/auth";
-import { listTeam, OFFICE_ROLES } from "@reroof/db";
+import { getSubscription, listTeam, OFFICE_ROLES } from "@reroof/db";
 import { readErrors, SetupFrame } from "@/components/onboarding";
-import { inDivision, requireUser, tenantBranding } from "@/lib/server";
+import { db, inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 type Props = { searchParams: Promise<Record<string, string | undefined>> };
@@ -19,7 +19,11 @@ export default async function TeamStep({ searchParams }: Props) {
   const user = await requireUser();
   if (!can(user.role, "users.manage")) redirect("/");
   const query = await searchParams;
-  const [branding, team] = await Promise.all([tenantBranding(user.tenantId), inDivision(user, (tx) => listTeam(tx))]);
+  const [branding, team, plan] = await Promise.all([
+    tenantBranding(user.tenantId),
+    inDivision(user, (tx) => listTeam(tx)),
+    getSubscription(db(), user.tenantId),
+  ]);
   const phone = (p: string | null) => (p ? p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") : "");
 
   return (
@@ -34,6 +38,12 @@ export default async function TeamStep({ searchParams }: Props) {
     >
       <section className="panel">
         <h2 className="section-title">People ({team.length})</h2>
+        {plan && (
+          <p className={plan.usersUsed >= plan.userLimit ? "notice notice-warn" : "small muted"}>
+            {plan.usersUsed} of {plan.userLimit} user licenses in use on your {plan.planName} plan. Crews don&apos;t
+            count. Turning off someone who left frees their license and keeps their history.
+          </p>
+        )}
         <ul className="team-list">
           {team.map((m) => (
             <li key={m.userId} className={m.status === "disabled" ? "off" : undefined}>

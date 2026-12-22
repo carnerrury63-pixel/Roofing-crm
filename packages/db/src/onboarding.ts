@@ -23,6 +23,15 @@ export async function createTenant(db: Database, input: NewTenant): Promise<{ te
       input.isDemo ?? false,
     ]);
     if (tenant === null) throw new Error("Tenant insert returned nothing.");
+    // Every new company starts on Professional as a beta account (no charge) until platform staff change it.
+    const plan = await tx.one<{ user_limit: number }>(
+      "SELECT user_limit FROM platform_plans WHERE key = 'professional'",
+    );
+    await tx.query("UPDATE tenants SET user_limit = $2 WHERE id = $1", [tenant.id, plan?.user_limit ?? 15]);
+    await tx.query("INSERT INTO tenant_subscriptions (tenant_id, plan_key, status) VALUES ($1, 'professional', $2)", [
+      tenant.id,
+      input.isDemo ? "complimentary" : "beta",
+    ]);
     await tx.query("INSERT INTO tenant_settings (tenant_id, company_name) VALUES ($1, $2)", [
       tenant.id,
       input.companyName?.trim() || "Your Roofing Company",
@@ -121,6 +130,10 @@ export async function setSeatLimit(db: Database, input: { tenantId: string; seat
       input.tenantId,
       input.seats,
     ]);
+    await tx.query(
+      "UPDATE tenant_subscriptions SET user_limit_override = $2, updated_at = now() WHERE tenant_id = $1",
+      [input.tenantId, input.seats],
+    );
     return row ? null : "That company wasn't found.";
   });
 }

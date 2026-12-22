@@ -153,7 +153,9 @@ export async function inviteTeamMember(db: Database, invite: TeamInvite): Promis
     if (e instanceof Error && /seat limit reached/.test(e.message)) {
       return {
         ok: false,
-        errors: { seats: "You've used every office seat on your plan. Remove someone or add seats." },
+        errors: {
+          seats: "All user licenses on your plan are in use. Turn off someone who left, or move to a bigger plan.",
+        },
       };
     }
     throw e;
@@ -193,6 +195,14 @@ export async function updateTeamMember(
         input.userId,
       ]);
       status = pw?.set ? "active" : "invited";
+      // Turning someone back on takes a license: say so plainly instead of failing.
+      const room = await tx.one<{ used: number; limit: number }>(
+        `SELECT (SELECT count(*)::int FROM memberships WHERE tenant_id = $1 AND role <> 'crew' AND status <> 'disabled') AS used,
+                (SELECT user_limit FROM tenants WHERE id = $1) AS limit`,
+        [input.tenantId],
+      );
+      if (room && room.used >= room.limit)
+        return `All ${room.limit} user licenses on your plan are in use. Turn someone else off or move to a bigger plan first.`;
     }
     await tx.query(
       "UPDATE memberships SET title = COALESCE($3, title), status = COALESCE($4, status) WHERE tenant_id = $1 AND user_id = $2",

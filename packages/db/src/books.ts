@@ -283,13 +283,17 @@ export type BooksSummary = {
 export async function booksSummary(
   tx: TenantTx,
   range: { from: string; to: string },
-  options: { onlyRepId?: string } = {},
+  options: { onlyRepId?: string; track?: "retail" | "insurance" } = {},
 ): Promise<BooksSummary> {
   const params: unknown[] = [range.from, range.to];
   let repFilter = "";
   if (options.onlyRepId) {
     params.push(options.onlyRepId);
-    repFilter = "AND j.sales_rep_id = $3";
+    repFilter += ` AND j.sales_rep_id = $${params.length}`;
+  }
+  if (options.track) {
+    params.push(options.track);
+    repFilter += ` AND j.track = $${params.length}`;
   }
   const jobs = await tx.query<{
     id: string;
