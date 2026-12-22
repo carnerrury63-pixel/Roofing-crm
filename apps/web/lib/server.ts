@@ -1,4 +1,5 @@
 import "server-only";
+import { SINGLE_COMPANY_SITE } from "@/lib/product";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createDatabase, type Database, type Division, type TenantTx } from "@reroof/db";
@@ -203,6 +204,7 @@ export async function loginBranding(
   slug: string | undefined,
 ): Promise<{ slug: string; branding: CompanyBranding } | null> {
   const wanted = slug && /^[a-z0-9-]{1,48}$/.test(slug) ? slug : null;
+  if (!wanted && !SINGLE_COMPANY_SITE) return null;
   const row = await db().platform((tx) =>
     wanted
       ? tx.one<{ id: string; slug: string }>("SELECT id, slug FROM tenants WHERE slug = $1 AND status = 'active'", [
