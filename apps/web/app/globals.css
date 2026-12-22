@@ -4550,3 +4550,95 @@ input.color {
   gap: 10px;
   align-items: center;
 }
+
+/* Search drop-down */
+.suggest {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.suggest input {
+  width: 100%;
+}
+.suggest-list {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.suggest-list li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.suggest-list li.active,
+.suggest-list li:hover {
+  background: var(--brand-tint);
+}
+.suggest-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.suggest-sub {
+  font-size: 13px;
+}
+.suggest-empty {
+  color: var(--muted);
+  cursor: default !important;
+  font-size: 14px;
+}
+
+/* FieldCam: pick a job, then take or upload */
+.fc-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fc-upload-btn {
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+.fc-upload-btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.fc-job {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.fc-picker .fc-upload {
+  display: grid;
+  gap: 10px;
+}
+.brand-mark-img {
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.brand-mark-img img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  display: block;
+}

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { SuggestBox } from "@/components/suggest-box";
 import { DIVISION_LABELS, searchAllDivisions } from "@reroof/db";
 import { STAGE_LABELS, type Stage } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
@@ -24,13 +25,11 @@ export default async function SearchAllPage({ searchParams }: Props) {
     <Shell user={user} branding={branding} section="search" title="Search all divisions">
       <form className="toolbar" role="search" action="/search">
         <div className="search search-wide">
-          <input
+          <SuggestBox
             name="q"
-            type="search"
             defaultValue={term}
             placeholder="Name, street, phone, email or job #"
-            aria-label="Search customers in all divisions"
-            maxLength={100}
+            inputProps={{ "aria-label": "Search customers", maxLength: 100 }}
             autoFocus
           />
         </div>

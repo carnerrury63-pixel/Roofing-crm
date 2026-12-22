@@ -308,3 +308,5 @@ export type {
   Subscription,
   SubscriptionStatus,
 } from "./subscriptions.js";
+export { suggestJobs } from "./pipeline.js";
+export type { JobSuggestion } from "./pipeline.js";
