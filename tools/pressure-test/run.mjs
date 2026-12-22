@@ -362,6 +362,13 @@ async function oneRun(runNo) {
       const cr = await sched.post('/api/calendar', { day: (cal?.work_days ?? [1, 2, 3, 4, 5]).map(String), per_day: String((cal?.jobs_per_day ?? 1) + 2), lead: String(cal?.lead_days ?? 3) });
       assert(cr.location?.search.includes('m=saved'), 'could not raise daily capacity', decodeURIComponent(cr.location?.href ?? ''));
       r = await sched.post(`/api/jobs/${jobId}/dates`, {}); cover('calendar_full');
+      if (qp(r, 'dp')?.includes('no open install days')) {
+        // At the 50-a-day limit: let time pass for jobs this test already finished (their installs move into the past).
+        await q("UPDATE jobs SET install_date = install_date - 400 WHERE tenant_id = $1 AND stage = 'closed' AND install_date >= CURRENT_DATE", [co.tenantId]);
+        // The weather step has blocked every day by now; those storms are over.
+        await q("DELETE FROM install_blocked_days WHERE tenant_id = $1 AND reason <> 'open'", [co.tenantId]);
+        r = await sched.post(`/api/jobs/${jobId}/dates`, {}); cover('calendar_time_passed');
+      }
     }
     assert(qp(r, 'm') === 'dates', 'dates not offered', decodeURIComponent(r.location?.href ?? ''));
     const offer = await q1('SELECT token, dates::text[] AS dates FROM install_offers WHERE job_id = $1 AND cancelled_at IS NULL ORDER BY created_at DESC LIMIT 1', [jobId]);
