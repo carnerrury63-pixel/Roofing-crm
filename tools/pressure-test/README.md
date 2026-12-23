@@ -8,7 +8,7 @@ Needs: `npm install embedded-postgres pg puppeteer-core` in this folder, Google 
 and the app built (`npm run build`).
 
 1. `node env.mjs --fresh` — new private database and app (keep it running).
-2. `node setup-companies.mjs` — 10 roofing companies from 3 to 105 people, made through the Companies page.
+2. `node setup-companies.mjs` — 10 roofing companies from 3 to 105 people, made through the Companies page. Then `node set-rules.mjs`, or runs that sign company papers fail.
 3. `node run.mjs --target 1000` — randomized jobs from lead to closed, with money checked by independent math,
    double taps, dropped connections, two people at once, weather, lost jobs, removed users and company walls.
    Any failure resets the count; `state/checkpoint.json` lets it resume.
@@ -18,5 +18,8 @@ and the app built (`npm run build`).
 7. `node perf.mjs --companies 1000` and `node heavy.mjs --jobs 3000` — speed with many companies, and with
    one very busy company.
 8. `node screens.mjs` — main screens at phone, tablet and desktop sizes.
+
+9. `node canvass-sim.mjs` — PrimeCanvas in a phone-size browser, with a made-up neighborhood (`map-standin.mjs`).
+   Start step 1 with `CANVASS_MAP_STANDIN=http://127.0.0.1:3198`.
 
 To clean up, stop `env.mjs` and delete `/tmp/simpg` and `state/`.

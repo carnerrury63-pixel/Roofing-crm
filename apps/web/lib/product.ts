@@ -1,3 +1,5 @@
+import { can, type Role } from "@reroof/auth";
+
 /**
  * The software's name and mark on screens, browser tabs and home screens. The Generations copy
  * (its own branch) sets its own here; updates merged from main leave this file alone.
@@ -28,4 +30,21 @@ export const THEME_CHOICE = true;
  */
 export function roofScanOpenTo(user: { isPlatformAdmin: boolean }): boolean {
   return user.isPlatformAdmin || process.env.ROOF_SCAN_ENABLED === "on";
+}
+
+/**
+ * PrimeCanvas (door knocking) is in testing. Platform admins see it; a company does once platform staff turn it
+ * on for them in Platform admin → Companies. Roofing only.
+ */
+export function canvassOpenTo(user: {
+  isPlatformAdmin: boolean;
+  features: readonly string[];
+  division: string | null;
+  role: Role;
+}): boolean {
+  return (
+    user.division === "roofing" &&
+    can(user.role, "canvass.use") &&
+    (user.isPlatformAdmin || user.features.includes("prime_canvas"))
+  );
 }

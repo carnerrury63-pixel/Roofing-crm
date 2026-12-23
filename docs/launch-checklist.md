@@ -34,6 +34,12 @@ Severity: CRITICAL · HIGH · MEDIUM · LOW
 - Caution: a preview deploy of roofing-crm may share the live database and runs migrations on build.
   Don't push branches other than main/generations until previews have their own database.
 
+## PrimeCanvas door knocking (Dec 23 2026; details in docs/primecanvas.md)
+
+LOCAL, on branch `primecanvas`: map, outcomes, history, do not knock, no-signal queue, leads and booking from a door,
+territories, sessions, leaderboard. Off for every company until platform staff turn it on. Migration 0060 only adds tables.
+NEXT: first try against the live map and address services, then Smart Knock 30.
+
 ## Roof measurement engine (Dec 22 2026; details in docs/roof-engine.md)
 
 LIVE FOR ADMINS ONLY (Dec 22): address to measured roof, branded PDF, fills the measurement form; admin-only until proven.

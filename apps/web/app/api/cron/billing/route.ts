@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { runBillingHousekeeping } from "@reroof/db";
+import { runBillingHousekeeping, sweepCanvassLocations } from "@reroof/db";
 import { db } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -18,5 +18,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
   const r = await runBillingHousekeeping(db(), new Date().toISOString().slice(0, 10));
-  return NextResponse.json({ trialsEnded: r.trialsEnded.length, madeReadOnly: r.restricted.length });
+  // Also daily: erase the locations saved with old door visits.
+  const locationsErased = await sweepCanvassLocations(db());
+  return NextResponse.json({ trialsEnded: r.trialsEnded.length, madeReadOnly: r.restricted.length, locationsErased });
 }

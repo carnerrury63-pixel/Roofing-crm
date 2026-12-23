@@ -1,5 +1,12 @@
+import { copyFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+
+// The PrimeCanvas map draws in a background worker, which has to come from this site.
+copyFileSync(
+  path.join(import.meta.dirname, "../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs"),
+  path.join(import.meta.dirname, "public/map-worker.js"),
+);
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

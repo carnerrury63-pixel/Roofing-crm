@@ -2,7 +2,14 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
-import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
+import {
+  PRODUCT_ICON,
+  PRODUCT_LOGO,
+  PRODUCT_NAME,
+  SINGLE_COMPANY_SITE,
+  THEME_CHOICE,
+  canvassOpenTo,
+} from "@/lib/product";
 
 type Section =
   | "email"
@@ -165,6 +172,7 @@ export function Shell({
             New lead
           </a>
         )}
+        {canvassOpenTo(user) && <a href="/canvass">PrimeCanvas</a>}
         <a href="/appointments" aria-current={section === "appointments" ? "page" : undefined}>
           {can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}
         </a>
