@@ -5,14 +5,15 @@ import { PRODUCT_NAME } from "@/lib/product";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: PRODUCT_NAME,
-    short_name: PRODUCT_NAME.length > 12 ? "CRM" : PRODUCT_NAME,
+    short_name: "Generations",
     start_url: "/",
     display: "standalone",
-    background_color: "#0b1426",
-    theme_color: "#0b1426",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [
-      { src: "/icon", sizes: "512x512", type: "image/png" },
-      { src: "/apple-icon", sizes: "180x180", type: "image/png" },
+      { src: "/generations-icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/generations-icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/generations-icon-180.png", sizes: "180x180", type: "image/png" },
     ],
   };
 }

@@ -5,8 +5,8 @@
 export const PRODUCT_NAME = "Generations Roofing & Restoration";
 export const PRODUCT_TAGLINE: string | null = null;
 /** Generations shows the company's own logo, not the RooferPrime icon. */
-export const PRODUCT_ICON: string | null = null;
-export const PRODUCT_APPLE_ICON: string | null = null;
+export const PRODUCT_ICON: string | null = "/generations-icon-192.png";
+export const PRODUCT_APPLE_ICON: string | null = "/generations-icon-180.png";
 export const PRODUCT_LOGO: { dark: string; light: string } | null = null;
 
 /** A site that serves one company shows that company's logo on the sign-in page without a link. */
