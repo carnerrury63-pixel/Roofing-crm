@@ -9,6 +9,8 @@ import {
   locateProperty,
   measurePinned,
   mercatorScale,
+  sameHouse,
+  toMercator,
   scanProperty,
   SOURCES,
   surveyYear,
@@ -20,7 +22,14 @@ const EPT = path.join(import.meta.dirname, "fixtures/ept");
 const [LON, LAT] = [-86.7844, 36.1659];
 const BASE = `${SOURCES.scans}TN_Test_2018/`;
 
-type Options = { elevation?: number; match?: boolean; covered?: boolean; photo?: "ok" | "down"; fail?: number };
+type Options = {
+  houses?: { n: number; street: string; x: number; y: number }[] | "down";
+  elevation?: number;
+  match?: boolean;
+  covered?: boolean;
+  photo?: "ok" | "down";
+  fail?: number;
+};
 
 /** Stands in for the government services, serving the made-up property in test/fixtures. */
 function services(o: Options = {}): { fetcher: Fetch; asked: string[] } {
@@ -43,6 +52,19 @@ function services(o: Options = {}): { fetcher: Fetch; asked: string[] } {
           addressMatches: o.match === false ? [] : [{ matchedAddress: "1 TEST ST, NASHVILLE, TN", coordinates }],
         },
       });
+    }
+    if (url.startsWith(SOURCES.addresses)) {
+      if (o.houses === "down") return new Response("no", { status: 500 });
+      const q = new URL(url).searchParams;
+      const [x0, y0, x1, y1] = q.get("geometry")!.split(",").map(Number) as [number, number, number, number];
+      const only = /Add_Number=(\d+)/.exec(q.get("where")!)?.[1];
+      const [ox, oy] = toMercator({ lon: LON, lat: LAT });
+      const k = mercatorScale(LAT);
+      const features = (o.houses ?? [])
+        .map((h) => ({ ...h, gx: ox + h.x / k.east, gy: oy + h.y / k.north }))
+        .filter((h) => h.gx > x0 && h.gx < x1 && h.gy > y0 && h.gy < y1 && (!only || h.n === Number(only)))
+        .map((h) => ({ attributes: { Add_Number: h.n, StNam_Full: h.street }, geometry: { x: h.gx, y: h.gy } }));
+      return json({ features });
     }
     if (url.startsWith(SOURCES.elevation)) return json({ value: String(o.elevation ?? 150) });
     if (url === SOURCES.surveys) {
@@ -106,6 +128,47 @@ describe("from an address to measured roofs", () => {
     expect(report.buildings[0]!.roof.facets).toHaveLength(4);
     expect(Math.abs(report.buildings[0]!.roof.areaSqFt / 735 - 1)).toBeLessThan(0.04);
     await expect(measurePinned(spot, { x: 30, y: -30 }, { fetcher })).rejects.toThrow("where the pin is");
+  });
+
+  const street = "BURLAND CRESCENT";
+  const houses = [
+    { n: 1854, street, x: -32, y: 20 },
+    { n: 1850, street, x: 6, y: -4 },
+    { n: 1854, street: "OTHER ROAD", x: 8, y: 4 },
+  ];
+  it("starts the pin on the house itself when the address is listed, not where the street lookup guessed", async () => {
+    const { fetcher } = services({ houses });
+    const address = "1854 Burland Cres, Nashville, TN 37201";
+    const spot = await locateProperty(address, { fetcher });
+    expect(spot.exact).toBe(true);
+    const { report } = await measurePinned(spot, { x: 0, y: 0 }, { fetcher, address });
+    expect(report.closestAddress).toBe("1854 BURLAND CRESCENT");
+    expect(report.buildings[0]!.roof.facets).toHaveLength(4);
+    expect(report.buildings[0]!.roof.flags.join(" ")).not.toContain("Check the house");
+  });
+  it("speaks up when the pin is on a neighbor", async () => {
+    const { fetcher } = services({ houses });
+    const address = "1854 Burland Cres, Nashville, TN 37201";
+    const spot = await locateProperty(address, { fetcher });
+    const { report } = await measurePinned(spot, { x: 38, y: -24 }, { fetcher, address });
+    expect(report.buildings[0]!.roof.flags[0]).toContain("1850 BURLAND CRESCENT, not the one on this job");
+  });
+  it("still works when the address list is down or doesn't have the house", async () => {
+    for (const h of ["down", []] as const) {
+      const { fetcher } = services({ houses: h === "down" ? h : [...h] });
+      const spot = await locateProperty("1854 Burland Cres", { fetcher });
+      expect(spot.exact).toBe(false);
+      const { report } = await measurePinned(spot, { x: 6, y: -4 }, { fetcher, address: "1854 Burland Cres" });
+      expect(report.closestAddress).toBeNull();
+    }
+  }, 20_000);
+  it("matches a house however its street is written", () => {
+    const h = { number: "1854", street: "BURLAND CRESCENT" };
+    expect(sameHouse("1854 burland cres, Brentwood", h)).toBe(true);
+    expect(sameHouse("1854 Burland Crescent", h)).toBe(true);
+    expect(sameHouse("1850 Burland Cres", h)).toBe(false);
+    expect(sameHouse("1854 Main St", h)).toBe(false);
+    expect(sameHouse("107 Pine Rd", { number: "107", street: "PINE HILL RD" })).toBe(false);
   });
 
   it("rides out a busy moment, and works without a photo", async () => {

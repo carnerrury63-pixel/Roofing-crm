@@ -36,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // Null: a second tap while the first is already measuring. Just show the page.
   if (spot !== null) {
     roofRun(user, scanId, async () => {
-      const found = await lineUpPhoto(await measurePinned(spot, pin));
+      const found = await lineUpPhoto(await measurePinned(spot, pin, { address: spot.address }));
       await inDivision(user, (tx) => finishRoofScan(tx, { id: scanId, ...found }));
     });
   }

@@ -9,6 +9,9 @@ import type { PointCloud } from "./types.js";
 export const SOURCES = {
   /** US Census Bureau address lookup. */
   geocoder: "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+  /** US DOT National Address Database: a map point for most houses, from 911 and county records. */
+  addresses:
+    "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0/query",
   /** USGS ground height at a point, used to tell whether a scan's heights are in meters or feet. */
   elevation: "https://epqs.nationalmap.gov/v1/json",
   /** Which laser surveys cover which places. */
@@ -55,6 +58,79 @@ export async function findAddress(fetcher: Fetch, address: string): Promise<LonL
     throw new RoofDataError("The address wasn't found. Check the street, city, state and ZIP on this job.");
   }
   return { lon, lat, matched: hit.matchedAddress ?? address };
+}
+
+/** A house and its number, in meters east and north of the spot asked about. */
+export type HouseNumber = { number: string; street: string; x: number; y: number };
+
+type AddressRow = {
+  attributes?: { Add_Number?: number | null; AddNo_Full?: string | null; StNam_Full?: string | null };
+  geometry?: { x?: number; y?: number };
+};
+
+/** House numbers within a square around a spot. Empty when the list is down or has nothing there: it's a help, not a must. */
+export async function houseNumbers(fetcher: Fetch, at: LonLat, radius: number, only?: number): Promise<HouseNumber[]> {
+  const [mx, my] = toMercator(at);
+  const { east, north } = mercatorScale(at.lat);
+  const q = new URLSearchParams({
+    where: only === undefined ? "1=1" : `Add_Number=${Math.trunc(only)}`,
+    geometry: [mx - radius / east, my - radius / north, mx + radius / east, my + radius / north].join(","),
+    geometryType: "esriGeometryEnvelope",
+    inSR: "3857",
+    outSR: "3857",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "Add_Number,AddNo_Full,StNam_Full",
+    returnGeometry: "true",
+    resultRecordCount: "2000",
+    f: "json",
+  });
+  try {
+    const res = await get(fetcher, `${SOURCES.addresses}?${q}`, "The address list", 2);
+    const rows = ((await res.json()) as { features?: AddressRow[] }).features ?? [];
+    const seen = new Set<string>();
+    return rows.flatMap((r) => {
+      const number = String(r.attributes?.AddNo_Full?.trim() || (r.attributes?.Add_Number ?? "")).slice(0, 12);
+      const street = String(r.attributes?.StNam_Full ?? "")
+        .trim()
+        .slice(0, 80);
+      const [gx, gy] = [Number(r.geometry?.x), Number(r.geometry?.y)];
+      if (number === "" || !Number.isFinite(gx) || !Number.isFinite(gy)) return [];
+      const [x, y] = [Math.round((gx - mx) * east * 10) / 10, Math.round((gy - my) * north * 10) / 10];
+      // Apartments repeat one number many times at one spot.
+      const key = `${number}|${street}|${Math.round(x / 5)}|${Math.round(y / 5)}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ number, street, x, y }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+const words = (s: string) =>
+  s
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+/** Direction and type words are written too many ways ("Cres", "Crescent") to compare. */
+const LOOSE = new Set(
+  "N S E W NE NW SE SW NORTH SOUTH EAST WEST ST STREET RD ROAD AVE AVENUE DR DRIVE LN LANE CT COURT CIR CIRCLE BLVD BOULEVARD PL PLACE CRES CRESCENT TRL TRAIL TER TERRACE PKWY PARKWAY HWY HIGHWAY WAY PIKE LOOP CV COVE SQ SQUARE PT POINT".split(
+    " ",
+  ),
+);
+
+/** Whether a listed house is the one on a job: same number, same street name. */
+export function sameHouse(address: string, house: Pick<HouseNumber, "number" | "street">): boolean {
+  const [number, ...rest] = words(address.split(",")[0] ?? "");
+  if (number === undefined || words(house.number)[0] !== number) return false;
+  const names = (list: string[]) => {
+    const kept = list.filter((w) => !LOOSE.has(w));
+    return kept.length > 0 ? kept : list;
+  };
+  const wanted = names(rest);
+  const listed = names(words(house.street));
+  return listed.length > 0 && listed.every((w) => wanted.includes(w));
 }
 
 export async function groundHeight(fetcher: Fetch, at: LonLat): Promise<number> {

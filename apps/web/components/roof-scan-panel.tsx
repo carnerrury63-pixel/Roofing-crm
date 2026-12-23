@@ -1,5 +1,5 @@
 import type { RoofScan } from "@reroof/db";
-import type { FoundBuilding, ScanReport, XY } from "@reroof/roof";
+import { PIN_TILES, type FoundBuilding, type ScanReport, type XY } from "@reroof/roof";
 import { EDGE_STYLE, feetInches, fitRoof, pathOf, wholeNumber } from "@/lib/roof-drawing";
 import { RoofPinPicker } from "./roof-pin-picker";
 import { RoofScanRefresh } from "./roof-scan-refresh";
@@ -191,15 +191,16 @@ export function RoofScanPanel({
       {scan !== null && scan.located && (scan.status === "pin" || scan.status === "failed") && (
         <>
           <p>
-            <strong>Tap the house you want measured.</strong>{" "}
-            <span className="muted small">Address: {scan.address}</span>
+            <strong>Which house?</strong> <span className="muted small">Address: {scan.address}</span>
           </p>
           {editable && (
             <RoofPinPicker
               key={scan.id}
-              src={`/api/jobs/${jobId}/roof-scan/${scan.id}/photo?of=address`}
+              base={`/api/jobs/${jobId}/roof-scan/${scan.id}`}
               radius={scan.located.photoRadius}
-              action={`/api/jobs/${jobId}/roof-scan/${scan.id}/pin`}
+              tiles={PIN_TILES}
+              found={scan.status === "pin" && scan.pin !== null}
+              retry={scan.status === "failed"}
               start={scan.pin}
             />
           )}
@@ -215,8 +216,10 @@ export function RoofScanPanel({
                 ? "One roof was found."
                 : `${report.buildings.length} roofs were found. Open the right one.`}{" "}
             <span className="muted">
-              Address matched: {report.matchedAddress}. Scan:{" "}
-              {report.flownOn ? `flown ${report.flownOn}` : (report.surveyYear ?? "date unknown")}.
+              {report.closestAddress
+                ? `Listed address there: ${report.closestAddress}.`
+                : `Address matched: ${report.matchedAddress}.`}{" "}
+              Scan: {report.flownOn ? `flown ${report.flownOn}` : (report.surveyYear ?? "date unknown")}.
             </span>
           </p>
           {scan.hasPhoto && <Overview jobId={jobId} scan={scan} report={report} />}

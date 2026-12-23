@@ -49,6 +49,10 @@ These engines were ruled out on license and hosting. They were not benchmarked s
 
 ## Data sources
 
+House numbers come from the US DOT National Address Database. Its page says it is a federal work free to reuse, must
+not be used as a mailing list, and isn't complete in every state. We only draw the numbers on the map and compare them
+with the job's own address; they are never saved as a list.
+
 Every address the engine may contact is in `SOURCES` (`packages/roof/src/sources.ts`). USGS states 3DEP products
 are public domain. Before charging for reports, have someone confirm the current terms of each: Census geocoder,
 USGS elevation service, 3DEP on AWS Open Data, NAIP imagery, and the survey index from hobuinc/usgs-lidar.
