@@ -206,7 +206,7 @@ describe("change orders", () => {
     const early = await db.withTenant(a.tenantId, (tx) =>
       payCommission(tx, { jobId, amount: "100", paidOn: TODAY }, { today: TODAY }),
     );
-    expect(early[0]).toMatch(/paid in full/);
+    expect(early[0]).toMatch(/final check/);
   });
 
   it("dashboard agrees with Books, counts money in, flags stuck jobs, and stays inside the company", async () => {

@@ -1,6 +1,7 @@
 import type { OptionQuote } from "@reroof/pricing";
 import { changeOrderTotals, type ChangeOrderTotals } from "./change-orders.js";
 import { getCommissionPlan } from "./commission-plan.js";
+import { payableCommission, type Stage } from "@reroof/workflow";
 import type { SoldTerms } from "./sale.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -432,22 +433,6 @@ export async function payCommission(
     problems.push("Pick the date it was paid (not in the future).");
   }
   if (problems.length) return problems;
-  const plan = await getCommissionPlan(tx);
-  if (plan.payOn !== "sold") {
-    const money = await tx.one<{ price: number | null; deposits: string; paid: string; stage: string }>(
-      `SELECT j.price_cents AS price, j.stage,
-              (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND kind = 'deposit' AND voided_at IS NULL) AS deposits,
-              (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND voided_at IS NULL) AS paid
-         FROM jobs j WHERE j.id = $1`,
-      [input.jobId],
-    );
-    if (plan.payOn === "deposit" && Number(money?.deposits ?? 0) <= 0 && Number(money?.paid ?? 0) <= 0) {
-      return ["Your company pays commission once a deposit is in. None is recorded yet."];
-    }
-    if (plan.payOn === "collected" && Number(money?.paid ?? 0) < (money?.price ?? Infinity)) {
-      return ["Your company pays commission once the job is paid in full."];
-    }
-  }
   const twin = await tx.one(
     `SELECT 1 FROM commission_payments WHERE job_id = $1 AND amount_cents = $2 AND paid_on = $3
         AND voided_at IS NULL AND created_at > now() - interval '2 minutes'`,
@@ -459,12 +444,38 @@ export async function payCommission(
     "SELECT COALESCE(sum(amount_cents), 0)::text AS s FROM commission_payments WHERE job_id = $1 AND voided_at IS NULL",
     [input.jobId],
   );
-  const owed = (costing?.commissionCents ?? 0) - Number(paid?.s ?? 0);
+  const earned = costing?.commissionCents ?? 0;
+  const paidCents = Number(paid?.s ?? 0);
+  const owed = earned - paidCents;
   if (cents > owed) {
     return [
       owed > 0
         ? `That's more than the ${(owed / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} commission still owed on this job.`
         : "The commission on this job is already paid in full.",
+    ];
+  }
+  // The company's plan decides how much can be paid by now (at contract, completion, final check, or a split).
+  const plan = await getCommissionPlan(tx);
+  const facts = await tx.one<{ stage: Stage; price: number | null; deposits: string; paid: string }>(
+    `SELECT j.stage, j.price_cents AS price,
+            (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND kind = 'deposit' AND voided_at IS NULL) AS deposits,
+            (SELECT COALESCE(sum(amount_cents), 0)::text FROM job_payments WHERE job_id = j.id AND voided_at IS NULL) AS paid
+       FROM jobs j WHERE j.id = $1`,
+    [input.jobId],
+  );
+  const can = payableCommission(plan, earned, {
+    stage: (facts?.stage ?? "lead") as Stage,
+    depositCents: Number(facts?.deposits ?? 0),
+    paidCents: Number(facts?.paid ?? 0),
+    priceCents: Number(facts?.price ?? 0),
+  });
+  const payableNow = can.payableCents - paidCents;
+  if (cents > payableNow) {
+    const say = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+    return [
+      payableNow > 0
+        ? `Only ${say(payableNow)} can be paid now. ${can.waitingFor ?? ""}`.trim()
+        : `None can be paid yet. ${can.waitingFor ?? ""}`.trim(),
     ];
   }
   await tx.query(

@@ -496,8 +496,35 @@ export type CommissionPlan = {
   selfLeadRate: number | null;
   /** Per-salesperson rates, which win over the lead rates. */
   repRates: { userId: string; rate: number }[];
-  /** When commission may be paid: at the sale, once a deposit is in, or once the job is paid in full. */
-  payOn: "sold" | "deposit" | "collected";
+  /**
+   * When commission may be paid: at the contract (sale), once a deposit is in, once the job is complete,
+   * once it's paid in full (final check), or split: part at one point and the rest at a later one.
+   */
+  payOn: PayPoint | "split";
+  /** For a split: what share is paid first (1 to 99) and when each part can be paid. */
+  split: { firstPercent: number; firstOn: PayPoint; restOn: PayPoint };
+  /** When the company pays commission, for the "next payday" estimate. */
+  payday: Payday;
+};
+
+/** The point in a job where commission (or part of it) can be paid. */
+export type PayPoint = "sold" | "deposit" | "completed" | "collected";
+export const PAY_POINT_LABELS: Record<PayPoint, string> = {
+  sold: "When the contract is signed",
+  deposit: "Once the deposit is in",
+  completed: "When the job is completed",
+  collected: "When the final check is in (paid in full)",
+};
+const PAY_POINTS: readonly PayPoint[] = ["sold", "deposit", "completed", "collected"];
+const PAY_ORDER: Record<PayPoint, number> = { sold: 0, deposit: 1, completed: 2, collected: 3 };
+
+/** How often commission is paid; `anchor` is a payday (YYYY-MM-DD) for weekly and every-two-weeks. */
+export type Payday = { every: "weekly" | "biweekly" | "semimonthly" | "monthly"; anchor: string };
+export const PAYDAY_LABELS: Record<Payday["every"], string> = {
+  weekly: "Every week",
+  biweekly: "Every two weeks",
+  semimonthly: "Twice a month (15th and last day)",
+  monthly: "Once a month (last day)",
 };
 
 export const DEFAULT_COMMISSION_PLAN: CommissionPlan = {
@@ -506,6 +533,8 @@ export const DEFAULT_COMMISSION_PLAN: CommissionPlan = {
   selfLeadRate: null,
   repRates: [],
   payOn: "sold",
+  split: { firstPercent: 50, firstOn: "sold", restOn: "completed" },
+  payday: { every: "biweekly", anchor: "2027-01-08" },
 };
 
 const rate = (v: unknown): number | null => {
@@ -527,8 +556,99 @@ export function normalizeCommissionPlan(raw: Partial<CommissionPlan> | null | un
     companyLeadRate: rate(r.companyLeadRate),
     selfLeadRate: rate(r.selfLeadRate),
     repRates: reps,
-    payOn: r.payOn === "deposit" || r.payOn === "collected" ? r.payOn : "sold",
+    payOn: r.payOn === "split" || PAY_POINTS.includes(r.payOn as PayPoint) ? r.payOn : "sold",
+    split: normalizeSplit(r.split),
+    payday: normalizePayday(r.payday),
   };
+}
+
+function normalizeSplit(raw: unknown): CommissionPlan["split"] {
+  const d = DEFAULT_COMMISSION_PLAN.split;
+  const x = (raw ?? {}) as Partial<CommissionPlan["split"]>;
+  const pct = Math.round(Number(x.firstPercent));
+  let firstOn = PAY_POINTS.includes(x.firstOn as PayPoint) ? (x.firstOn as PayPoint) : d.firstOn;
+  let restOn = PAY_POINTS.includes(x.restOn as PayPoint) ? (x.restOn as PayPoint) : d.restOn;
+  // The rest can't come due before the first part.
+  if (PAY_ORDER[restOn] < PAY_ORDER[firstOn]) [firstOn, restOn] = [restOn, firstOn];
+  return { firstPercent: Number.isFinite(pct) ? Math.min(99, Math.max(1, pct)) : d.firstPercent, firstOn, restOn };
+}
+
+function normalizePayday(raw: unknown): Payday {
+  const x = (raw ?? {}) as Partial<Payday>;
+  const every =
+    x.every === "weekly" || x.every === "semimonthly" || x.every === "monthly" || x.every === "biweekly"
+      ? x.every
+      : DEFAULT_COMMISSION_PLAN.payday.every;
+  const anchor =
+    typeof x.anchor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.anchor)
+      ? x.anchor
+      : DEFAULT_COMMISSION_PLAN.payday.anchor;
+  return { every, anchor };
+}
+
+const isoAdd = (iso: string, days: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const monthEnd = (iso: string) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+};
+
+/** The next payday on or after `today`. */
+export function nextPayday(payday: Payday, today: string): string {
+  if (payday.every === "monthly") return monthEnd(today);
+  if (payday.every === "semimonthly") {
+    const mid = `${today.slice(0, 7)}-15`;
+    return today <= mid ? mid : monthEnd(today);
+  }
+  const step = payday.every === "weekly" ? 7 : 14;
+  const diff = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${payday.anchor}T12:00:00Z`)) / 86_400_000);
+  const ahead = ((-diff % step) + step) % step;
+  return isoAdd(today, ahead);
+}
+
+/** Where a job stands for paying commission. */
+export type PayFacts = { stage: Stage; depositCents: number; paidCents: number; priceCents: number };
+
+function reached(point: PayPoint, f: PayFacts): boolean {
+  const pastSale = !["lead", "needs_measurement", "measured", "presented", "lost"].includes(f.stage);
+  if (point === "sold") return pastSale;
+  if (point === "deposit") return pastSale && (f.depositCents > 0 || f.paidCents > 0);
+  if (point === "completed") return ["complete", "invoiced", "depreciation_release", "closed"].includes(f.stage);
+  return pastSale && f.priceCents > 0 && f.paidCents >= f.priceCents;
+}
+
+/**
+ * How much of a job's commission can be paid by now under the plan, and, when some is still to come,
+ * what it's waiting for.
+ */
+export function payableCommission(
+  plan: CommissionPlan,
+  earnedCents: number,
+  facts: PayFacts,
+): { payableCents: number; waitingFor: string | null } {
+  const wait = (p: PayPoint) =>
+    ({
+      sold: "Waiting on the contract",
+      deposit: "Waiting on the deposit",
+      completed: "Waiting until the job is completed",
+      collected: "Waiting on the final check",
+    })[p];
+  if (plan.payOn !== "split") {
+    return reached(plan.payOn, facts)
+      ? { payableCents: earnedCents, waitingFor: null }
+      : { payableCents: 0, waitingFor: wait(plan.payOn) };
+  }
+  const first = Math.round((earnedCents * plan.split.firstPercent) / 100);
+  const firstIn = reached(plan.split.firstOn, facts);
+  const restIn = reached(plan.split.restOn, facts);
+  if (firstIn && restIn) return { payableCents: earnedCents, waitingFor: null };
+  if (firstIn) return { payableCents: first, waitingFor: `Rest ${wait(plan.split.restOn).toLowerCase()}` };
+  return { payableCents: 0, waitingFor: wait(plan.split.firstOn) };
 }
 
 export type CommissionTerms = { rate: number; basis: "contract" | "profit"; commissionCents: number; why: string };

@@ -31,6 +31,15 @@ export async function POST(request: Request) {
       .map((userId, i) => ({ userId, rate: rates[i] ?? null }))
       .filter((r): r is { userId: string; rate: number } => r.rate !== null),
     payOn: String(f.get("pay_on") ?? "sold") as CommissionPlan["payOn"],
+    split: {
+      firstPercent: Number(f.get("split_pct") ?? 50),
+      firstOn: String(f.get("split_first") ?? "sold") as CommissionPlan["split"]["firstOn"],
+      restOn: String(f.get("split_rest") ?? "completed") as CommissionPlan["split"]["restOn"],
+    },
+    payday: {
+      every: String(f.get("payday_every") ?? "biweekly") as CommissionPlan["payday"]["every"],
+      anchor: String(f.get("payday_anchor") ?? "").slice(0, 10),
+    },
   };
   await inDivision(user, (tx) => saveCommissionPlan(tx, raw, user.userId));
   return NextResponse.redirect(new URL("/settings/commissions?m=saved", request.url), 303);

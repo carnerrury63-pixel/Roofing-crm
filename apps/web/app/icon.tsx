@@ -13,7 +13,7 @@ export default function Icon() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#0a0a0b",
+        background: "#0b1426",
       }}
     >
       <svg

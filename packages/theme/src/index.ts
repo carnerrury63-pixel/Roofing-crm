@@ -12,7 +12,7 @@ export const DEFAULT_BRANDING: Branding = {
   tagline: "",
   logoUrl: null,
   primaryColor: "#2563EB",
-  secondaryColor: "#1E293B",
+  secondaryColor: "#14233B",
 };
 
 /** Neutral slate UI palette used around the contractor's brand colors. */

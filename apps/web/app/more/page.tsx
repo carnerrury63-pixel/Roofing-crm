@@ -1,6 +1,7 @@
 import { divisionEnabled } from "@reroof/db";
 import { can, ROLE_LABELS } from "@reroof/auth";
 import { Shell } from "@/components/shell";
+import { THEME_CHOICE } from "@/lib/product";
 import { requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,19 @@ export default async function MorePage() {
   return (
     <Shell user={user} branding={branding} section="more" title="More">
       <ul className="more-list">
+        <li>
+          <a href="/appointments">{can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}</a>
+        </li>
+        {user.canSearchAllDivisions && (
+          <li>
+            <a href="/search">Search all divisions</a>
+          </li>
+        )}
+        {THEME_CHOICE && (
+          <li>
+            <a href="/settings/appearance">Appearance (light or dark)</a>
+          </li>
+        )}
         <li>
           <a href="/install">Put the app on your phone</a>
         </li>
@@ -41,6 +55,11 @@ export default async function MorePage() {
         {can(user.role, "books.view") && (
           <li>
             <a href="/books">Books</a>
+          </li>
+        )}
+        {(can(user.role, "books.view") || can(user.role, "commissions.view_own")) && (
+          <li>
+            <a href="/commissions">{can(user.role, "books.view") ? "Commissions" : "My commissions"}</a>
           </li>
         )}
         {can(user.role, "schedule.manage") && (

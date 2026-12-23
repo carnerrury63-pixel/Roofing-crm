@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+import { isTheme, THEME_COOKIE } from "@/lib/theme-choice";
+import "@fontsource-variable/inter";
 import "./globals.css";
-import { PRODUCT_APPLE_ICON, PRODUCT_ICON, PRODUCT_NAME } from "@/lib/product";
+import "./site.css";
+import { PRODUCT_APPLE_ICON, PRODUCT_ICON, PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
 
 export const metadata: Metadata = {
   title: PRODUCT_NAME,
@@ -13,16 +17,20 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0b",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b1426" },
+    { media: "(prefers-color-scheme: light)", color: "#3a3f47" },
+  ],
   width: "device-width",
   initialScale: 1,
   // Lets the layout use the whole screen, padded around the notch and home bar.
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const theme = (await cookies()).get(THEME_COOKIE)?.value;
   return (
-    <html lang="en">
+    <html lang="en" data-theme={THEME_CHOICE && isTheme(theme) ? theme : undefined}>
       <body>{children}</body>
     </html>
   );

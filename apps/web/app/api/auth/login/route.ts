@@ -32,7 +32,8 @@ export async function POST(request: Request) {
     }
     return back(request, `e=${result.reason}${c}`);
   }
-  const response = NextResponse.redirect(new URL("/", request.url), 303);
+  // Home sends anyone without a Home page (production, crew) on to their own first screen.
+  const response = NextResponse.redirect(new URL("/home", request.url), 303);
   response.cookies.set(SESSION_COOKIE, result.token, cookieOptions(result.expiresAt));
   return response;
 }

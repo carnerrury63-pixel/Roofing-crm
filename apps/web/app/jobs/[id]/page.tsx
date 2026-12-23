@@ -26,6 +26,9 @@ import {
   jobChecklist,
   listDocumentTemplates,
   listJobDocuments,
+  listAppointments,
+  APPOINTMENT_KINDS,
+  APPOINTMENT_STATUSES,
   getApprovalRules,
   CHANGE_ORDER_STAGES,
 } from "@reroof/db";
@@ -71,6 +74,7 @@ import {
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
 import { JobJump } from "@/components/job-jump";
+import { clock } from "@/lib/appointments";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
@@ -139,6 +143,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const rules = await getApprovalRules(tx);
     const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const jobDocs = await listJobDocuments(tx, id);
+    const appointments = await listAppointments(tx, { jobId: id, includeCancelled: true });
     const inspection = await jobChecklist(tx, id, "inspection");
     const install = await jobChecklist(tx, id, "install");
     const docTemplates = can(user.role, "jobs.edit") ? await listDocumentTemplates(tx) : [];
@@ -172,6 +177,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       crewRow,
       agreement,
       jobDocs,
+      appointments,
       docTemplates,
       inspection,
       install,
@@ -203,6 +209,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crewRow,
     agreement,
     jobDocs,
+    appointments,
     docTemplates,
     inspection,
     install,
@@ -591,6 +598,38 @@ export default async function JobPage({ params, searchParams }: Props) {
             <dt>Source</dt>
             <dd>{job.source}</dd>
           </dl>
+        </section>
+
+        <section className="panel" id="appointments" data-jump="Appointments">
+          <div className="panel-head">
+            <h2 className="section-title">Appointments</h2>
+            <a className="btn btn-quiet btn-sm" href={`/appointments/new?job=${job.id}`}>
+              Book
+            </a>
+          </div>
+          {appointments.length === 0 ? (
+            <p className="muted small">None yet. Book the inspection, estimate or adjuster meeting here.</p>
+          ) : (
+            <ul className="appt-job-list">
+              {appointments.map((a) => (
+                <li key={a.id} className={`s-${a.status}`}>
+                  <a href={`/appointments/${a.id}`}>
+                    <strong>{APPOINTMENT_KINDS[a.kind]}</strong>
+                    <span>
+                      {new Intl.DateTimeFormat("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      }).format(new Date(`${a.date}T12:00:00Z`))}{" "}
+                      · {clock(a.start)} · {a.repName}
+                    </span>
+                  </a>
+                  <span className={`appt-status s-${a.status}`}>{APPOINTMENT_STATUSES[a.status]}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {status !== null && (status.choices.length > 0 || status.status !== null) && (

@@ -1,14 +1,16 @@
 /**
- * The software's name on screens and browser tabs. The Generations copy (its own branch) sets its own
- * name here; updates merged from main leave this file alone.
+ * The software's name and mark on screens, browser tabs and home screens. The Generations copy
+ * (its own branch) sets its own here; updates merged from main leave this file alone.
  */
 export const PRODUCT_NAME = "Generations Roofing & Restoration";
-
-/** Generations shows the company's own logo, not the AllsetIQ icon. */
+export const PRODUCT_TAGLINE: string | null = null;
+/** Generations shows the company's own logo, not the RooferPrime icon. */
 export const PRODUCT_ICON: string | null = null;
 export const PRODUCT_APPLE_ICON: string | null = null;
+export const PRODUCT_LOGO: { dark: string; light: string } | null = null;
 
-/**
- * A site that serves one company shows that company's logo on the sign-in page without a link.
- */
+/** A site that serves one company shows that company's logo on the sign-in page without a link. */
 export const SINGLE_COMPANY_SITE = true;
+
+/** Generations keeps its own fixed look. */
+export const THEME_CHOICE = false;

@@ -165,6 +165,32 @@ async function oneRun(runNo) {
   assert(j.stage === 'measured', 'job did not reach Measured after the check', j);
   if (endLost && lostAt === 'measured') return await loseJob(office, jobId, 'measured', ctx);
 
+  // An appointment for the inspection, on the job (sometimes a clash that has to be booked anyway).
+  if (R.chance(0.5)) {
+    const repRow = await q1('SELECT sales_rep_id FROM jobs WHERE id = $1', [jobId]);
+    if (repRow?.sales_rep_id) {
+      const day = todayChicago(R.int(1, 20));
+      const start = `${String(R.int(8, 17)).padStart(2, '0')}:${R.pick(['00', '15', '30', '45'])}`;
+      const booker = await usersIn(by(['office', 'owner', 'manager']));
+      r = await booker.post('/api/appointments', { job: jobId, user: repRow.sales_rep_id, kind: R.pick(['inspection', 'estimate', 'adjuster']), date: day, start, minutes: '60', back: `/jobs/${jobId}#appointments`, again: `/appointments/new?job=${jobId}` });
+      if (qp(r, 'e')?.includes('already has')) {
+        r = await booker.post('/api/appointments', { job: jobId, user: repRow.sales_rep_id, kind: 'inspection', date: day, start, minutes: '60', overlap: 'on', back: `/jobs/${jobId}#appointments` });
+        cover('appointment_clash_booked_anyway');
+      }
+      assert(qp(r, 'm') === 'appt_saved', 'appointment not booked', decodeURIComponent(r.location?.href ?? ''));
+      const appt = await q1("SELECT a.id, (a.starts_at AT TIME ZONE s.time_zone)::date::text d FROM appointments a JOIN tenant_settings s ON s.tenant_id = a.tenant_id WHERE a.job_id = $1 ORDER BY a.created_at DESC LIMIT 1", [jobId]);
+      assert(appt?.d === day, 'appointment on the wrong day', { appt, day });
+      const page = await booker.get(`/jobs/${jobId}`);
+      assert(page.text.includes(`/appointments/${appt.id}`), 'appointment missing from the job page');
+      if (R.chance(0.3)) {
+        r = await booker.post('/api/appointments', { action: 'status', id: appt.id, status: 'done', back: `/appointments/${appt.id}` });
+        assert(qp(r, 'm') === 'appt_done', 'appointment not marked done', decodeURIComponent(r.location?.href ?? ''));
+        cover('appointment_done');
+      }
+      cover('appointment_booked');
+    }
+  }
+
   // Inspection checklist: the salesperson ticks a few items on the job page.
   if (R.chance(0.4)) {
     const own = await q1("SELECT items FROM company_checklists WHERE tenant_id = $1 AND division = $2 AND kind = 'inspection'", [co.tenantId, division]);
@@ -402,9 +428,12 @@ async function oneRun(runNo) {
     if (qp(r, 'dp')?.includes('no open install days')) {
       // Booked solid (in this test time never passes): the office adds a crew's worth of daily capacity.
       const cal = await q1('SELECT work_days, jobs_per_day, lead_days FROM install_calendar WHERE tenant_id = $1 AND division = $2', [co.tenantId, division]);
-      const cr = await sched.post('/api/calendar', { day: (cal?.work_days ?? [1, 2, 3, 4, 5]).map(String), per_day: String((cal?.jobs_per_day ?? 1) + 2), lead: String(cal?.lead_days ?? 3) });
-      assert(cr.location?.search.includes('m=saved'), 'could not raise daily capacity', decodeURIComponent(cr.location?.href ?? ''));
-      r = await sched.post(`/api/jobs/${jobId}/dates`, {}); cover('calendar_full');
+      if ((cal?.jobs_per_day ?? 1) < 50) {
+        const cr = await sched.post('/api/calendar', { day: (cal?.work_days ?? [1, 2, 3, 4, 5]).map(String), per_day: String(Math.min(50, (cal?.jobs_per_day ?? 1) + 2)), lead: String(cal?.lead_days ?? 3) });
+        assert(cr.location?.search.includes('m=saved'), 'could not raise daily capacity', decodeURIComponent(cr.location?.href ?? ''));
+        r = await sched.post(`/api/jobs/${jobId}/dates`, {});
+      }
+      cover('calendar_full');
       if (qp(r, 'dp')?.includes('no open install days')) {
         // At the 50-a-day limit: let time pass for jobs this test already finished (their installs move into the past).
         await q("UPDATE jobs SET install_date = install_date - 400 WHERE tenant_id = $1 AND stage = 'closed' AND install_date >= CURRENT_DATE", [co.tenantId]);

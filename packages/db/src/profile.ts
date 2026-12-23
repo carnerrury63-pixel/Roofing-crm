@@ -180,7 +180,7 @@ export async function getProfile(
     ...parseProfile(row?.profile ?? {}),
     companyName: row?.company_name ?? "",
     primaryColor: row?.primary_color ?? "#2563EB",
-    secondaryColor: row?.secondary_color ?? "#1E293B",
+    secondaryColor: row?.secondary_color ?? "#14233B",
     hasLogo: row?.has_logo ?? false,
   };
 }

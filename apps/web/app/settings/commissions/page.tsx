@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import { getCommissionPlan, listTeam, pricingSettings } from "@reroof/db";
+import { PAY_POINT_LABELS, PAYDAY_LABELS, type PayPoint } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
@@ -92,18 +93,71 @@ export default async function CommissionsPage({ searchParams }: Props) {
           </div>
         </section>
         <section className="panel">
-          <h2 className="section-title">When it can be paid</h2>
+          <h2 className="section-title">When salespeople get paid</h2>
+          <p className="small muted">
+            Pick one point, or split it: a share you choose paid at one point and the rest at a later one.
+          </p>
           <div className="role-boxes">
+            {(Object.keys(PAY_POINT_LABELS) as PayPoint[]).map((p) => (
+              <label key={p} className="check-line">
+                <input type="radio" name="pay_on" value={p} defaultChecked={plan.payOn === p} /> {PAY_POINT_LABELS[p]}
+              </label>
+            ))}
             <label className="check-line">
-              <input type="radio" name="pay_on" value="sold" defaultChecked={plan.payOn === "sold"} /> At the sale
+              <input type="radio" name="pay_on" value="split" defaultChecked={plan.payOn === "split"} /> Split it
             </label>
-            <label className="check-line">
-              <input type="radio" name="pay_on" value="deposit" defaultChecked={plan.payOn === "deposit"} /> Once a
-              deposit is in
+          </div>
+          <div className="split-box">
+            <label>
+              Paid first
+              <span className="unit-input">
+                <input name="split_pct" inputMode="numeric" defaultValue={String(plan.split.firstPercent)} />
+                <span className="unit">%</span>
+              </span>
             </label>
-            <label className="check-line">
-              <input type="radio" name="pay_on" value="collected" defaultChecked={plan.payOn === "collected"} /> Once
-              the job is paid in full
+            <label>
+              First part paid
+              <select name="split_first" defaultValue={plan.split.firstOn}>
+                {(Object.keys(PAY_POINT_LABELS) as PayPoint[]).map((p) => (
+                  <option key={p} value={p}>
+                    {PAY_POINT_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              The rest paid
+              <select name="split_rest" defaultValue={plan.split.restOn}>
+                {(Object.keys(PAY_POINT_LABELS) as PayPoint[]).map((p) => (
+                  <option key={p} value={p}>
+                    {PAY_POINT_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="small muted">
+            Only used when "Split it" is picked. For example: 50% when the contract is signed, the rest when the final
+            check is in.
+          </p>
+        </section>
+        <section className="panel">
+          <h2 className="section-title">Paydays</h2>
+          <p className="small muted">Used to show each salesperson what they should get on the next payday.</p>
+          <div className="split-box">
+            <label>
+              How often
+              <select name="payday_every" defaultValue={plan.payday.every}>
+                {(Object.keys(PAYDAY_LABELS) as (keyof typeof PAYDAY_LABELS)[]).map((k) => (
+                  <option key={k} value={k}>
+                    {PAYDAY_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              A recent payday <span className="muted small">for weekly or every two weeks</span>
+              <input name="payday_anchor" type="date" defaultValue={plan.payday.anchor} />
             </label>
           </div>
         </section>

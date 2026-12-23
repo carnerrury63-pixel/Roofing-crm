@@ -2,8 +2,11 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
+import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
 
 type Section =
+  | "home"
+  | "appointments"
   | "pipeline"
   | "dashboard"
   | "company"
@@ -14,6 +17,7 @@ type Section =
   | "photos"
   | "carriers"
   | "books"
+  | "commissions"
   | "divisionsettings"
   | "outbox"
   | "calendar"
@@ -28,6 +32,7 @@ const SOON: string[] = [];
 const icon = {
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  home: <path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />
@@ -101,6 +106,7 @@ export function Shell({
   const canOutbox = can(user.role, "outbox.approve");
   const canCalendar = can(user.role, "schedule.manage");
   const canCrews = can(user.role, "crew.manage");
+  const hasHome = can(user.role, "books.view") || user.role === "sales";
 
   return (
     <div className="shell" style={brandStyle(branding)} data-division={user.division ?? undefined}>
@@ -138,6 +144,11 @@ export function Shell({
             />
           </form>
         )}
+        {hasHome && (
+          <a href="/home" aria-current={section === "home" ? "page" : undefined}>
+            Home
+          </a>
+        )}
         <p className="side-label">Sales</p>
         <a href="/" aria-current={section === "pipeline" ? "page" : undefined}>
           Pipeline
@@ -147,6 +158,9 @@ export function Shell({
             New lead
           </a>
         )}
+        <a href="/appointments" aria-current={section === "appointments" ? "page" : undefined}>
+          {can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}
+        </a>
         {(can(user.role, "books.view") || user.role === "sales") && (
           <a href="/dashboard" aria-current={section === "dashboard" ? "page" : undefined}>
             {can(user.role, "books.view") ? "Dashboard" : "My numbers"}
@@ -166,10 +180,17 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
         </a>
-        {(can(user.role, "books.view") || canOutbox) && <p className="side-label">Office</p>}
+        {(can(user.role, "books.view") || canOutbox || can(user.role, "commissions.view_own")) && (
+          <p className="side-label">Office</p>
+        )}
         {can(user.role, "books.view") && (
           <a href="/books" aria-current={section === "books" ? "page" : undefined}>
             Books
+          </a>
+        )}
+        {(can(user.role, "books.view") || can(user.role, "commissions.view_own")) && (
+          <a href="/commissions" aria-current={section === "commissions" ? "page" : undefined}>
+            {can(user.role, "books.view") || can(user.role, "commissions.view_all") ? "Commissions" : "My commissions"}
           </a>
         )}
         {canOutbox && (
@@ -231,6 +252,17 @@ export function Shell({
             </ul>
           </>
         )}
+        {THEME_CHOICE && (
+          <a className="side-appearance" href="/settings/appearance">
+            Appearance
+          </a>
+        )}
+        {PRODUCT_LOGO && PRODUCT_ICON && (
+          <p className="side-product" title={PRODUCT_NAME}>
+            <img src={PRODUCT_ICON} alt="" width={16} height={16} />
+            <span>Powered by {PRODUCT_NAME}</span>
+          </p>
+        )}
         <div className="side-foot">
           <span className="side-user">
             {user.name}
@@ -282,6 +314,12 @@ export function Shell({
 
       {/* Phone tab bar: the same destinations as the sidebar; the rest are under More. */}
       <nav className="tabbar" aria-label="Main">
+        {hasHome && (
+          <a href="/home" aria-current={section === "home" ? "page" : undefined}>
+            <Icon name="home" />
+            Home
+          </a>
+        )}
         <a href="/" aria-current={section === "pipeline" ? "page" : undefined}>
           <Icon name="pipeline" />
           Pipeline
@@ -302,7 +340,7 @@ export function Shell({
             Outbox
           </a>
         )}
-        {user.canSearchAllDivisions && (
+        {user.canSearchAllDivisions && !hasHome && (
           <a href="/search" aria-current={section === "search" ? "page" : undefined}>
             <Icon name="search" />
             Search all
@@ -319,6 +357,9 @@ export function Shell({
             section === "statuses" ||
             section === "carriers" ||
             section === "books" ||
+            section === "commissions" ||
+            section === "appointments" ||
+            section === "search" ||
             section === "dashboard" ||
             section === "company" ||
             section === "admin" ||

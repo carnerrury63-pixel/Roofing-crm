@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { usePasswordSetupLink } from "@reroof/auth";
 import { db, sameOrigin } from "@/lib/server";
+import { applyThemeChoice } from "@/lib/theme-choice";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +18,5 @@ export async function POST(request: Request) {
 
   const result = await usePasswordSetupLink(db(), { token, password });
   if (!result.ok) return back(result.reason);
-  return NextResponse.redirect(new URL("/login?set=1", request.url), 303);
+  return applyThemeChoice(NextResponse.redirect(new URL("/login?set=1", request.url), 303), form.get("theme"));
 }
