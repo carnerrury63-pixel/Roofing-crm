@@ -6,6 +6,8 @@ import {
   flightDate,
   forgetSurveys,
   heightUnit,
+  locateProperty,
+  measurePinned,
   mercatorScale,
   scanProperty,
   SOURCES,
@@ -92,6 +94,18 @@ describe("from an address to measured roofs", () => {
     expect(roof.grade).toBe("review");
     expect(roof.flags.join(" ")).toContain("2018");
     expect(photo).not.toBeNull();
+  });
+
+  it("measures only the house under the pin, even when the address landed on another", async () => {
+    const { fetcher } = services();
+    const spot = await locateProperty("1 Test St", { fetcher });
+    expect(spot.photo).not.toBeNull();
+    // The second roof is 32 m west and 20 m north of where the address landed.
+    const { report } = await measurePinned(spot, { x: -32, y: 20 }, { fetcher });
+    expect(report.buildings).toHaveLength(1);
+    expect(report.buildings[0]!.roof.facets).toHaveLength(4);
+    expect(Math.abs(report.buildings[0]!.roof.areaSqFt / 735 - 1)).toBeLessThan(0.04);
+    await expect(measurePinned(spot, { x: 30, y: -30 }, { fetcher })).rejects.toThrow("where the pin is");
   });
 
   it("rides out a busy moment, and works without a photo", async () => {

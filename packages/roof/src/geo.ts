@@ -25,3 +25,10 @@ export function mercatorScale(lat: number): { east: number; north: number } {
   const m = (A * (1 - E2)) / (1 - E2 * s * s) ** 1.5;
   return { east: (n * c) / A, north: (m * c) / A };
 }
+
+/** A spot some true meters east and north of another. */
+export function moved(at: LonLat, east: number, north: number): LonLat {
+  const [x, y] = toMercator(at);
+  const scale = mercatorScale(at.lat);
+  return fromMercator(x + east / scale.east, y + north / scale.north);
+}

@@ -130,6 +130,30 @@ export function mixedHouse(garage = 3.6): Shape {
   };
 }
 
+/** One long south slope with two north sections whose ridges sit `apart` meters out of line, as on many ranch houses. */
+export function twoRidges(apart: number): Shape {
+  const m = 5 / 12;
+  return {
+    name: "two ridges out of line",
+    box: [0, -7, 22, 9],
+    z: (x, y) => {
+      if (x < 0 || x > 22 || y < -7) return null;
+      const top = x < 9 ? 0 : apart;
+      if (y <= top) return 6 + m * y;
+      return y > top + (x < 9 ? 5 : 7) ? null : 6 + m * top - m * (y - top);
+    },
+    truth: {
+      area: (9 * 12 + 13 * (14 + apart)) * f(5) * FT * FT,
+      ridge: 22 * FT,
+      hip: 0,
+      valley: 0,
+      eave: 44 * FT,
+      rake: 0,
+      facets: 3,
+    },
+  };
+}
+
 export function flat(L: number, W: number): Shape {
   return {
     name: "low slope",

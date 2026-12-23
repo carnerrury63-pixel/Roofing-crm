@@ -1,6 +1,7 @@
 import type { RoofScan } from "@reroof/db";
 import type { FoundBuilding, ScanReport, XY } from "@reroof/roof";
 import { EDGE_STYLE, feetInches, fitRoof, pathOf, wholeNumber } from "@/lib/roof-drawing";
+import { RoofPinPicker } from "./roof-pin-picker";
 import { RoofScanRefresh } from "./roof-scan-refresh";
 
 const START_PROBLEMS: Record<string, string> = {
@@ -82,7 +83,7 @@ function Overview({ jobId, scan, report }: { jobId: string; scan: RoofScan; repo
       role="img"
       aria-label="Aerial photo with each roof found numbered"
     >
-      <image href={`/api/jobs/${jobId}/roof-scan/${scan.id}/photo`} width={size} height={size} />
+      <image href={`/api/jobs/${jobId}/roof-scan/${scan.id}/photo?of=result`} width={size} height={size} />
       {report.buildings.map((b) => {
         const points = b.roof.outline.map(at);
         const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
@@ -145,25 +146,42 @@ export function RoofScanPanel({
       {scan?.status === "working" && (
         <>
           <p className="notice" role="status">
-            Measuring now. This usually takes a few minutes. You can leave this page; the result will be here.
+            {scan.located
+              ? "Measuring the house you picked. This usually takes a minute or two. You can leave this page; the result will be here."
+              : "Getting an aerial photo of the address. This takes a few seconds."}
           </p>
           <RoofScanRefresh />
         </>
       )}
 
-      {scan?.status === "failed" && (
+      {scan?.status === "failed" && <p className="notice notice-error">{scan.problem}</p>}
+      {scan?.status === "failed" && !scan.located && start("Try again")}
+      {scan !== null && scan.located && (scan.status === "pin" || scan.status === "failed") && (
         <>
-          <p className="notice notice-error">{scan.problem}</p>
-          {start("Try again")}
+          <p>
+            <strong>Tap the house you want measured.</strong>{" "}
+            <span className="muted small">Address: {scan.address}</span>
+          </p>
+          {editable && (
+            <RoofPinPicker
+              key={scan.id}
+              src={`/api/jobs/${jobId}/roof-scan/${scan.id}/photo?of=address`}
+              radius={scan.located.photoRadius}
+              action={`/api/jobs/${jobId}/roof-scan/${scan.id}/pin`}
+              start={scan.pin}
+            />
+          )}
         </>
       )}
 
       {scan !== null && report !== null && (
         <>
           <p className="small">
-            {report.buildings.length === 1
-              ? "One roof was found."
-              : `${report.buildings.length} roofs were found. Open the right one.`}{" "}
+            {scan.pin
+              ? "Here's the house you picked."
+              : report.buildings.length === 1
+                ? "One roof was found."
+                : `${report.buildings.length} roofs were found. Open the right one.`}{" "}
             <span className="muted">
               Address matched: {report.matchedAddress}. Scan:{" "}
               {report.flownOn ? `flown ${report.flownOn}` : (report.surveyYear ?? "date unknown")}.
@@ -173,8 +191,8 @@ export function RoofScanPanel({
           {report.buildings.map((b) => (
             <details className="roof-building" key={b.number} open={(scan.picked ?? 1) === b.number}>
               <summary>
-                <strong>Roof {b.number}</strong> {wholeNumber(b.roof.areaSqFt)} sq ft · {b.roof.mainPitch}/12 ·{" "}
-                {b.roof.facets.length} {b.roof.facets.length === 1 ? "surface" : "surfaces"}
+                <strong>{scan.pin ? "Roof" : `Roof ${b.number}`}</strong> {wholeNumber(b.roof.areaSqFt)} sq ft ·{" "}
+                {b.roof.mainPitch}/12 · {b.roof.facets.length} {b.roof.facets.length === 1 ? "surface" : "surfaces"}
                 {scan.picked === b.number && <span className="status-ok"> · picked</span>}
               </summary>
               <Diagram building={b} />
@@ -195,7 +213,7 @@ export function RoofScanPanel({
                   <form method="post" action={`/api/jobs/${jobId}/roof-scan/${scan.id}/use`}>
                     <input type="hidden" name="building" value={b.number} />
                     <button className="btn btn-primary btn-sm" type="submit">
-                      This is the right roof
+                      {scan.pin ? "Use these numbers" : "This is the right roof"}
                     </button>
                   </form>
                 )}

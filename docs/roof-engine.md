@@ -1,11 +1,13 @@
 # Roof measurement engine
 
-Status: **in testing, not validated.** No real house has been compared with a field measurement yet. Do not
+Status: **in testing, not validated.** First real house (Dec 22 2026, engine 0.2): total area within 2% of a paid report the owner supplied; ridges and eaves
+were wrong where two ridges didn't line up, fixed in 0.3. One house proves nothing about accuracy in general. Do not
 advertise an accuracy number. Only platform admins see it unless the server sets `ROOF_SCAN_ENABLED=on`.
 
 ## What it does
 
-1. Looks up the job's address (US Census).
+1. Looks up the job's address (US Census), shows an aerial photo, and the salesperson taps the house. The lookup
+   often lands on the street, so the tool never guesses which house it is.
 2. Finds which public laser surveys cover it, and downloads only the pieces over the property (USGS 3DEP).
 3. Checks the scan's ground height against the official one, to tell meters from feet. If unclear, it stops.
 4. Finds roofs: by the survey's building marks if it has them, otherwise by looking for smooth raised surfaces.
@@ -58,8 +60,8 @@ No paid source is used. State and county sources aren't connected yet.
   80% at 2.5 points per square meter, 92% at 4, 98% at 8, 100% at 16. **Not real-world accuracy.**
 - Re-run the same day after the engine changed to 0.2 (joints and steps): 80%, 91%, 98% and 100%.
 - Two real sample scans were read without errors; no ground truth exists for them.
-- The live government services have **not** been called from the development environment, which blocks them.
-  Their answers are imitated in tests from their documented formats.
+- The live government services answered correctly on the live site (Dec 22 2026). The development environment blocks
+  them, so tests imitate their answers.
 
 ## Comparing one address
 

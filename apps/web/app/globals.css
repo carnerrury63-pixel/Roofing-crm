@@ -6169,3 +6169,76 @@ button.job-check:hover {
   padding-left: 18px;
   color: var(--text-2);
 }
+
+/* Tap-the-house photo */
+.pin-frame {
+  position: relative;
+  max-width: 560px;
+  margin: 10px 0 8px;
+}
+.pin-scroll {
+  aspect-ratio: 1;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.pin-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: crosshair;
+  touch-action: pan-x pan-y;
+}
+.pin-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.pin-address {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1.5px #0b1426;
+}
+.pin-mark {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  line-height: 0;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5));
+}
+.pin-mark path {
+  fill: #2563eb;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+.pin-mark circle {
+  fill: #ffffff;
+}
+.pin-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  gap: 6px;
+}
+.pin-zoom button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 22px;
+  line-height: 1;
+}
+.pin-zoom button:disabled {
+  opacity: 0.45;
+}

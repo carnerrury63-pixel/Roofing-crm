@@ -81,7 +81,8 @@ describe("platform admin: carriers", () => {
     const list = await adminCarriers(db, TODAY);
     const row = list.find((c) => c.id === id);
     expect(row).toMatchObject({ claimsPhone: "6155550177", states: ["TN", "KY"], due: false });
-    expect(list.find((c) => c.slug === "state-farm")?.due).toBe(true); // researched, never verified
+    expect(list.find((c) => c.slug === "state-farm")?.due).toBe(false); // verified 2026-12-23, inside 90 days
+    expect(list.find((c) => c.slug === "sagesure")?.due).toBe(true); // flagged for review
   });
 
   it("changes reach every company without overwriting their private overrides", async () => {

@@ -45,7 +45,16 @@ const PUBLISHED_EMAILS = new Set([
   "plclaims1@amig.com",
   "claims@thig.com",
   "claimdocuments@afics.com",
+  // Added by the December 23, 2026 recheck, each read on the carrier's own site.
+  "claims@trueins.com",
+  "claims@bambooinsurance.com",
+  "claims@twia.org",
+  "newclaims@msplans.com",
+  "msclaimsdocs@msplans.com",
+  "ficlaims@fmins.com",
 ]);
+// After the recheck: the one carrier whose number on file differed from its own site.
+const FLAGGED = new Set(["sagesure"]);
 
 beforeAll(async () => {
   ({ db, drop } = await freshDatabase());
@@ -70,13 +79,14 @@ const idOf = async (slug: string) => (await dir()).find((c) => c.slug === slug)?
 describe("seeded directory", () => {
   it("has every researched carrier once, with valid numbers and only published emails", async () => {
     const list = await dir();
-    expect(list).toHaveLength(CARRIER_SEED.length);
+    expect(list).toHaveLength(CARRIER_SEED.length + 19); // 19 added by the recheck
     expect(new Set(list.map((c) => c.slug)).size).toBe(list.length);
     for (const seed of CARRIER_SEED) {
       const c = list.find((x) => x.slug === seed.slug);
       expect(c, seed.slug).toBeDefined();
       expect(c?.name).toBe(seed.name);
-      expect(c?.claimsPhone ?? undefined).toBe(seed.phone);
+      // A carrier with no number in the research got the one on its official page; none was replaced.
+      if (seed.phone) expect(c?.claimsPhone).toBe(seed.phone);
       if (c?.claimsPhone) {
         expect(c.claimsPhone).toMatch(/^[2-9]\d{9}$/);
         expect(telLink(c.claimsPhone)).toBe(`tel:+1${c.claimsPhone}`);
@@ -91,14 +101,15 @@ describe("seeded directory", () => {
       ]) {
         if (e) expect(PUBLISHED_EMAILS.has(e), `${seed.slug}: ${e}`).toBe(true);
       }
-      expect(c?.verificationStatus).toBe("researched");
+      expect(c?.verificationStatus).toBe(FLAGGED.has(seed.slug) ? "needs_review" : "verified");
       expect(c?.naicCode).toBeNull(); // none verified yet
     }
     const chubb = list.find((c) => c.slug === "chubb");
     expect(chubb).toMatchObject({ newClaimEmail: "cscfnol@chubb.com", documentationEmail: null, cocEmail: null });
     const usaa = list.find((c) => c.slug === "usaa");
     expect(usaa).toMatchObject({ claimsFax: "8005318669", mailingAddress: expect.stringContaining("P.O. Box 33490") });
-    expect(list.find((c) => c.slug === "aaa-acg")?.claimsPhone).toBeNull();
+    // No number in the research; the recheck added the one on the Auto Club Group's own claims page.
+    expect(list.find((c) => c.slug === "aaa-acg")?.claimsPhone).toBe("8002289224");
     expect(list.find((c) => c.slug === "bamboo")?.claimsUrl).toBeNull();
   });
 
