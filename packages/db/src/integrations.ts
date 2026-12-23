@@ -100,15 +100,15 @@ export async function companyIntegrations(tx: TenantTx, env: IntegrationEnv): Pr
           name: "Email sending",
           state: env.emailConnected ? "working" : "manual",
           summary: env.emailConnected
-            ? "Approved messages go out automatically."
-            : "Homeowner, supplier and crew messages are written and approved in the Outbox. Automatic sending isn't connected yet, so approved messages are marked Ready for you to send.",
-          needs: env.emailConnected ? null : "An email sending service, approved by RooferPrime (free tiers exist).",
+            ? "Approved messages go out from your own Gmail or Outlook address."
+            : "Homeowner, supplier and crew messages are written and approved in the Outbox. Connect your Gmail or Outlook to send them from your own address, for free.",
+          needs: env.emailConnected ? null : "Connect Gmail or Outlook in Settings, Email.",
           activity:
             emailWaiting + emailReady > 0
               ? `${plural(emailWaiting, "message")} waiting for approval, ${plural(emailReady, "message")} ready`
               : null,
           problem: emailFailed ? `${plural(emailFailed, "message")} failed — open the Outbox to retry or cancel` : null,
-          href: "/outbox",
+          href: env.emailConnected ? "/outbox" : "/settings/email",
           cost: null,
         },
         {

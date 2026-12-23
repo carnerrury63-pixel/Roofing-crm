@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { decideOutbox, recheckOutbox } from "@reroof/db";
+import { sendCompanyEmail } from "@/lib/mail-send";
 import { UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
@@ -24,10 +25,19 @@ export async function POST(request: Request) {
     return NextResponse.redirect(url, 303);
   }
   const id = String(form.get("id") ?? "");
+  if (form.get("decision") === "send") {
+    if (!UUID.test(id)) return new NextResponse("Bad request", { status: 400 });
+    const r = await sendCompanyEmail(user.tenantId, user.division, { ids: [id] });
+    url.searchParams.set("m", r.sent ? "sent" : "unsent");
+    if (!r.sent && r.problem) url.searchParams.set("why", r.problem.slice(0, 200));
+    return NextResponse.redirect(url, 303);
+  }
   const raw = form.get("decision");
   const decision = raw === "approve" ? "approve" : raw === "retry" ? "retry" : "cancel";
   if (!UUID.test(id)) return new NextResponse("Bad request", { status: 400 });
   const changed = await inDivision(user, (tx) => decideOutbox(tx, { id, decision, actorUserId: user.userId }));
+  // Approved email goes out right away when the company's mailbox is connected.
+  if (changed && decision === "approve") await sendCompanyEmail(user.tenantId, user.division, { ids: [id] });
   url.searchParams.set("m", changed ? decision : "unchanged");
   return NextResponse.redirect(url, 303);
 }

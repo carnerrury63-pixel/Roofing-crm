@@ -111,7 +111,7 @@ for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/
       const res = await ownerA.get(path);
       check(`company A can't open company B's signed document (${path.split('/').slice(-1)[0]})`, res.status === 404, res.status);
     }
-    const sg = await ownerA.post(`/api/jobs/${docB.job_id}/documents/${docB.id}/sign`, { who: 'homeowner', name: 'Eve Outsider', signature: new File([PNG], 's.png', { type: 'image/png' }) });
+    const sg = await ownerA.post(`/api/jobs/${docB.job_id}/documents/${docB.id}/sign`, { who: 'homeowner', name: 'Eve Outsider', signature: new File([PNG], 's.png', { type: 'image/png' }), consent: 'yes' });
     check("company A can't sign company B's document", sg.status >= 400 && sg.status < 500, sg.status);
   }
 }

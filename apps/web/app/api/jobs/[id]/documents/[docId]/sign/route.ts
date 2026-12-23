@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { SIGNATURE_MAX_BYTES, signJobDocument } from "@reroof/db";
+import { recordSignature, SIGNATURE_MAX_BYTES, signJobDocument } from "@reroof/db";
+import { CONSENT_NEEDED, signatureEvidence } from "@/lib/signature-evidence";
 import { mayOpenJob, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
@@ -24,6 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!(file instanceof Blob)) return NextResponse.json({ error: "Sign in the box first." }, { status: 400 });
   const who = f.get("who") === "company" ? "company" : "homeowner";
   const bytes = new Uint8Array(await file.arrayBuffer());
+  const evidence = signatureEvidence(request, f);
+  if (!evidence.consented) return NextResponse.json({ error: CONSENT_NEEDED }, { status: 400 });
   const problem = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) {
       return "That job wasn't found.";
@@ -32,13 +35,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (who === "company") {
       name = (await tx.one<{ name: string }>("SELECT name FROM users WHERE id = $1", [user.userId]))?.name ?? name;
     }
-    return signJobDocument(tx, {
+    const problem = await signJobDocument(tx, {
       jobId: id,
       documentId: docId,
       who,
       signature: bytes,
       typedName: name,
       userId: user.userId,
+    });
+    if (problem !== null) return problem;
+    const signed = await tx.one<{ n: string | null }>(
+      `SELECT ${who === "company" ? "company_signed_name" : "homeowner_signed_name"} AS n FROM job_documents WHERE id = $1`,
+      [docId],
+    );
+    return recordSignature(tx, {
+      jobId: id,
+      subject: "document",
+      subjectId: docId,
+      signerRole: who,
+      signerName: signed?.n ?? name,
+      signature: bytes,
+      evidence,
     });
   });
   return problem === null ? NextResponse.json({ ok: true }) : NextResponse.json({ error: problem }, { status: 400 });

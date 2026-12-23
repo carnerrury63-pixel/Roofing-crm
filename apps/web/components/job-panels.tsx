@@ -223,6 +223,7 @@ export function QuotePanel({
   goodThrough = null,
   today = "",
   locked = false,
+  email = null,
 }: {
   jobId: string;
   quote: SavedQuote | null;
@@ -237,6 +238,8 @@ export function QuotePanel({
   today?: string;
   /** Sold: the quote is the approved estimate and can't be rebuilt. */
   locked?: boolean;
+  /** The Email quote form, when the quote can be emailed. */
+  email?: React.ReactNode;
 }) {
   const expired = !locked && quote !== null && goodThrough !== null && today > goodThrough;
   const longDay = (iso: string) =>
@@ -373,6 +376,7 @@ export function QuotePanel({
           )}
         </div>
       )}
+      {email}
     </section>
   );
 }
@@ -393,6 +397,9 @@ const KIND_LABELS: Record<string, string> = {
   claim_correspondence: "Claim email to the adjuster or carrier",
   supplier_rep_notice: "Text to supplier rep",
   homeowner_work_schedule: "Tomorrow's schedule to homeowner",
+  homeowner_quote: "Quote to homeowner",
+  homeowner_contract: "Agreement to homeowner",
+  mail_test: "Test email",
 };
 
 export function OutboxList({
@@ -400,11 +407,14 @@ export function OutboxList({
   canDecide,
   back,
   showJob,
+  canSendEmail = false,
 }: {
   items: OutboxItem[];
   canDecide: boolean;
   back: string;
   showJob: boolean;
+  /** Gmail or Outlook is connected, so ready email can go out now. */
+  canSendEmail?: boolean;
 }) {
   return (
     <ul className="outbox">
@@ -422,6 +432,7 @@ export function OutboxList({
             )}
             {o.channel === "sms" ? "Text" : "Email"} to {o.toName}
             {o.toAddress ? ` (${o.toAddress})` : ""}
+            {o.fromAddress ? ` · from ${o.fromAddress}` : ""}
           </p>
           {o.reason && <p className="small out-reason">{o.reason}</p>}
           <details className="out-body">
@@ -451,6 +462,16 @@ export function OutboxList({
           )}
           {canDecide && ["waiting_approval", "ready", "needs_setup"].includes(o.status) && (
             <div className="out-actions">
+              {o.status === "ready" && o.channel === "email" && o.toAddress && canSendEmail && (
+                <form method="post" action="/api/outbox">
+                  <input type="hidden" name="id" value={o.id} />
+                  <input type="hidden" name="decision" value="send" />
+                  <input type="hidden" name="back" value={back} />
+                  <button className="btn btn-sm btn-primary" type="submit">
+                    Send now
+                  </button>
+                </form>
+              )}
               {o.status === "waiting_approval" && (
                 <form method="post" action="/api/outbox">
                   <input type="hidden" name="id" value={o.id} />
@@ -1973,6 +1994,7 @@ export function AgreementPanel({
   required,
   problems,
   timeZone,
+  email = null,
 }: {
   jobId: string;
   agreement: Agreement | null;
@@ -1985,6 +2007,8 @@ export function AgreementPanel({
   required: boolean;
   problems: string[];
   timeZone: string;
+  /** The Email agreement form. */
+  email?: React.ReactNode;
 }) {
   const stamp = (d: Date) =>
     new Intl.DateTimeFormat("en-US", {
@@ -2078,6 +2102,7 @@ export function AgreementPanel({
           </div>
         </>
       )}
+      {email}
     </section>
   );
 }

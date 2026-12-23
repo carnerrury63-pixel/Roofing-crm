@@ -393,6 +393,8 @@ export type OutboxItem = {
   status: string;
   reason: string;
   createdAt: Date;
+  /** The mailbox it went out from, once sent. */
+  fromAddress: string | null;
 };
 
 export async function listOutbox(
@@ -422,9 +424,10 @@ export async function listOutbox(
     status: string;
     reason: string;
     created_at: Date;
+    from_address: string | null;
   }>(
     `SELECT o.id, o.job_id, COALESCE('#' || j.job_number::text || ' ', '') || c.name AS job_label, o.kind, o.channel,
-            o.to_name, o.to_address, o.subject, o.body, o.status, o.reason, o.created_at
+            o.to_name, o.to_address, o.subject, o.body, o.status, o.reason, o.created_at, o.from_address
        FROM outbox o LEFT JOIN jobs j ON j.id = o.job_id LEFT JOIN customers c ON c.id = j.customer_id
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY o.created_at DESC LIMIT 200`,
@@ -443,6 +446,7 @@ export async function listOutbox(
     status: r.status,
     reason: r.reason,
     createdAt: r.created_at,
+    fromAddress: r.from_address,
   }));
 }
 

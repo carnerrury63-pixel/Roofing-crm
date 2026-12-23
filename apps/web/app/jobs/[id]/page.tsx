@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
+  currentMailbox,
   listReportLinks,
   PHOTO_TAGS,
   FILE_CATEGORIES,
@@ -100,6 +101,8 @@ import {
 import { FieldCamUpload } from "@/components/fieldcam";
 import { JobFilesPanel, type FileRow } from "@/components/job-files";
 import { PhotoReportBar } from "@/components/photo-report-bar";
+import { EmailHomeowner } from "@/components/email-homeowner";
+import { draftContractEmail, draftQuoteEmail } from "@/lib/quote-email";
 import { mayRemoveFile, maySeeRemovedFiles } from "@/lib/files";
 import { readErrors } from "@/components/onboarding";
 import { JobJump } from "@/components/job-jump";
@@ -191,6 +194,12 @@ export default async function JobPage({ params, searchParams }: Props) {
     const status = await jobStatus(tx, id);
     const photos = await listJobPhotos(tx, id);
     const reportLinks = can(user.role, "photos.add") ? await listReportLinks(tx, id) : [];
+    const mailbox = can(user.role, "prices.view") ? await currentMailbox(tx) : null;
+    const quoteDraft = mailbox && quote ? await draftQuoteEmail(tx, id) : null;
+    const contractDraft =
+      mailbox && agreement && !agreement.voidedAt
+        ? await draftContractEmail(tx, id, agreement.signedAt !== null)
+        : null;
     const costing = can(user.role, "costs.view") ? await jobCosting(tx, id) : null;
     const insurance =
       job.track === "insurance"
@@ -247,6 +256,9 @@ export default async function JobPage({ params, searchParams }: Props) {
       status,
       photos,
       reportLinks,
+      mailbox,
+      quoteDraft,
+      contractDraft,
       insurance,
       costing,
       payments,
@@ -286,6 +298,9 @@ export default async function JobPage({ params, searchParams }: Props) {
     status,
     photos,
     reportLinks,
+    mailbox,
+    quoteDraft,
+    contractDraft,
     insurance,
     costing,
     rooms,
@@ -381,6 +396,12 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
       {query.m === "details" && <p className="notice notice-ok">Details saved.</p>}
+      {query.mm && query.mm.length < 100 && <p className="notice notice-ok">{query.mm}</p>}
+      {query.me && query.me.length < 300 && (
+        <p className="notice notice-error" role="alert">
+          {query.me}
+        </p>
+      )}
       {readErrors(query.e).length > 0 && (
         <div className="notice notice-error" role="alert">
           {readErrors(query.e).map((e) => (
@@ -874,6 +895,20 @@ export default async function JobPage({ params, searchParams }: Props) {
               goodThrough={quote ? quoteGoodThrough(quote.madeOn, rules.quoteValidDays) : null}
               today={todayIn(loaded.timeZone)}
               locked={!beforeSale}
+              email={
+                quote && can(user.role, "prices.view") && stage !== "lost" ? (
+                  <EmailHomeowner
+                    jobId={job.id}
+                    what="quote"
+                    to={job.customerEmail ?? ""}
+                    subject={quoteDraft && "subject" in quoteDraft ? quoteDraft.subject : ""}
+                    body={quoteDraft && "body" in quoteDraft ? quoteDraft.body : ""}
+                    connected={mailbox !== null}
+                    canConnect={can(user.role, "settings.manage")}
+                    attachmentName="Roof quote (PDF)"
+                  />
+                ) : null
+              }
             />
           </>
         ) : (
@@ -939,6 +974,20 @@ export default async function JobPage({ params, searchParams }: Props) {
             required={rules.requireAgreement}
             problems={parse<string[]>(query.agp, [])}
             timeZone={loaded.timeZone}
+            email={
+              agreement && !agreement.voidedAt ? (
+                <EmailHomeowner
+                  jobId={job.id}
+                  what="contract"
+                  to={job.customerEmail ?? ""}
+                  subject={contractDraft && "subject" in contractDraft ? contractDraft.subject : ""}
+                  body={contractDraft && "body" in contractDraft ? contractDraft.body : ""}
+                  connected={mailbox !== null}
+                  canConnect={can(user.role, "settings.manage")}
+                  attachmentName={agreement.signedAt ? "Signed agreement (PDF)" : "Agreement (PDF)"}
+                />
+              ) : null
+            }
           />
         )}
         <ChecklistPanel

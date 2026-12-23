@@ -5,7 +5,17 @@ const W = 612;
 const H = 792;
 const M = 54;
 
-export type SignatureBlock = { role: string; name: string; at: string; png: Uint8Array | null };
+export type SignatureBlock = {
+  role: string;
+  name: string;
+  at: string;
+  png: Uint8Array | null;
+  /** Small lines under the signature: when, where and from what device it was signed. */
+  detail?: string[];
+};
+
+/** A signature record page: one block of label and value rows per signature. */
+export type AuditBlock = { heading: string; rows: [string, string][] };
 
 /** The built-in PDF font covers plain Western text; swap anything else so a name never breaks the file. */
 function safe(text: string): string {
@@ -63,12 +73,13 @@ class Writer {
   need(h: number) {
     if (this.y - h < M) this.newPage();
   }
-  text(t: string, opts: { size?: number; bold?: boolean; gap?: number } = {}) {
+  text(t: string, opts: { size?: number; bold?: boolean; gap?: number; color?: ReturnType<typeof rgb> } = {}) {
     const size = opts.size ?? 10.5;
     const font = opts.bold ? this.bold : this.font;
     for (const line of wrap(t, font, size, W - 2 * M)) {
       this.need(size + 4);
-      if (line) this.page.drawText(line, { x: M, y: this.y - size, size, font, color: rgb(0.06, 0.09, 0.16) });
+      if (line)
+        this.page.drawText(line, { x: M, y: this.y - size, size, font, color: opts.color ?? rgb(0.06, 0.09, 0.16) });
       this.y -= size + 4;
     }
     this.y -= opts.gap ?? 4;
@@ -115,7 +126,15 @@ class Writer {
         color: rgb(0.6, 0.64, 0.7),
       });
       this.y -= 6;
-      this.text(b.png ? `${b.name}, signed ${b.at}` : "Not signed yet", { size: 9.5, gap: 12 });
+      this.text(b.png ? `${b.name}, signed ${b.at}` : "Not signed yet", {
+        size: 9.5,
+        gap: b.png && b.detail?.length ? 2 : 12,
+      });
+      if (b.png && b.detail?.length) {
+        b.detail.forEach((line, i) =>
+          this.text(line, { size: 7.5, gap: i === (b.detail?.length ?? 0) - 1 ? 12 : 1, color: rgb(0.4, 0.44, 0.5) }),
+        );
+      }
     }
   }
 }
@@ -142,6 +161,8 @@ export async function signedDocumentPdf(input: {
   summary?: { heading: string; rows: [string, string][] }[];
   signatures: SignatureBlock[];
   footer: string;
+  /** A closing page recording how each signature was made. */
+  audit?: AuditBlock[];
 }): Promise<Uint8Array> {
   const { doc, w } = await start(input.footer);
   const head = () => {
@@ -181,6 +202,19 @@ export async function signedDocumentPdf(input: {
   }
   w.y -= 6;
   await w.signatures(input.signatures);
+  if (input.audit?.length) {
+    w.newPage();
+    w.text(`Signature record - ${input.title}`, { size: 14, bold: true, gap: 4 });
+    w.text(
+      "How each signature on this document was made. The fingerprints change if a single word of the document or signature is changed.",
+      { size: 9, gap: 12 },
+    );
+    for (const a of input.audit) {
+      w.text(a.heading, { bold: true, size: 11, gap: 4 });
+      for (const [l, v] of a.rows) w.text(`${l}: ${v}`, { size: 8.5, gap: 2 });
+      w.y -= 10;
+    }
+  }
   return doc.save();
 }
 

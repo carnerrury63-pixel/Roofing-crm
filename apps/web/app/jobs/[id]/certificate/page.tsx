@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { currentCertificate, getProfile } from "@reroof/db";
+import { currentCertificate, getProfile, signatureRecords } from "@reroof/db";
+import { linesFor } from "@/lib/signature-print";
 import { CertificateDoc } from "@/components/certificate";
 import { PrintButton } from "@/components/print-button";
 import { SignaturePad } from "@/components/signature-pad";
@@ -20,7 +21,10 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
   const data = await inDivision(user, async (tx) => {
     if (!(await mayOpenJob(tx, { userId: user.userId, canSeeAll: can(user.role, "jobs.view_all") }, id))) return null;
     const cert = await currentCertificate(tx, id);
-    return cert ? { cert, profile: await getProfile(tx) } : null;
+    if (!cert) return null;
+    const tz =
+      (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
+    return { cert, profile: await getProfile(tx), records: await signatureRecords(tx, "certificate", cert.id), tz };
   });
   if (data === null) redirect(`/jobs/${id}#claim`);
   const [branding, origin] = await Promise.all([tenantBranding(user.tenantId), pageOrigin()]);
@@ -49,6 +53,10 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
           cert={cert}
           company={{ name: branding.companyName, phone: data.profile.phone, licenses: data.profile.licenses }}
           logoUrl={branding.logoUrl}
+          lines={{
+            homeowner: linesFor(data.records, "homeowner", data.tz),
+            rep: linesFor(data.records, "rep", data.tz),
+          }}
           homeownerSlot={
             <SignaturePad
               action={`/api/jobs/${id}/certificate/sign`}
