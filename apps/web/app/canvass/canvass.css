@@ -501,3 +501,9 @@
     right: 6px;
   }
 }
+
+.cv-why {
+  display: block;
+  font-weight: 400;
+  opacity: 0.85;
+}

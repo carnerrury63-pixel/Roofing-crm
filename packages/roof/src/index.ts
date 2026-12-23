@@ -35,6 +35,7 @@ export {
   MAP_LAYERS,
   mapSquare,
   realTile,
+  SHARP_FROM,
   tileEdges,
   type ListedAddress,
   type MapLayer,

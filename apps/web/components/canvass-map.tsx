@@ -88,7 +88,8 @@ function lastView(tenantId: string): { lon: number; lat: number; zoom: number } 
       lat: number;
       zoom: number;
     } | null;
-    return v && [v.lon, v.lat, v.zoom].every(Number.isFinite) ? v : null;
+    // A view of half the country is where a first visit gave up, not somewhere to go back to.
+    return v && [v.lon, v.lat, v.zoom].every(Number.isFinite) && v.zoom >= 9 ? v : null;
   } catch {
     return null;
   }
@@ -122,7 +123,8 @@ export function CanvassMap({
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapView | null>(null);
   const [ready, setReady] = useState(false);
-  const [mapFailed, setMapFailed] = useState(false);
+  const [mapFailed, setMapFailed] = useState<string | null>(null);
+  const [picturesDown, setPicturesDown] = useState(false);
   const homes = useRef(new Map<string, Home[]>());
   /** Squares in places with no public address list. */
   const unlisted = useRef(new Set<string>());
@@ -250,12 +252,15 @@ export function CanvassMap({
             : start
               ? { ...start, zoom: 17 }
               : { lon: -96, lat: 38, zoom: 3.4 };
-        const squares = (l: Layer, size: number, deepest: number) => ({
+        // Nowhere to go back to: find the person. If they say no, they can search.
+        if (!go && !last && !start) setLocate(true);
+        const squares = (l: Layer | "photo", size: number, deepest: number, from = 0) => ({
           type: "raster" as const,
           tiles: [`${location.origin}/api/canvass/map/${l}/{z}/{x}/{y}`],
           tileSize: size,
+          minzoom: from,
           maxzoom: deepest,
-          attribution: l === "satellite" ? "Photos: USGS, USDA" : "Map: USGS",
+          attribution: l === "street" ? "Map: USGS" : "Photos: USGS, USDA",
         });
         const m = new gl.Map({
           container: box.current,
@@ -266,10 +271,15 @@ export function CanvassMap({
           attributionControl: { compact: true },
           style: {
             version: 8,
-            sources: { satellite: squares("satellite", 512, 17), street: squares("street", 256, 16) },
+            sources: {
+              photo: squares("photo", 256, 16),
+              satellite: squares("satellite", 512, 17, 14),
+              street: squares("street", 256, 16),
+            },
             layers: [
               { id: "back", type: "background", paint: { "background-color": "#1f2d45" } },
-              { id: "satellite", type: "raster", source: "satellite" },
+              { id: "photo", type: "raster", source: "photo" },
+              { id: "satellite", type: "raster", source: "satellite", minzoom: 14 },
               { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
             ],
           },
@@ -373,6 +383,14 @@ export function CanvassMap({
           } }); // prettier-ignore
           setReady(true);
         });
+        // Count what fails so a blank map says why. The sharp photos missing is fine: the others show under them.
+        const missed = { photo: 0, street: 0 };
+        m.on("error", (e) => {
+          const from = (e as { sourceId?: string }).sourceId;
+          if (from !== "photo" && from !== "street") return;
+          missed[from] += 1;
+          if (missed[from] === 4) setPicturesDown(true);
+        });
         m.on("click", (e) => onTap.current(e));
         m.on("moveend", () => {
           const c = m.getCenter();
@@ -388,8 +406,8 @@ export function CanvassMap({
           void loadHomes();
           redraw();
         });
-      } catch {
-        if (live) setMapFailed(true);
+      } catch (e) {
+        if (live) setMapFailed(e instanceof Error ? e.message.slice(0, 160) : "unknown");
       }
     })();
     return () => {
@@ -546,7 +564,8 @@ export function CanvassMap({
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    m.setLayoutProperty("satellite", "visibility", layer === "satellite" ? "visible" : "none");
+    for (const id of ["photo", "satellite"])
+      m.setLayoutProperty(id, "visibility", layer === "satellite" ? "visible" : "none");
     m.setLayoutProperty("street", "visibility", layer === "street" ? "visible" : "none");
   }, [layer, ready]);
 
@@ -740,9 +759,20 @@ export function CanvassMap({
   return (
     <div className="cv-map">
       <div ref={box} className="cv-canvas" />
-      {mapFailed && (
+      {mapFailed !== null && (
         <p className="cv-toast cv-bad" role="alert">
-          The map didn&apos;t load. Check your signal and open this page again.
+          <span>
+            The map couldn&apos;t start on this phone. Close the app, open it again, and check for a phone update.
+            <small className="cv-why">Reason: {mapFailed}</small>
+          </span>
+        </p>
+      )}
+      {picturesDown && mapFailed === null && (
+        <p className="cv-toast cv-bad" role="alert">
+          The map pictures aren&apos;t loading right now. You can still save doors.
+          <button type="button" aria-label="Close" onClick={() => setPicturesDown(false)}>
+            ×
+          </button>
         </p>
       )}
 
@@ -784,7 +814,7 @@ export function CanvassMap({
         )}
         {homesNote !== "" && !picked && !draw && (
           <p className="cv-hint">
-            {homesNote === "far" && "Zoom in to see house numbers."}
+            {homesNote === "far" && "Find an address or tap ◎ to see house numbers."}
             {homesNote === "loading" && "Loading house numbers…"}
             {homesNote === "none" && "No public address list for this area yet. Tap a house to add it."}
             {homesNote === "failed" && (

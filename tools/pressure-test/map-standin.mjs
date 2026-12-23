@@ -23,11 +23,13 @@ async function picture(url) {
   tiles.set(url, jpg);
   return jpg;
 }
-export const state = { listDown: false };
+export const state = { listDown: false, sharpDown: false, allDown: false };
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x').searchParams.get('u') ?? '';
   const q = url ? new URL(url) : null;
   const json = (v) => res.setHeader('Content-Type', 'application/json').end(JSON.stringify(v));
+  if (state.allDown || (state.sharpDown && url.includes('exportImage'))) { res.statusCode = 500; return res.end(); }
+  if (url.includes('USGSImageryOnly')) return res.setHeader('Content-Type', 'image/jpeg').end(await sharp({ create: { width: 256, height: 256, channels: 3, background: '#4f6f8f' } }).jpeg().toBuffer());
   if (url.includes('exportImage')) return res.setHeader('Content-Type', 'image/jpeg').end(await picture(url));
   if (url.includes('USGSTopo')) return res.setHeader('Content-Type', 'image/jpeg').end(await sharp({ create: { width: 256, height: 256, channels: 3, background: '#e8e4d8' } }).jpeg().toBuffer());
   if (url.includes('Address_Points')) {

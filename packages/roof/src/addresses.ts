@@ -112,8 +112,14 @@ export function addressesBetween(fetcher: Fetch, w: number, s: number, e: number
   return addressesIn(fetcher, [x0, y0, x1, y1], pages);
 }
 
-/** The sharpest square each map has; closer than this the app enlarges it. */
-export const MAP_LAYERS = { satellite: 17, street: 16 } as const;
+/**
+ * The sharpest square each map has; closer than this the app enlarges it. "photo" is ready-made squares: quick,
+ * steady and nationwide, but soft up close. "satellite" is cut to order from the sharpest photos, only makes sense
+ * close in, and is down now and then, so it's drawn over "photo" and never instead of it.
+ */
+export const MAP_LAYERS = { photo: 16, satellite: 17, street: 16 } as const;
+/** Farther out than this, "satellite" isn't asked for. */
+export const SHARP_FROM = 14;
 export type MapLayer = keyof typeof MAP_LAYERS;
 
 /** One square of the government aerial photo or street map. */
@@ -123,8 +129,8 @@ export async function mapSquare(
   t: Tile,
 ): Promise<{ bytes: Uint8Array; type: string }> {
   const url =
-    layer === "street"
-      ? `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${t.z}/${t.y}/${t.x}`
+    layer !== "satellite"
+      ? `https://basemap.nationalmap.gov/arcgis/rest/services/${layer === "street" ? "USGSTopo" : "USGSImageryOnly"}/MapServer/tile/${t.z}/${t.y}/${t.x}`
       : `https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?${new URLSearchParams(
           {
             bbox: tileEdges(t).join(","),

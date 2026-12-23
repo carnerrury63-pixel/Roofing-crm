@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MAP_LAYERS, mapSquare, realTile, type MapLayer } from "@reroof/roof";
+import { MAP_LAYERS, mapSquare, realTile, SHARP_FROM, type MapLayer } from "@reroof/roof";
 import { mapFetch } from "@/lib/canvass";
 import { canvassOpenTo } from "@/lib/product";
 import { currentWorkingUser } from "@/lib/server";
@@ -15,7 +15,11 @@ export async function GET(_request: Request, { params }: { params: Promise<Param
   if (user === null || !canvassOpenTo(user)) return new NextResponse("Not found", { status: 404 });
   const { layer, z, x, y } = await params;
   const tile = { z: Number(z), x: Number(x), y: Number(y) };
-  if (!Object.hasOwn(MAP_LAYERS, layer) || !realTile(tile, MAP_LAYERS[layer as MapLayer]))
+  if (
+    !Object.hasOwn(MAP_LAYERS, layer) ||
+    !realTile(tile, MAP_LAYERS[layer as MapLayer]) ||
+    (layer === "satellite" && tile.z < SHARP_FROM)
+  )
     return new NextResponse("Bad request", { status: 400 });
   try {
     const { bytes, type } = await mapSquare(mapFetch, layer as MapLayer, tile);

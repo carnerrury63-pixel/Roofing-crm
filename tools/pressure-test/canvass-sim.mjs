@@ -28,7 +28,7 @@ const stranger = await as(other.users.sales[0].email);
 check('another company stays off', (await stranger.get('/canvass')).status === 307);
 
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-async function phone(email, size = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }) {
+async function phone(email, size = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, firstTime = false) {
   const ctx = await browser.createBrowserContext();
   await ctx.overridePermissions(BASE, ['geolocation']);
   const page = await ctx.newPage(); await page.setViewport(size);
@@ -36,8 +36,8 @@ async function phone(email, size = { width: 390, height: 844, isMobile: true, ha
   page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|502/.test(m.text())) page.errors.push(m.text()); });
   await page.goto(BASE + '/login'); await page.type('input[name=email]', email); await page.type('input[name=password]', PW);
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
-  await page.evaluate((k, v) => localStorage.setItem(k, v), `canvass:view:${co.tenantId}`, JSON.stringify({ ...CENTER, zoom: 18 }));
-  await page.goto(BASE + '/canvass', { waitUntil: 'networkidle0' }); await new Promise((r) => setTimeout(r, 2500));
+  if (!firstTime) await page.evaluate((k, v) => localStorage.setItem(k, v), `canvass:view:${co.tenantId}`, JSON.stringify({ ...CENTER, zoom: 18 }));
+  await page.goto(BASE + '/canvass', { waitUntil: state.allDown ? 'load' : 'networkidle0' }); await new Promise((r) => setTimeout(r, 2500));
   return page;
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,6 +65,21 @@ const visible = HOMES.filter((h) => { const x = (h.x - cx) * k18, y = -(h.y - cy
 const name = (h) => `${h.n} ${h.street.toLowerCase().replace(/\b[a-z]/g, (m) => m.toUpperCase())}`;
 const saved = (h) => q(`SELECT v.* FROM canvass_visits v JOIN canvass_doors d ON d.id = v.door_id WHERE d.tenant_id = $1 AND d.address = $2 ORDER BY v.received_at, v.happened_at`, [co.tenantId, name(h)]);
 
+// Someone's very first visit, with no company history: it goes to where they are, and shows ground and house numbers
+// even while the sharp-photo service is down.
+state.sharpDown = true;
+const first = await phone(repMail, undefined, true); await wait(3500); await shot(first, '0-first-visit');
+const seenAt = await first.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), `canvass:view:${co.tenantId}`);
+check('first visit: opens where the person is, close in', seenAt?.zoom >= 17 && Math.abs(seenAt.lat - CENTER.lat) < 0.001, seenAt);
+const { default: sharp } = await import('sharp');
+const pixel = async (p) => { const b = await p.screenshot(); const { data, info } = await sharp(b).removeAlpha().raw().toBuffer({ resolveWithObject: true }); const i = (Math.floor(info.height * 0.45) * info.width + Math.floor(info.width * 0.3)) * 3; return [data[i], data[i + 1], data[i + 2]]; };
+const px = await pixel(first);
+check('sharp photos down: the backup photos show', px[2] > px[0] + 25, px);
+state.sharpDown = false; await first.close();
+state.allDown = true;
+const dark = await phone(mgrMail); await wait(9000); await shot(dark, '0-pictures-down');
+check('all pictures down: it says so', (await dark.$$eval('.cv-toast', (e) => e.map((x) => x.textContent).join(' '))).includes("aren't loading"));
+state.allDown = false; await dark.close();
 const page = await phone(repMail);
 await shot(page, '1-map');
 check('the map loads with no script errors', page.errors.length === 0, page.errors);

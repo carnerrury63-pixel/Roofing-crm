@@ -50,5 +50,9 @@ describe("map squares", () => {
     await expect(mapSquare(async () => new Response("<html>"), "satellite", tile)).rejects.toThrow(/no picture/);
     const jpg = await mapSquare(async () => new Response(new Uint8Array([0xff, 0xd8, 1])), "satellite", tile);
     expect(jpg.type).toBe("image/jpeg");
+    let asked = "";
+    const spy: Fetch = async (u) => ((asked = u), new Response(new Uint8Array([0xff, 0xd8, 1])));
+    await mapSquare(spy, "photo", tile);
+    expect(asked).toContain("USGSImageryOnly/MapServer/tile/16/25745/17017");
   });
 });
