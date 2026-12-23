@@ -14,6 +14,9 @@ export default async function MorePage() {
   return (
     <Shell user={user} branding={branding} section="more" title="More">
       <ul className="more-list">
+        <li>
+          <a href="/appointments">{can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}</a>
+        </li>
         {user.canSearchAllDivisions && (
           <li>
             <a href="/search">Search all divisions</a>

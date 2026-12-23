@@ -6,6 +6,7 @@ import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME } from "@/lib/product";
 
 type Section =
   | "home"
+  | "appointments"
   | "pipeline"
   | "dashboard"
   | "company"
@@ -157,6 +158,9 @@ export function Shell({
             New lead
           </a>
         )}
+        <a href="/appointments" aria-current={section === "appointments" ? "page" : undefined}>
+          {can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}
+        </a>
         {(can(user.role, "books.view") || user.role === "sales") && (
           <a href="/dashboard" aria-current={section === "dashboard" ? "page" : undefined}>
             {can(user.role, "books.view") ? "Dashboard" : "My numbers"}
@@ -352,6 +356,7 @@ export function Shell({
             section === "carriers" ||
             section === "books" ||
             section === "commissions" ||
+            section === "appointments" ||
             section === "search" ||
             section === "dashboard" ||
             section === "company" ||

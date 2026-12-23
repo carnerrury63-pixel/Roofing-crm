@@ -169,7 +169,22 @@ describe("commission payouts", () => {
     await db.withTenant(a.tenantId, (tx) => saveCommissionPlan(tx, { payOn: "collected" }, a.ownerId));
     const later = await report();
     expect(later.reps[0]).toMatchObject({ readyCents: 0, waitingCents: 140_000 });
-    expect(later.reps[0]?.jobs[0]?.reason).toMatch(/paid in full/);
+    expect(later.reps[0]?.jobs[0]?.reason).toMatch(/final check/);
+    // Split: half at the contract, the rest at the final check. $1,000 of the $1,200 half is already paid.
+    await db.withTenant(a.tenantId, (tx) =>
+      saveCommissionPlan(
+        tx,
+        { payOn: "split", split: { firstPercent: 50, firstOn: "sold", restOn: "collected" } },
+        a.ownerId,
+      ),
+    );
+    const split = await report();
+    expect(split.reps[0]).toMatchObject({ readyCents: 20_000, waitingCents: 120_000 });
+    expect(
+      await db.withTenant(a.tenantId, (tx) =>
+        payCommission(tx, { jobId, amount: "300", paidOn: "2027-03-05" }, { today: TODAY }),
+      ),
+    ).toEqual(["Only $200.00 can be paid now. Rest waiting on the final check"]);
     await db.withTenant(a.tenantId, (tx) => saveCommissionPlan(tx, { payOn: "sold" }, a.ownerId));
   });
 

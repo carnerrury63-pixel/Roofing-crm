@@ -326,3 +326,12 @@ export { commissionPayouts, takeBackCommission } from "./commission-payouts.js";
 export type { PayoutJob, PayoutPayment, PayoutRep, PayoutReport, PayoutStatus } from "./commission-payouts.js";
 export { homeOverview, weekStart } from "./home.js";
 export type { HomeOverview, Leader } from "./home.js";
+export {
+  APPOINTMENT_KINDS,
+  APPOINTMENT_STATUSES,
+  getAppointment,
+  listAppointments,
+  saveAppointment,
+  setAppointmentStatus,
+} from "./appointments.js";
+export type { Appointment, AppointmentInput, AppointmentKind, AppointmentStatus } from "./appointments.js";

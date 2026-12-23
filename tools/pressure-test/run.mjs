@@ -165,6 +165,32 @@ async function oneRun(runNo) {
   assert(j.stage === 'measured', 'job did not reach Measured after the check', j);
   if (endLost && lostAt === 'measured') return await loseJob(office, jobId, 'measured', ctx);
 
+  // An appointment for the inspection, on the job (sometimes a clash that has to be booked anyway).
+  if (R.chance(0.5)) {
+    const repRow = await q1('SELECT sales_rep_id FROM jobs WHERE id = $1', [jobId]);
+    if (repRow?.sales_rep_id) {
+      const day = todayChicago(R.int(1, 20));
+      const start = `${String(R.int(8, 17)).padStart(2, '0')}:${R.pick(['00', '15', '30', '45'])}`;
+      const booker = await usersIn(by(['office', 'owner', 'manager']));
+      r = await booker.post('/api/appointments', { job: jobId, user: repRow.sales_rep_id, kind: R.pick(['inspection', 'estimate', 'adjuster']), date: day, start, minutes: '60', back: `/jobs/${jobId}#appointments`, again: `/appointments/new?job=${jobId}` });
+      if (qp(r, 'e')?.includes('already has')) {
+        r = await booker.post('/api/appointments', { job: jobId, user: repRow.sales_rep_id, kind: 'inspection', date: day, start, minutes: '60', overlap: 'on', back: `/jobs/${jobId}#appointments` });
+        cover('appointment_clash_booked_anyway');
+      }
+      assert(qp(r, 'm') === 'appt_saved', 'appointment not booked', decodeURIComponent(r.location?.href ?? ''));
+      const appt = await q1("SELECT a.id, (a.starts_at AT TIME ZONE s.time_zone)::date::text d FROM appointments a JOIN tenant_settings s ON s.tenant_id = a.tenant_id WHERE a.job_id = $1 ORDER BY a.created_at DESC LIMIT 1", [jobId]);
+      assert(appt?.d === day, 'appointment on the wrong day', { appt, day });
+      const page = await booker.get(`/jobs/${jobId}`);
+      assert(page.text.includes(`/appointments/${appt.id}`), 'appointment missing from the job page');
+      if (R.chance(0.3)) {
+        r = await booker.post('/api/appointments', { action: 'status', id: appt.id, status: 'done', back: `/appointments/${appt.id}` });
+        assert(qp(r, 'm') === 'appt_done', 'appointment not marked done', decodeURIComponent(r.location?.href ?? ''));
+        cover('appointment_done');
+      }
+      cover('appointment_booked');
+    }
+  }
+
   // Inspection checklist: the salesperson ticks a few items on the job page.
   if (R.chance(0.4)) {
     const own = await q1("SELECT items FROM company_checklists WHERE tenant_id = $1 AND division = $2 AND kind = 'inspection'", [co.tenantId, division]);

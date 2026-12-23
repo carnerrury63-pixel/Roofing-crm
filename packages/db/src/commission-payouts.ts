@@ -1,4 +1,5 @@
 import { booksSummary } from "./books.js";
+import { nextPayday, payableCommission, type Stage } from "@reroof/workflow";
 import { getCommissionPlan } from "./commission-plan.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -19,8 +20,10 @@ export type PayoutJob = {
   soldOn: string | null;
   earnedCents: number;
   paidCents: number;
-  /** What can be paid right now (ready), or is still to come (waiting). Negative for take_back. */
+  /** What's still unpaid (negative for take_back). */
   balanceCents: number;
+  /** The part that can be paid now under the company's plan. */
+  readyCents: number;
   status: PayoutStatus;
   reason: string | null;
 };
@@ -47,7 +50,9 @@ export type PayoutPayment = {
 };
 
 export type PayoutReport = {
-  payOn: "sold" | "deposit" | "collected";
+  plan: import("@reroof/workflow").CommissionPlan;
+  /** The next payday on or after today, and what's ready to pay on it (everything ready by now). */
+  nextPayday: string;
   reps: PayoutRep[];
   totals: { readyCents: number; waitingCents: number; takeBackCents: number; paidCents: number };
   recentPayments: PayoutPayment[];
@@ -101,20 +106,26 @@ export async function commissionPayouts(
     const rep = repFor(r.repId as string, r.repName ?? "");
     const left = r.commissionCents - r.commissionPaidCents;
     const m = money.get(r.jobId) ?? { deposits: 0, paid: 0 };
+    const can = payableCommission(plan, r.commissionCents, {
+      stage: r.stage as Stage,
+      depositCents: m.deposits,
+      paidCents: m.paid,
+      priceCents: r.priceCents,
+    });
+    const readyNow = Math.max(0, Math.min(left, can.payableCents - r.commissionPaidCents));
     let status: PayoutStatus = "ready";
     let reason: string | null = null;
     if (left <= 0) status = "paid";
-    else if (plan.payOn === "deposit" && m.deposits <= 0 && m.paid <= 0) {
+    else if (readyNow <= 0) {
       status = "waiting";
-      reason = "Waiting on the deposit";
-    } else if (plan.payOn === "collected" && m.paid < r.priceCents) {
-      status = "waiting";
-      reason = "Waiting until it's paid in full";
-    }
+      reason = can.waitingFor;
+    } else if (readyNow < left) reason = can.waitingFor;
     rep.earnedCents += r.commissionCents;
     rep.paidCents += r.commissionPaidCents;
-    if (status === "ready") rep.readyCents += left;
-    if (status === "waiting") rep.waitingCents += left;
+    if (left > 0) {
+      rep.readyCents += readyNow;
+      rep.waitingCents += left - readyNow;
+    }
     rep.jobs.push({
       jobId: r.jobId,
       jobNumber: r.jobNumber,
@@ -124,6 +135,7 @@ export async function commissionPayouts(
       earnedCents: r.commissionCents,
       paidCents: r.commissionPaidCents,
       balanceCents: Math.max(0, left),
+      readyCents: readyNow,
       status,
       reason,
     });
@@ -167,6 +179,7 @@ export async function commissionPayouts(
       earnedCents: 0,
       paidCents: paid,
       balanceCents: -paid,
+      readyCents: 0,
       status: "take_back",
       reason: "Job cancelled after commission was paid",
     });
@@ -203,7 +216,8 @@ export async function commissionPayouts(
   );
 
   return {
-    payOn: plan.payOn,
+    plan,
+    nextPayday: nextPayday(plan.payday, options.today),
     reps: list,
     totals: {
       readyCents: list.reduce((s, r) => s + r.readyCents, 0),

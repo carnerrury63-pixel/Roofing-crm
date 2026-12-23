@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import { commissionPayouts, type PayoutJob, type PayoutStatus } from "@reroof/db";
-import { formatDollars } from "@reroof/workflow";
+import { formatDollars, PAY_POINT_LABELS, type CommissionPlan } from "@reroof/workflow";
 import { readErrors } from "@/components/onboarding";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
@@ -16,11 +16,16 @@ const STATUS: Record<PayoutStatus, { label: string; cls: string }> = {
   take_back: { label: "Take back", cls: "pay-back" },
 };
 
-const PAY_ON = {
-  sold: "Your company pays commission once a job is sold.",
-  deposit: "Your company pays commission once the deposit is in.",
-  collected: "Your company pays commission once the job is paid in full.",
-} as const;
+function planSentence(plan: CommissionPlan): string {
+  if (plan.payOn === "split") {
+    return `Your company pays ${plan.split.firstPercent}% ${PAY_POINT_LABELS[plan.split.firstOn].toLowerCase()} and the rest ${PAY_POINT_LABELS[plan.split.restOn].toLowerCase()}.`;
+  }
+  return `Your company pays commission ${PAY_POINT_LABELS[plan.payOn].toLowerCase()}.`;
+}
+const longDay = (iso: string) =>
+  new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${iso}T12:00:00Z`),
+  );
 
 type Props = { searchParams: Promise<{ e?: string; m?: string; rep?: string; show?: string }> };
 
@@ -56,7 +61,7 @@ export default async function CommissionsPage({ searchParams }: Props) {
       {query.m === "taken_back" && <p className="notice notice-ok">Marked as taken back.</p>}
 
       <div className="books-tiles">
-        <Tile label="Ready to pay" value={formatDollars(report.totals.readyCents)} />
+        <Tile label={`Next payday · ${longDay(report.nextPayday)}`} value={formatDollars(report.totals.readyCents)} />
         <Tile label="Waiting on the homeowner" value={formatDollars(report.totals.waitingCents)} />
         <Tile label="Paid so far" value={formatDollars(report.totals.paidCents)} />
         {report.totals.takeBackCents > 0 && (
@@ -64,7 +69,7 @@ export default async function CommissionsPage({ searchParams }: Props) {
         )}
       </div>
       <p className="muted small">
-        {PAY_ON[report.payOn]} Change this under Company Settings, Commissions. A credit change order lowers the
+        {planSentence(report.plan)} Change this under Company Settings, Commissions. A credit change order lowers the
         commission; a job cancelled after the sale earns none, so anything paid on it shows as "take back".
       </p>
 
@@ -77,7 +82,7 @@ export default async function CommissionsPage({ searchParams }: Props) {
                 <th>Salesperson</th>
                 <th className="num">Earned</th>
                 <th className="num">Paid</th>
-                <th className="num">Ready to pay</th>
+                <th className="num">Next payday</th>
                 <th className="num">Waiting</th>
                 <th className="num">Take back</th>
               </tr>
@@ -119,7 +124,8 @@ export default async function CommissionsPage({ searchParams }: Props) {
             <div className="panel-head">
               <h2 className="section-title">{r.repName}</h2>
               <span className="muted small">
-                {formatDollars(r.readyCents)} ready · {formatDollars(r.waitingCents)} waiting
+                <strong className="payday-est">{formatDollars(r.readyCents)}</strong> estimated for{" "}
+                {longDay(report.nextPayday)} · {formatDollars(r.waitingCents)} still waiting
               </span>
             </div>
             {jobs.length === 0 ? (
@@ -198,7 +204,12 @@ function JobRow({ j, canPay, back, today }: { j: PayoutJob; canPay: boolean; bac
       </td>
       <td className="num mono">{formatDollars(j.earnedCents)}</td>
       <td className="num mono">{formatDollars(j.paidCents)}</td>
-      <td className="num mono">{formatDollars(j.balanceCents)}</td>
+      <td className="num mono">
+        {formatDollars(j.balanceCents)}
+        {j.status === "ready" && j.readyCents < j.balanceCents && (
+          <small className="muted"> ({formatDollars(j.readyCents)} now)</small>
+        )}
+      </td>
       {canPay && (
         <td className="num">
           {j.status === "ready" && (
@@ -207,7 +218,7 @@ function JobRow({ j, canPay, back, today }: { j: PayoutJob; canPay: boolean; bac
               <input type="hidden" name="back" value={back} />
               <input
                 name="amount"
-                defaultValue={(j.balanceCents / 100).toFixed(2)}
+                defaultValue={(j.readyCents / 100).toFixed(2)}
                 inputMode="decimal"
                 aria-label="Amount"
               />
