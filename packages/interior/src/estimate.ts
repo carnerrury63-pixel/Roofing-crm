@@ -58,3 +58,28 @@ export function estimateRooms(rooms: readonly RoomInput[], book: PriceBook): Int
     placeholderPricing: book.placeholder,
   };
 }
+
+export type InsuranceSettings = { overheadPct: number; profitPct: number; taxPct: number };
+
+export type InsuranceTotals = {
+  /** Materials plus labor, before tax and O&P. */
+  lineTotalCents: number;
+  taxCents: number;
+  overheadCents: number;
+  profitCents: number;
+  /** What the estimate asks the carrier for (replacement cost). */
+  totalCents: number;
+};
+
+/**
+ * Insurance-style totals: sales tax on materials, then overhead and profit on the taxed subtotal.
+ * Each is rounded to the cent once, and the parts always add up to the total.
+ */
+export function insuranceTotals(estimate: InteriorEstimate, s: InsuranceSettings): InsuranceTotals {
+  const lineTotalCents = estimate.totalCents;
+  const taxCents = Math.round((estimate.materialCents * s.taxPct) / 100);
+  const base = lineTotalCents + taxCents;
+  const overheadCents = Math.round((base * s.overheadPct) / 100);
+  const profitCents = Math.round((base * s.profitPct) / 100);
+  return { lineTotalCents, taxCents, overheadCents, profitCents, totalCents: base + overheadCents + profitCents };
+}

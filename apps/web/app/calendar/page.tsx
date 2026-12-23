@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import { addDays, calendarDays, DAY_NAMES, getCalendar, weekday } from "@reroof/db";
+import { RestorationCalendar } from "@/components/restoration-calendar";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
@@ -16,6 +17,9 @@ export default async function CalendarPage({ searchParams }: Props) {
   const user = await requireUser();
   if (!can(user.role, "schedule.manage")) redirect("/");
   const query = await searchParams;
+  if (user.division === "restoration") {
+    return <RestorationCalendar user={user} branding={await tenantBranding(user.tenantId)} query={query} />;
+  }
   const offset = Math.max(0, Math.min(52, Number(query.w ?? 0) || 0));
 
   const [branding, data] = await Promise.all([

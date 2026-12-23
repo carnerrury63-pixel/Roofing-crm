@@ -6,6 +6,7 @@ export const APPOINTMENT_KINDS = {
   presentation: "Presentation",
   adjuster: "Adjuster meeting",
   follow_up: "Follow-up",
+  walkthrough: "Final walkthrough",
   other: "Other",
 } as const;
 export type AppointmentKind = keyof typeof APPOINTMENT_KINDS;

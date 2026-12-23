@@ -359,6 +359,8 @@ export {
   CHECKLIST_MAX_ITEMS,
   CHECKLIST_TITLES,
   DEFAULT_CHECKLISTS,
+  defaultChecklists,
+  RESTORATION_CHECKLISTS,
   getChecklists,
   installProgress,
   jobChecklist,
@@ -448,3 +450,31 @@ export {
   startRoofScan,
 } from "./roof-scans.js";
 export type { RoofScan, StartedScan } from "./roof-scans.js";
+export {
+  addWorkDays,
+  DEFAULT_ESTIMATE_SETTINGS,
+  EMPTY_ACCESS,
+  EMPTY_MITIGATION,
+  getAccess,
+  getEstimateSettings,
+  getMitigation,
+  getRestorationPriceBook,
+  isWorkTrade,
+  listWorkDays,
+  queueTomorrowTexts,
+  saveAccess,
+  saveMitigation,
+  saveRestorationPrices,
+  saveWorkAuthorization,
+  setWorkDayStatus,
+  WORK_TRADES,
+  workDaysBetween,
+} from "./restoration.js";
+export type {
+  Access,
+  Mitigation,
+  RestorationEstimateSettings,
+  ScheduledDay,
+  WorkDay,
+  WorkTrade,
+} from "./restoration.js";

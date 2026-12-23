@@ -4,6 +4,7 @@ import {
   afterInvoiced,
   agreementProblem,
   afterSold,
+  freezeCommission,
   cancelJobMessages,
   getApprovalRules,
   recordStageChange,
@@ -77,7 +78,9 @@ export async function moveJob(
     actorUserId: user.userId,
   });
   if (input.to === "sold") {
-    await afterSold(tx, { jobId: input.jobId, actorUserId: user.userId, today, appUrl: input.appUrl });
+    // Restoration has no shingle order or install-date offer: the sale just locks in the commission.
+    if (tx.division === "restoration") await freezeCommission(tx, input.jobId);
+    else await afterSold(tx, { jobId: input.jobId, actorUserId: user.userId, today, appUrl: input.appUrl });
   }
   if (input.to === "lost") await cancelJobMessages(tx, input.jobId);
   if (input.to === "invoiced") {

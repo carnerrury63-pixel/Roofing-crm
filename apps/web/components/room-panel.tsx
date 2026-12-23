@@ -1,10 +1,12 @@
 import {
   estimateRooms,
+  insuranceTotals,
   parseRooms,
-  PLACEHOLDER_PRICE_BOOK,
   ROOM_TYPE_LABELS,
   TRADE_LABELS,
   TRADES,
+  type InsuranceSettings,
+  type PriceBook,
   type RoomInput,
 } from "@reroof/interior";
 import type { SavedRoom } from "@reroof/db";
@@ -36,12 +38,17 @@ export function RoomPanel({
   editable,
   showPrices,
   canSetUp,
+  book,
+  settings,
 }: {
   jobId: string;
   rooms: SavedRoom[];
   editable: boolean;
   showPrices: boolean;
   canSetUp: boolean;
+  /** The company's Restoration prices (sample prices where it hasn't set its own). */
+  book: PriceBook;
+  settings: InsuranceSettings;
 }) {
   const parsed = parseRooms({
     rooms: rooms.map((r) => ({
@@ -53,12 +60,13 @@ export function RoomPanel({
     })),
   });
   const inputs = parsed.ok ? parsed.rooms : [];
-  const estimate = inputs.length ? estimateRooms(inputs, PLACEHOLDER_PRICE_BOOK) : null;
+  const estimate = inputs.length ? estimateRooms(inputs, book) : null;
+  const totals = estimate ? insuranceTotals(estimate, settings) : null;
   const savedId = new Map(rooms.map((r) => [r.clientId, r.id]));
 
   return (
     <>
-      <section className="panel span-all">
+      <section className="panel span-all" id="rooms" data-jump="Rooms">
         <div className="panel-head">
           <h2 className="section-title">Rooms</h2>
           <span className="muted small">{rooms.length === 0 ? "None yet" : `${rooms.length} scanned`}</span>
@@ -136,10 +144,10 @@ export function RoomPanel({
       </section>
 
       {estimate && showPrices && (
-        <section className="panel span-all">
+        <section className="panel span-all" id="estimate" data-jump="Estimate">
           <div className="panel-head">
             <h2 className="section-title">Estimate</h2>
-            <strong className="mono estimate-total">{formatDollars(estimate.totalCents)}</strong>
+            <strong className="mono estimate-total">{formatDollars(totals?.totalCents ?? estimate.totalCents)}</strong>
           </div>
           {estimate.warnings.map((w) => (
             <p key={w} className={w.startsWith("Sample prices") ? "notice notice-error" : "warn small"}>
@@ -154,6 +162,44 @@ export function RoomPanel({
               </div>
             ))}
           </dl>
+          {totals && (
+            <table className="lines estimate-sum">
+              <tbody>
+                <tr>
+                  <td>Materials and labor</td>
+                  <td className="num mono">{formatDollars(totals.lineTotalCents)}</td>
+                </tr>
+                {totals.taxCents > 0 && (
+                  <tr>
+                    <td>Sales tax on materials ({settings.taxPct}%)</td>
+                    <td className="num mono">{formatDollars(totals.taxCents)}</td>
+                  </tr>
+                )}
+                {totals.overheadCents > 0 && (
+                  <tr>
+                    <td>Overhead ({settings.overheadPct}%)</td>
+                    <td className="num mono">{formatDollars(totals.overheadCents)}</td>
+                  </tr>
+                )}
+                {totals.profitCents > 0 && (
+                  <tr>
+                    <td>Profit ({settings.profitPct}%)</td>
+                    <td className="num mono">{formatDollars(totals.profitCents)}</td>
+                  </tr>
+                )}
+                <tr className="estimate-sum-total">
+                  <td>Replacement cost</td>
+                  <td className="num mono">{formatDollars(totals.totalCents)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+          <p className="estimate-links">
+            <a className="btn btn-quiet btn-sm" href={`/jobs/${jobId}/estimate`} target="_blank" rel="noopener">
+              Print or save as PDF for the adjuster
+            </a>
+            {canSetUp && <a href="/settings/restoration-prices">Set your prices</a>}
+          </p>
           <details className="room-lines">
             <summary>Materials and quantities ({estimate.lines.length} lines)</summary>
             <div className="table-wrap">
