@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const securityHeaders = [
@@ -16,7 +17,16 @@ const securityHeaders = [
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "copc", "laz-perf"],
+  // The laser-scan reader loads this file while running, so it has to be shipped with the server.
+  outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
+  outputFileTracingIncludes: {
+    "/api/jobs/[id]/roof-scan/[scanId]/report": [
+      "../../node_modules/@fontsource/inter/files/inter-latin-{400,600}-normal.woff",
+      "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-{500,600}-normal.woff",
+    ],
+    "/api/jobs/[id]/roof-scan": ["../../node_modules/laz-perf/lib/node/*"],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

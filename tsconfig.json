@@ -21,6 +21,9 @@
     },
     {
       "path": "packages/interior"
+    },
+    {
+      "path": "packages/roof"
     }
   ]
 }

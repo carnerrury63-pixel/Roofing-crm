@@ -30,4 +30,9 @@ export default tseslint.config(
     files: ["**/test/**/*.ts", "test-support/**/*.ts"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
+  {
+    // Grid and point math: every index is bounded by its own loop, and a check per lookup would slow it badly.
+    files: ["packages/roof/**/*.ts"],
+    rules: { "@typescript-eslint/no-non-null-assertion": "off" },
+  },
 );

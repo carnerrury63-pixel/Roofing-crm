@@ -335,3 +335,15 @@ export {
   setAppointmentStatus,
 } from "./appointments.js";
 export type { Appointment, AppointmentInput, AppointmentKind, AppointmentStatus } from "./appointments.js";
+export {
+  failRoofScan,
+  finishRoofScan,
+  getRoofScan,
+  latestRoofScan,
+  pickRoof,
+  ROOF_SCANS_PER_DAY,
+  roofScanPhoto,
+  roofScanToForm,
+  startRoofScan,
+} from "./roof-scans.js";
+export type { RoofScan, StartedScan } from "./roof-scans.js";

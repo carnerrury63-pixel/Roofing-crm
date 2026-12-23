@@ -5726,3 +5726,94 @@ button.job-check:hover {
 .payday-est {
   color: var(--text-strong);
 }
+
+/* Automatic roof measurement */
+.roof-photo {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin: 12px 0;
+}
+.roof-found {
+  fill: rgb(56 189 248 / 0.22);
+  stroke: #38bdf8;
+  stroke-width: 2px;
+}
+.roof-pin {
+  fill: #0b1426;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+.roof-pin-text {
+  fill: #ffffff;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.roof-building {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 0 14px;
+  margin-top: 10px;
+}
+.roof-building[open] {
+  padding-bottom: 14px;
+}
+.roof-building summary {
+  cursor: pointer;
+  padding: 13px 0;
+  font-size: 14px;
+}
+.roof-figure {
+  margin: 0 0 12px;
+}
+.roof-figure svg {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  background: #ffffff;
+  border-radius: 10px;
+}
+.roof-facet {
+  fill: #eef4fb;
+  stroke: none;
+}
+.roof-facet-label {
+  fill: #334155;
+  font-size: 13px;
+  text-anchor: middle;
+}
+.roof-edge-label {
+  fill: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+.roof-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.roof-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.roof-flags {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--text-2);
+}
