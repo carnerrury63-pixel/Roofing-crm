@@ -2,7 +2,7 @@
 // send-only permission. The key Google or Microsoft gives back is stored locked with a server-side key that
 // never touches the database. Messages go out only from the Outbox, and only once someone approved them (or
 // the company's own send rule says they go by themselves) after the mailbox was connected.
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, createDecipheriv, randomBytes } from "node:crypto";
 import type { PlatformTx, TenantTx } from "./tenant-db.js";
 
 export type MailProvider = "google" | "microsoft";
@@ -15,8 +15,11 @@ export const MAX_SEND_ATTEMPTS = 3;
 export function mailKey(env: Record<string, string | undefined> = process.env): Buffer | null {
   const raw = env.MAIL_TOKEN_KEY?.trim();
   if (!raw) return null;
-  const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
-  return key.length === 32 ? key : null;
+  if (/^[0-9a-f]{64}$/i.test(raw)) return Buffer.from(raw, "hex");
+  if (/^[A-Za-z0-9+/]{43}=$/.test(raw)) return Buffer.from(raw, "base64");
+  // A long password (an iPhone "strong password" is 20 characters) works too: it's turned into a key.
+  if (raw.length >= 20) return createHash("sha256").update(`rooferprime-mail-key:${raw}`).digest();
+  return null;
 }
 
 export function lockToken(plain: string, key: Buffer): string {
@@ -196,7 +199,7 @@ export async function queueHomeownerEmail(
   tx: TenantTx,
   input: {
     jobId: string;
-    kind: "homeowner_quote" | "homeowner_contract";
+    kind: "homeowner_quote" | "homeowner_contract" | "homeowner_portal";
     subject: string;
     body: string;
     attachments: Attachment[];

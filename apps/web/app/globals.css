@@ -7402,3 +7402,170 @@ button.job-check:hover {
 .cam-status.is-bad {
   color: #ffb4a8;
 }
+.portal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.portal-email {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 320px;
+}
+.portal-email input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.portal-links {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.portal-links li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+/* Homeowner portal */
+.hp-card {
+  max-width: 640px;
+}
+.hp-head h1 {
+  margin-top: 8px;
+}
+.hp-todo {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ho-brand, #2563eb) 12%, white);
+  color: var(--doc-ink) !important;
+}
+.hp-sec {
+  border-top: 1px solid var(--doc-border);
+  padding-top: 18px;
+  margin-top: 18px;
+}
+.hp-sec h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+  color: var(--doc-ink);
+}
+.hp-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.hp-options li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--doc-border);
+  border-radius: 12px;
+}
+.hp-price {
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--doc-ink);
+}
+.hp-sub {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--doc-muted);
+}
+.hp-note {
+  font-size: 14px;
+}
+.hp-facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.hp-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px dashed var(--doc-border);
+  padding-bottom: 6px;
+}
+.hp-facts dt {
+  color: var(--doc-muted);
+}
+.hp-facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--doc-ink);
+  text-align: right;
+}
+.hp-terms summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--doc-ink);
+  margin-bottom: 8px;
+}
+.hp-terms pre,
+.hp-doc {
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--doc-text);
+  max-height: 340px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--doc-border);
+  border-radius: 10px;
+}
+.hp-done {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.hp-big {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--doc-ink) !important;
+}
+.hp-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.hp-foot {
+  border-top: 1px solid var(--doc-border);
+  margin-top: 22px;
+  padding-top: 14px;
+  font-size: 14px;
+}
+.hp-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+/* Signing on homeowner pages: readable consent words beside the box, and the company-colored Sign button. */
+.sig-consent {
+  flex-direction: row;
+  color: inherit;
+}
+.ho .sig-consent {
+  color: var(--doc-text);
+}
+.ho .sig .btn-primary {
+  background: var(--ho-brand, var(--doc-accent));
+  color: var(--ho-brand-text, var(--doc-surface));
+  box-shadow: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 600;
+}
+.ho .sig .btn-quiet {
+  min-height: 44px;
+}

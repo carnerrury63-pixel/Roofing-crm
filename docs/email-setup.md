@@ -11,8 +11,11 @@ once, by the RooferPrime owner, not by each customer.
 
 The CRM stores each company's Gmail/Outlook permission locked. The key to unlock it lives only in Vercel.
 
-1. Make 32 random bytes: on a Mac, open Terminal and run `openssl rand -base64 32`. Copy what it prints.
+1. Make a long random password. On an iPhone: Settings → Passwords → + , tap the password box and pick
+   **Strong Password** (20 characters, like `abcdef-ghijkl-mnopqr`). Copy it. (On a Mac, `openssl rand -base64 32`
+   also works.) Don't save it anywhere else; it only needs to live in Vercel.
 2. In Vercel, open the project, then **Settings → Environment Variables**, and add `MAIL_TOKEN_KEY` with that value.
+   Mark it Sensitive.
 3. Never change it later, or every company will have to connect again.
 
 Do this on **both** projects (roofing-crm and generations-crm), each with its own value.

@@ -582,3 +582,13 @@ export type {
   VisitInput,
   VisitResult,
 } from "./canvass.js";
+export {
+  createPortalLink,
+  findPortalLink,
+  isPortalToken,
+  listPortalLinks,
+  PORTAL_DAYS,
+  revokeJobPortalLinks,
+  revokePortalLink,
+} from "./portal.js";
+export type { PortalLink } from "./portal.js";
