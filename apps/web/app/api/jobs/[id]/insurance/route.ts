@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { logCommunication, reportCarrier, saveClaimDetails, setClaimCarrier } from "@reroof/db";
+import { logCommunication, queueClaimEmail, reportCarrier, saveClaimDetails, setClaimCarrier } from "@reroof/db";
 import { mayOpenJob, todayIn, UUID } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -84,6 +84,19 @@ export async function POST(request: Request, { params }: Ctx) {
         },
         { today },
       );
+    }
+    if (action === "email") {
+      if (!can(user.role, "jobs.edit")) return ["You can't send claim emails."];
+      return queueClaimEmail(tx, {
+        jobId: id,
+        doc: t("doc", 30),
+        to: t("to", 320),
+        note: t("note", 4000),
+        confirmed: f.get("confirm") === "on",
+        appUrl: appUrl(request),
+        senderName: user.name,
+        actorUserId: user.userId,
+      });
     }
     if (action === "report") {
       return reportCarrier(tx, {

@@ -9,6 +9,8 @@ import {
   createLead,
   formatPhone10,
   getClaim,
+  claimRecipients,
+  queueClaimEmail,
   listDirectory,
   logCommunication,
   normalizePhone,
@@ -319,5 +321,51 @@ describe("the claim's Insurance box", () => {
       saveClaimDetails(tx, jobId, details({ fieldEmail: "adj@example.com" }), { today: TODAY, actorUserId: a.ownerId }),
     );
     expect((await db.withTenant(a.tenantId, (tx) => getClaim(tx, jobId)))?.carrierEmail).toBe("adj@example.com");
+  });
+
+  it("prepares claim emails only to verified places, always waiting for approval", async () => {
+    const tm = await idOf("tokio-marine-america");
+    await db.withTenant(a.tenantId, (tx) => setClaimCarrier(tx, jobId, { directoryId: tm }, a.ownerId));
+    await db.withTenant(a.tenantId, (tx) =>
+      saveClaimDetails(tx, jobId, details({ claimNumber: "TM-77", fieldEmail: "fran@example.com" }), {
+        today: TODAY,
+        actorUserId: a.ownerId,
+      }),
+    );
+    const to = await db.withTenant(a.tenantId, (tx) => claimRecipients(tx, jobId, "certificate"));
+    expect(to.map((r) => r.address)).toEqual(["fran@example.com", "claim-account-coordination@tmamerica.com"]);
+    expect(to.some((r) => r.address === "claims@actec.net")).toBe(false); // new-claim intake only
+    expect(to[1]?.needsConfirm).toBe(true);
+    const q = (over: Partial<Parameters<typeof queueClaimEmail>[1]> = {}) =>
+      db.withTenant(a.tenantId, (tx) =>
+        queueClaimEmail(tx, {
+          jobId,
+          doc: "certificate",
+          to: "fran@example.com",
+          note: "",
+          confirmed: false,
+          appUrl: "https://app.test",
+          senderName: "Ann Owner",
+          actorUserId: a.ownerId,
+          ...over,
+        }),
+      );
+    expect(await q({ to: "claims@actec.net" })).toHaveLength(1);
+    expect(await q({ to: "someone@guess.example" })).toHaveLength(1);
+    expect(await q({ to: "claim-account-coordination@tmamerica.com" })).toEqual([
+      "Confirm that claim-account-coordination@tmamerica.com accepts this document before sending.",
+    ]);
+    expect(await q()).toEqual([]);
+    const box = await db.withTenant(a.tenantId, (tx) =>
+      tx.query<{ to_address: string; subject: string; status: string; body: string }>(
+        "SELECT to_address, subject, status, body FROM outbox WHERE job_id = $1 AND kind = 'claim_correspondence'",
+        [jobId],
+      ),
+    );
+    expect(box).toHaveLength(1);
+    expect(box[0]).toMatchObject({ to_address: "fran@example.com", status: "waiting_approval" });
+    expect(box[0]?.subject).toBe("Claim #TM-77 — Claim insurance — Certificate of Completion");
+    expect(box[0]?.body).toContain("Ann Owner");
+    expect(await db.withTenant(b.tenantId, (tx) => claimRecipients(tx, jobId, "certificate"))).toEqual([]);
   });
 });

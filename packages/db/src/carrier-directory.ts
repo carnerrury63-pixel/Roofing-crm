@@ -473,3 +473,87 @@ export async function reportCarrier(
   ]);
   return [];
 }
+
+/** The company's own carriers (stars, overrides and local ones), with their preferred contacts. */
+export type CompanyCarrier = {
+  id: string;
+  name: string;
+  directoryId: string | null;
+  directoryPhone: string | null;
+  claimsEmail: string | null;
+  claimsPhone: string | null;
+  claimsPhoneNote: string | null;
+  documentationEmail: string | null;
+  supplementEmail: string | null;
+  claimsUrl: string | null;
+  localOffice: string | null;
+  notes: string | null;
+  favorite: boolean;
+  contacts: {
+    id: string;
+    name: string;
+    role: string;
+    phone: string | null;
+    email: string | null;
+    area: string | null;
+  }[];
+};
+
+export async function listCompanyCarriers(tx: TenantTx): Promise<CompanyCarrier[]> {
+  const rows = await tx.query<{
+    id: string;
+    name: string;
+    directory_id: string | null;
+    directory_phone: string | null;
+    claims_email: string | null;
+    claims_phone: string | null;
+    claims_phone_note: string | null;
+    documentation_email: string | null;
+    supplement_email: string | null;
+    claims_url: string | null;
+    local_office: string | null;
+    notes: string | null;
+    favorite: boolean;
+  }>(
+    `SELECT k.id, COALESCE(d.display_name, k.name) AS name, k.directory_id, d.claims_phone AS directory_phone,
+            k.claims_email, k.claims_phone, k.claims_phone_note, k.documentation_email, k.supplement_email, k.claims_url,
+            k.local_office, k.notes, k.favorite
+       FROM insurance_carriers k LEFT JOIN carrier_directory d ON d.id = k.directory_id
+      WHERE k.active ORDER BY k.favorite DESC, lower(COALESCE(d.display_name, k.name))`,
+  );
+  const contacts = await tx.query<{
+    id: string;
+    carrier_id: string;
+    name: string;
+    role: string;
+    phone: string | null;
+    email: string | null;
+    area: string | null;
+  }>("SELECT id, carrier_id, name, role, phone, email, area FROM carrier_contacts WHERE active ORDER BY name");
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    directoryId: r.directory_id,
+    directoryPhone: r.directory_phone,
+    claimsEmail: r.claims_email,
+    claimsPhone: r.claims_phone,
+    claimsPhoneNote: r.claims_phone_note,
+    documentationEmail: r.documentation_email,
+    supplementEmail: r.supplement_email,
+    claimsUrl: r.claims_url,
+    localOffice: r.local_office,
+    notes: r.notes,
+    favorite: r.favorite,
+    contacts: contacts
+      .filter((c) => c.carrier_id === r.id)
+      .map((c) => ({ id: c.id, name: c.name, role: c.role, phone: c.phone, email: c.email, area: c.area })),
+  }));
+}
+
+/** Star a directory carrier (or un-star it) for the company. */
+export async function starCarrier(tx: TenantTx, directoryId: string, on: boolean): Promise<string | null> {
+  const id = await companyCarrierFor(tx, directoryId);
+  if (!id) return "That carrier wasn't found.";
+  await tx.query("UPDATE insurance_carriers SET favorite = $2 WHERE id = $1", [id, on]);
+  return null;
+}

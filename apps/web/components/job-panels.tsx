@@ -389,6 +389,7 @@ const KIND_LABELS: Record<string, string> = {
   supplier_po: "Purchase order to supplier",
   homeowner_invoice: "Final invoice to homeowner",
   carrier_completion: "Certificate of completion to carrier",
+  claim_correspondence: "Claim email to the adjuster or carrier",
   supplier_rep_notice: "Text to supplier rep",
 };
 

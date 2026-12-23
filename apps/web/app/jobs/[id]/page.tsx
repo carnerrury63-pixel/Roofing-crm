@@ -29,6 +29,7 @@ import {
   claimDesk,
   listTeam,
   CLAIM_STATUSES,
+  CLAIM_DOCS,
   CAUSES_OF_LOSS,
   COMMUNICATION_KINDS,
   CALL_OUTCOMES,
@@ -600,11 +601,16 @@ export default async function JobPage({ params, searchParams }: Props) {
                   ? "Claim details saved."
                   : query.m === "ins_log"
                     ? "Added to the log."
-                    : query.m === "ins_report"
-                      ? "Thanks. RooferPrime will check those details."
-                      : null
+                    : query.m === "ins_email"
+                      ? "Claim email is in the Outbox, waiting for approval."
+                      : query.m === "ins_report"
+                        ? "Thanks. RooferPrime will check those details."
+                        : null
             }
             today={today}
+            docs={CLAIM_DOCS}
+            hasCertificate={insurance.certificate !== null}
+            hasInvoice={invoice !== null}
           />
         )}
 

@@ -441,6 +441,16 @@ async function oneRun(runNo) {
       const page = await sales.get(`/jobs/${jobId}`);
       assert(page.text.includes('id="insurance"'), 'Insurance box missing');
       if (pick.claimsPhone) assert(page.text.includes(`tel:+1${pick.claimsPhone}`), 'call link missing', pick);
+      if (R.chance(0.4) && !qp(r, 'ins_e')) {
+        const doc = R.pick(['inspection_report', 'estimate', 'supplement', 'photos', 'follow_up']);
+        const bad = await sales.post(`/api/jobs/${jobId}/insurance`, { action: 'email', doc, to: 'guess@claims.example.test', note: '' });
+        assert(qp(bad, 'ins_e')?.includes('verified'), 'claim email to an unverified address was allowed', decodeURIComponent(bad.location?.href ?? ''));
+        r = await sales.post(`/api/jobs/${jobId}/insurance`, { action: 'email', doc, to: 'adj@carrier.example.test', note: 'Sim note' });
+        assert(qp(r, 'm') === 'ins_email', 'claim email not prepared', decodeURIComponent(r.location?.href ?? ''));
+        const mail = await q1("SELECT status, subject FROM outbox WHERE job_id = $1 AND kind = 'claim_correspondence' ORDER BY created_at DESC LIMIT 1", [jobId]);
+        assert(mail?.status === 'waiting_approval' && mail.subject.startsWith('Claim #'), 'claim email not waiting for approval', mail);
+        cover('claim_email');
+      }
       cover('insurance_box');
     }
     for (const [from, to] of [['sold', 'claim_filed'], ...(R.chance(0.5) ? [['claim_filed', 'adjuster_meeting'], ['adjuster_meeting', 'scope_received']] : [['claim_filed', 'scope_received']]), ...(R.chance(0.3) ? [['scope_received', 'supplement'], ['supplement', 'ready']] : [['scope_received', 'ready']])]) {

@@ -337,6 +337,8 @@ export {
 export type { Appointment, AppointmentInput, AppointmentKind, AppointmentStatus } from "./appointments.js";
 export {
   carrierCard,
+  listCompanyCarriers,
+  starCarrier,
   carrierMatchScore,
   companyCarrierFor,
   formatPhone10,
@@ -350,7 +352,7 @@ export {
   searchCarriers,
   telLink,
 } from "./carrier-directory.js";
-export type { CarrierCard, CarrierHit, DirectoryCarrier } from "./carrier-directory.js";
+export type { CarrierCard, CarrierHit, CompanyCarrier, DirectoryCarrier } from "./carrier-directory.js";
 export { CARRIER_SEED } from "./carrier-seed.js";
 export type { SeedCarrier } from "./carrier-seed.js";
 export {
@@ -364,3 +366,22 @@ export {
   setClaimCarrier,
 } from "./claim-desk.js";
 export type { ClaimDesk, ClaimDetailsInput, ClaimStatus, CommunicationKind } from "./claim-desk.js";
+export {
+  adminArchiveCarrier,
+  adminCarrierReports,
+  adminCarriers,
+  adminMergeCarriers,
+  adminResolveReport,
+  adminSaveCarrier,
+  carrierHistory,
+  checkCarrierLinks,
+  cleanCarrierFields,
+  CSV_COLUMNS,
+  exportCarriersCsv,
+  importCarriersCsv,
+  parseCsv as parseCarrierCsv,
+  REVIEW_DAYS,
+} from "./carrier-admin.js";
+export type { AdminCarrier, CarrierFields, CarrierReport, LinkCheck } from "./carrier-admin.js";
+export { CLAIM_DOCS, claimRecipients, draftClaimEmail, queueClaimEmail } from "./claim-mail.js";
+export type { ClaimDoc, ClaimRecipient } from "./claim-mail.js";

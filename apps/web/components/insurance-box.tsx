@@ -74,6 +74,9 @@ export type InsuranceBoxProps = {
   problems: string[];
   saved: string | null;
   today: string;
+  docs: Record<string, string>;
+  hasCertificate: boolean;
+  hasInvoice: boolean;
 };
 
 type Hit = {
@@ -609,6 +612,8 @@ export function InsuranceBox(p: InsuranceBoxProps) {
         </details>
       )}
 
+      {p.canEdit && <ClaimEmail {...p} />}
+
       <details className="ins-section" id="ins-log" open>
         <summary>Calls, emails and notes ({desk.log.length})</summary>
         <form className="ins-log-form" method="post" action={`/api/jobs/${jobId}/insurance`}>
@@ -656,5 +661,96 @@ export function InsuranceBox(p: InsuranceBoxProps) {
         </ol>
       </details>
     </section>
+  );
+}
+
+/** Prepare a claim email: pick what it is and a verified address; it waits in the Outbox for approval. */
+function ClaimEmail(p: InsuranceBoxProps) {
+  const [doc, setDoc] = useState("inspection_report");
+  const { desk } = p;
+  const c = desk.carrier;
+  const options: { address: string; label: string; confirm: boolean }[] = [];
+  const add = (address: string | null | undefined, label: string, confirm = false) => {
+    const a = (address ?? "").trim().toLowerCase();
+    if (a && !options.some((o) => o.address === a)) options.push({ address: a, label, confirm });
+  };
+  add(desk.docsTo, "Documents address on this claim");
+  add(desk.fieldAdjuster.email, `Field adjuster${desk.fieldAdjuster.name ? ` (${desk.fieldAdjuster.name})` : ""}`);
+  add(desk.deskAdjuster.email, `Desk adjuster${desk.deskAdjuster.name ? ` (${desk.deskAdjuster.name})` : ""}`);
+  if (c) {
+    if (doc === "certificate") add(c.cocEmail, `${c.name} certificates`);
+    if (doc === "supplement") add(c.supplementEmail, `${c.name} supplements`);
+    add(c.documentationEmail, `${c.name} claim documents`);
+    add(c.existingClaimEmail, `${c.name} existing claims`, true);
+  }
+  const [to, setTo] = useState("");
+  const chosen = options.find((o) => o.address === to) ?? options[0];
+  const attachments = [
+    ...((doc === "certificate" || doc === "proof_of_completion" || doc === "depreciation") && p.hasCertificate
+      ? ["Link to the signed certificate of completion"]
+      : []),
+    ...((doc === "final_invoice" || doc === "depreciation") && p.hasInvoice ? ["Link to the invoice"] : []),
+  ];
+  return (
+    <details className="ins-section">
+      <summary>Prepare a claim email</summary>
+      {options.length === 0 ? (
+        <p className="small muted">
+          No verified address yet. Add the adjuster&apos;s email in Claim details, or a confirmed documents email for
+          this carrier in Settings, Insurance carriers.
+        </p>
+      ) : (
+        <form className="ins-form form-grid" method="post" action={`/api/jobs/${p.jobId}/insurance`}>
+          <input type="hidden" name="action" value="email" />
+          <label>
+            What you&apos;re sending
+            <select name="doc" value={doc} onChange={(e) => setDoc(e.target.value)}>
+              {Object.entries(p.docs).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Send to
+            <select name="to" value={chosen?.address ?? ""} onChange={(e) => setTo(e.target.value)}>
+              {options.map((o) => (
+                <option key={o.address} value={o.address}>
+                  {o.label}: {o.address}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="span-2">
+            Message{" "}
+            <small className="muted">optional; claim number, insured, address and your signature are added</small>
+            <textarea name="note" rows={3} maxLength={4000} />
+          </label>
+          <div className="span-2 ins-preview">
+            <strong>
+              Subject: Claim #{desk.claimNumber || "[claim number]"} — {p.customerName} — {p.docs[doc]}
+            </strong>
+            <span>To: {chosen?.address}</span>
+            <span>
+              Included:{" "}
+              {attachments.length
+                ? attachments.join(", ")
+                : "no links (attach files when you approve it, or add them to the message)"}
+            </span>
+          </div>
+          {chosen?.confirm && (
+            <label className="check-inline span-2">
+              <input type="checkbox" name="confirm" /> I&apos;ve confirmed {chosen.address} accepts this document
+            </label>
+          )}
+          <div className="form-actions">
+            <button className="btn btn-quiet" type="submit">
+              Put in the Outbox for approval
+            </button>
+          </div>
+        </form>
+      )}
+    </details>
   );
 }
