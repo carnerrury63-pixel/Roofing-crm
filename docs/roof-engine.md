@@ -26,6 +26,10 @@ Code: `packages/roof` (measuring), `packages/db/src/roof-scans.ts` (storage), `a
   the validation below.
 - **Photos are for picking the house, not measuring.** Nationwide aerial photos are too coarse to place an edge.
 - **Never guess.** Missing data gives a reason or a warning, not a filled-in number. Pipes are never counted.
+- **Beams half on the edge count.** They hit the roof first and the yard last. Leaving them out (engine 0.3 and older)
+  made roofs 3 to 4% small in realistic simulations; 0.4 keeps the ones that lie on a surface it found.
+- **The photo is slid to match the scan, never the other way.** Free photos can sit several feet off. The sunny and
+  shaded sides show by how much (`align.ts`). Measurements never use it.
 - **Outline correction.** Outermost laser points sit inside the true edge, by an amount that depends on point
   density. The engine adds the expected gap, then checks it by counting points in a strip along the edge.
 

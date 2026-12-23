@@ -21,8 +21,8 @@ export function groundUnder(cloud: PointCloud): ((x: number, y: number) => numbe
   };
 }
 
-/** How badly the points around a spot miss lying on one flat surface, meters. Leaves score high, roofs low. */
-function roughness(cloud: PointCloud, near: readonly number[]): number {
+/** One flat surface through some points, and how badly they miss lying on it, meters. */
+function flatFit(cloud: PointCloud, near: readonly number[]) {
   let [mx, my, mz] = [0, 0, 0];
   for (const i of near) {
     mx += cloud.x[i]! / near.length;
@@ -40,12 +40,16 @@ function roughness(cloud: PointCloud, near: readonly number[]): number {
     zz += z * z;
   }
   const det = xx * yy - xy * xy;
-  if (det < 1e-6) return Infinity;
+  if (det < 1e-6) return null;
   const a = (xz * yy - yz * xy) / det;
   const b = (yz * xx - xz * xy) / det;
-  if (Math.hypot(a, b) > 2) return Infinity;
-  return Math.sqrt(Math.max(0, zz - a * xz - b * yz) / near.length / (1 + a * a + b * b));
+  if (Math.hypot(a, b) > 2) return null;
+  const rough = Math.sqrt(Math.max(0, zz - a * xz - b * yz) / near.length / (1 + a * a + b * b));
+  return { a, b, c: mz - a * mx - b * my, rough };
 }
+
+/** Leaves score high, roofs low. */
+const roughness = (cloud: PointCloud, near: readonly number[]) => flatFit(cloud, near)?.rough ?? Infinity;
 
 const CELL = 0.5;
 
@@ -59,14 +63,16 @@ export function findRoofs(cloud: PointCloud, options: { within?: number; most?: 
   if (ground === null) return [];
 
   const raised: number[] = [];
+  const above: number[] = [];
   let marked = 0;
   for (let i = 0; i < cloud.cls.length; i++) {
     const c = cloud.cls[i]!;
     // 7 and 18 are noise, 9 water, 17 bridges, 3-5 plants.
     if (c !== 6 && c !== 1 && c !== 0) continue;
-    if (cloud.last[i] !== 1) continue;
     const up = cloud.z[i]! - ground(cloud.x[i]!, cloud.y[i]!);
     if (!(up > 1.9 && up < 30)) continue;
+    above.push(i);
+    if (cloud.last[i] !== 1) continue;
     raised.push(i);
     if (c === 6) marked++;
   }
@@ -117,12 +123,19 @@ export function findRoofs(cloud: PointCloud, options: { within?: number; most?: 
     else byGroup.set(g, [i]);
   }
 
+  // Roof points the sorting above leaves out: a beam half on the edge hits the roof first and the
+  // yard last, so it isn't a "last hit", and surveys often leave edge points unmarked. Without them
+  // every roof comes out a few inches small all the way around. measureRoof keeps only the ones that
+  // lie right on a surface it found, which leaves out leaves and wires.
+  const taken = new Set(usable);
+  const spare = above.filter((i) => !taken.has(i));
+
   const found: Omit<FoundBuilding, "number">[] = [];
   for (const ids of byGroup.values()) {
     let best = Infinity;
     for (const i of ids) best = Math.min(best, Math.hypot(cloud.x[i]!, cloud.y[i]!));
     if (best > within) continue;
-    const roof = measureRoof(cloud, ids);
+    const roof = measureRoof(cloud, ids, spare);
     // Smaller than a one-car garage's half is a shed, a truck or a hedge.
     if (roof === null || roof.areaSqFt < 100) continue;
     const plants = treeCover(cloud, roof.outline, ground);
