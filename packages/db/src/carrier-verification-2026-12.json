@@ -1,0 +1,576 @@
+{
+  "checked_on": "2026-12-23",
+  "results": {
+    "state-farm": {
+      "status": "verified",
+      "source": "https://www.statefarm.com/claims/home-and-property",
+      "note": "800-SF-CLAIM (800-732-5246) on the official home and property claims page.",
+      "phone": "8007325246"
+    },
+    "allstate": {
+      "status": "verified",
+      "source": "https://www.allstate.com/help-support/claims",
+      "note": "Call 800-255-7828 to file; catastrophe line 1-800-54-STORM (1-800-547-8676).",
+      "phone": "8002557828"
+    },
+    "usaa": {
+      "status": "verified",
+      "source": "https://www.usaa.com/support/insurance/claims/",
+      "note": "800-531-USAA (8722) is the help line on the official claims page; claims are filed in My Claims Center.",
+      "phone": "8005318722"
+    },
+    "liberty-mutual": {
+      "status": "verified",
+      "source": "https://www.libertymutual.com/customer-support/claims-support",
+      "note": "Claims support 800-225-2467 on the official page.",
+      "phone": "8002252467"
+    },
+    "farmers": {
+      "status": "verified",
+      "source": "https://www.farmers.com/claims/home-insurance-claims/",
+      "note": "1-800-435-7764 on the official home claims page.",
+      "phone": "8004357764"
+    },
+    "american-family": {
+      "status": "verified",
+      "source": "https://www.amfam.com/claims/file-your-claim",
+      "note": "24/7 claim support 1-800-692-6326.",
+      "phone": "8006926326"
+    },
+    "travelers": {
+      "status": "verified",
+      "source": "https://www.travelers.com/contact-us",
+      "note": "File a claim 1.800.252.4633, home and personal property, 24/7.",
+      "phone": "8002524633"
+    },
+    "chubb": {
+      "status": "verified",
+      "source": "https://www.chubb.com/us-en/claims/contact-chubb-claims.html",
+      "note": "All personal lines claims 1-800-CLAIMS-0 (1-800-252-4670). cscfnol@chubb.com is the Chubb Main first-notice email. Personal claims fax 1-800-300-2538 is listed on chubb.com/us-en/claims/personal-claims.aspx.",
+      "add": {
+        "claimsFax": "8003002538"
+      },
+      "phone": "8002524670"
+    },
+    "auto-owners": {
+      "status": "verified",
+      "source": "https://www.auto-owners.com/claims/property-claims",
+      "note": "1-888-252-4626 is the after-hours line (weekdays 5 p.m.-8 a.m., 24h weekends and holidays); otherwise the homeowner's agent.",
+      "add": {
+        "hours": "After-hours line: weekdays 5 p.m.\u20138 a.m., all day weekends and holidays"
+      },
+      "phone": "8882524626"
+    },
+    "erie": {
+      "status": "verified",
+      "source": "https://www.erieinsurance.com/support-center/claims",
+      "note": "(800) 367-3743: option 4 new claim, option 5 previously reported claim.",
+      "phone": "8003673743"
+    },
+    "nationwide": {
+      "status": "verified",
+      "source": "https://www.nationwide.com/personal/insurance/claims/property-claims/",
+      "note": "1-800-421-3535 on the official property claims page.",
+      "phone": "8004213535"
+    },
+    "progressive-asi": {
+      "status": "verified",
+      "source": "https://www.progressive.com/claims/property-process/",
+      "note": "Progressive's property claims page lists ASI/Progressive 1-866-274-5677 and the general routing number 1-800-776-4737.",
+      "phone": "8662745677"
+    },
+    "universal-property": {
+      "status": "verified",
+      "source": "https://universalproperty.com/contact/",
+      "note": "Claims Department 800.470.0599 on the official contact page.",
+      "phone": "8004700599"
+    },
+    "tokio-marine-america": {
+      "status": "verified",
+      "source": "https://tmamerica.com/claims/personal-lines-claims.aspx",
+      "note": "Report 24/7 at claims@actec.net or 1-877-567-7486. Claims customer service 855-391-5714; general questions claim-account-coordination@tmamerica.com; claim documents fax (201) 604-6348; Tokio Marine Claims Department, P.O. Box 483, Jersey City, NJ 07303 (tmamerica.com/claims).",
+      "add": {
+        "existingClaimsPhone": "8553915714",
+        "claimsFax": "2016046348",
+        "mailingAddress": "Tokio Marine Claims Department, P.O. Box 483, Jersey City, NJ 07303"
+      },
+      "phone": "8775677486"
+    },
+    "cincinnati": {
+      "status": "verified",
+      "source": "https://www.cinfin.com/contact-us/claims",
+      "note": "Call 877-242-2544 anytime, day or night.",
+      "phone": "8772422544"
+    },
+    "aaa-ace": {
+      "status": "verified",
+      "source": "https://www.ace.aaa.com/content/ace-www/en/insurance/claims/home-insurance-claims.html",
+      "note": "24/7 claims line 1-800-672-5246 (CA, HI, ME, NH, NM, PA, TX, VA, VT); Missouri policies 1-866-222-2378.",
+      "add": {
+        "states": "CA|HI|ME|NH|NM|PA|TX|VA|VT|MO",
+        "instructions": "AAA insurance is run by separate regional clubs. Check which club wrote the policy. This club: 1-800-672-5246 (CA, HI, ME, NH, NM, PA, TX, VA, VT); Missouri policies 1-866-222-2378."
+      },
+      "phone": "8006725246"
+    },
+    "american-integrity": {
+      "status": "verified",
+      "phone": "8662779871",
+      "source": "https://www.aiicfl.com/contact-us/thank-you",
+      "note": "24-hour claims line 866-277-9871; tropical storm or hurricane damage 844-MYAIIC1 (844-692-4421) per aiicfl.com/claims-center/claims-101.",
+      "add": {
+        "claimsPhoneNote": "Hurricane or tropical storm damage: 844-692-4421"
+      }
+    },
+    "assurant": {
+      "status": "verified",
+      "phone": "8003580600",
+      "source": "https://www.assurant.com/claims-and-support/homeowners-insurance",
+      "note": "File a claim 1-800-358-0600, 24/7 (renters, single-family, mobile home, condo, lender-placed). Assurant's claim portal lists homeowner policies at 1-800-652-1262.",
+      "add": {
+        "claimsPhoneNote": "Some homeowner policies: 1-800-652-1262"
+      }
+    },
+    "bamboo": {
+      "status": "verified",
+      "phone": "8773336938",
+      "source": "https://bambooinsurance.com/contact/",
+      "note": "Claims (877) 333-6938; claims@bambooinsurance.com (with claim or policy number) for an open claim.",
+      "add": {
+        "existingClaimsEmail": "claims@bambooinsurance.com"
+      }
+    },
+    "foremost": {
+      "status": "verified",
+      "phone": "8005273907",
+      "source": "https://www.foremost.com/contact/",
+      "note": "File or check on a claim 24/7 at 800-527-3907. Agent site (cp.foremost.com) lists myclaim@foremost.com for existing claims and claims fax 800-325-1507.",
+      "add": {
+        "existingClaimsEmail": "myclaim@foremost.com",
+        "claimsFax": "8003251507"
+      }
+    },
+    "hippo": {
+      "status": "verified",
+      "phone": "8559999746",
+      "source": "https://www.hippo.com/contact-us",
+      "note": "Claims (855) 999-9746, 24/7."
+    },
+    "homesite": {
+      "status": "verified",
+      "phone": "8666214823",
+      "source": "https://go.homesite.com/contact-us",
+      "note": "Claims 1-866-621-4823; business insurance 1-877-515-2196."
+    },
+    "mercury": {
+      "status": "verified",
+      "source": "https://www.mercuryinsurance.com/claims/residence-claim.html",
+      "note": "Residence claims 24/7 at (800) 503-3724 on Mercury's own site. (Progressive's routing table shows 1-877-520-5254 for Mercury policies placed through Progressive.)",
+      "phone": "8005033724"
+    },
+    "american-modern": {
+      "status": "verified",
+      "phone": "8003752075",
+      "source": "https://policyholders.amig.com/content/munichre/amiggrp/policy-holder/storefront/en/landing-page/contact-us.html",
+      "note": "Notify a loss at (800) 375-2075 or plclaims1@amig.com; mail Attn: Claims Processing, PO Box 5323, Cincinnati OH 45201-5323; claims fax 513-947-4040 (blog.amig.com). Also reachable at 800-543-2644, prompt 1.",
+      "add": {
+        "newClaimEmail": "plclaims1@amig.com",
+        "claimsFax": "5139474040",
+        "mailingAddress": "American Modern Insurance Group, Attn: Claims Processing, PO Box 5323, Cincinnati, OH 45201-5323"
+      }
+    },
+    "national-general": {
+      "status": "verified",
+      "phone": "8004683466",
+      "source": "https://claims.nationalgeneral.com/",
+      "note": "Report a claim 1-800-468-3466; claims@ngic.com listed on nationalgeneral.com/about-us/contact-us for starting or discussing a claim. Former Tower Home claims 1-888-325-1190; policies starting INT60 or IM 1-800-848-1777; flood 1-888-598-0296."
+    },
+    "citizens-florida": {
+      "status": "verified",
+      "source": "https://www.citizensfla.com/loss-inspection",
+      "note": "Claims 866.411.2742 (24/7); fax 888.392.6739; claims.communications@citizensfla.com for claim documents (securesupport.citizensfla.com); mail P.O. Box 19700, Jacksonville, FL 32245-9700. Include full name, claim number and policy number.",
+      "add": {
+        "mailingAddress": "Citizens Property Insurance Corporation, P.O. Box 19700, Jacksonville, FL 32245-9700",
+        "documentationEmail": "claims.communications@citizensfla.com"
+      },
+      "phone": "8664112742"
+    },
+    "florida-peninsula": {
+      "status": "verified",
+      "source": "https://www.floridapeninsula.com/contact-us",
+      "note": "New claims 866-549-9672 (option 3 per Florida Peninsula's claims guide); water claim hotline 888-332-3419.",
+      "add": {
+        "claimsPhoneNote": "Option 3: new claim \u00b7 Water claims: 888-332-3419"
+      },
+      "phone": "8665499672"
+    },
+    "amica": {
+      "status": "verified",
+      "source": "https://www.amica.com/en/claim-center/report-a-claim.html",
+      "note": "Auto, home, umbrella, marine claims 800-242-6422.",
+      "phone": "8002426422"
+    },
+    "country-financial": {
+      "status": "verified",
+      "source": "https://www.countryfinancial.com/en/insurance/property/home/claims.html",
+      "note": "Home claims 866-COUNTRY (866-268-6879), 24/7 per COUNTRY's FAQ.",
+      "phone": "8662686879"
+    },
+    "aaa-csaa": {
+      "status": "verified",
+      "source": "https://csaa-insurance.aaa.com/content/aaa-ie/b2c/en/primary-nav/contact-us.html",
+      "note": "Claims assistance 800.922.8228, 24/7. CSAA's claim guide: 800.922.8228 in AZ, CA, MT, NV, UT, WY; other states 888.222.0086.",
+      "phone": "8009228228"
+    },
+    "the-hartford": {
+      "status": "verified",
+      "source": "https://www.thehartford.com/homeowners-insurance/claims",
+      "note": "Non-AARP home claims 800-243-5860, 24/7; flood 800-787-5677.",
+      "phone": "8002435860"
+    },
+    "the-hartford-aarp": {
+      "status": "verified",
+      "source": "https://www.thehartford.com/homeowners-insurance/claims",
+      "note": "AARP customers 877-805-9918, 24/7.",
+      "phone": "8778059918"
+    },
+    "slide": {
+      "status": "verified",
+      "source": "https://www.slideinsurance.com/claimscenter",
+      "note": "Report a claim (866) 230-3758. Losses before Slide took over a Citizens policy go to Citizens 866-411-2742.",
+      "phone": "8662303758"
+    },
+    "safeco": {
+      "status": "verified",
+      "source": "https://fileaclaim.safeco.com/",
+      "note": "Safeco's own claim page says call 800-225-2467. Safeco's catastrophe page (safeco.com/customer-resources/catastrophe-preparation) also lists 1-800-332-3226 to file a claim; both are Safeco/Liberty Mutual lines.",
+      "add": {
+        "claimsPhoneNote": "Also listed by Safeco for filing: 1-800-332-3226"
+      },
+      "phone": "8002252467"
+    },
+    "tennessee-farm-bureau": {
+      "status": "verified",
+      "source": "https://www.fbitn.com/claims",
+      "note": "24/7 claims reporting 877-876-2222, or the local agent.",
+      "phone": "8778762222"
+    },
+    "shelter": {
+      "status": "verified",
+      "phone": "8007435837",
+      "source": "https://www.shelterinsurance.com/claims/claimscentral/homeclaims/",
+      "note": "Home claims 1-800-SHELTER (1-800-743-5837)."
+    },
+    "tower-hill": {
+      "status": "verified",
+      "phone": "8003423407",
+      "source": "https://www.thig.com/claims/",
+      "note": "Residential claims 800-342-3407; photos and documents to claims@thig.com with the claim number in the subject line.",
+      "add": {
+        "documentationEmail": "claims@thig.com"
+      }
+    },
+    "hanover": {
+      "status": "verified",
+      "phone": "8006280250",
+      "source": "https://www.hanover.com/about-hanover/connect/contact-us",
+      "note": "Report or check a claim 800-628-0250, 24 hours."
+    },
+    "grange": {
+      "status": "verified",
+      "phone": "8004453030",
+      "source": "https://www.grangeinsurance.com/claims/report-or-track-a-claim",
+      "note": "Report a claim (800) 445-3030 (24-hour loss reporting); track a claim (800) 686-0025.",
+      "add": {
+        "existingClaimsPhone": "8006860025"
+      }
+    },
+    "pure": {
+      "status": "verified",
+      "phone": "8888137873",
+      "source": "https://www.pureinsurance.com/members/claims",
+      "note": "Claims 888.813.7873, 24/7."
+    },
+    "openly": {
+      "status": "verified",
+      "phone": "8888084842",
+      "source": "https://openly.com/contact-us",
+      "note": "Claims (888) 808-4842, option 2 (Mon\u2013Fri 8\u20138 ET, Sat 9\u20134 ET); mail Openly LLC, Attn: Claims Department, PO Box 15661, Worcester, MA 01615.",
+      "add": {
+        "claimsPhoneNote": "Option 2 for claims",
+        "mailingAddress": "Openly LLC, Attn: Claims Department, PO Box 15661, Worcester, MA 01615"
+      }
+    },
+    "sagesure": {
+      "status": "verified",
+      "phone": "8663117243",
+      "source": "https://sagesure.com/contact-us/",
+      "note": "Dedicated claims team (866) 311-7243. Wilshire policies report at (800) 780-8423."
+    },
+    "aaa-acg": {
+      "status": "verified",
+      "phone": "8002289224",
+      "source": "https://www.acg.aaa.com/insurance/claims-and-payments.html",
+      "note": "Auto Club Group (CO, FL, GA, IL, IN, IA, MI, MN, PR, NE, NC, ND, SC, TN, WI): AAA Insurance claims 1-800-228-9224, 8 a.m.\u20138 p.m. EST daily. Claim documents by mail: The Auto Club Group Claim Department, PO Box 8001, Royal Oak, MI 48068-9826 (with adjuster name and claim number).",
+      "add": {
+        "mailingAddress": "The Auto Club Group Claim Department, PO Box 8001, Royal Oak, MI 48068-9826",
+        "claimsPhoneNote": "8 a.m.\u20138 p.m. EST, 7 days"
+      }
+    },
+    "connect-costco": {
+      "status": "verified",
+      "phone": "8884045365",
+      "source": "https://www.connectbyamfam.com/costco/help/contact-us",
+      "note": "CONNECT (Costco) claims 1-888-404-5365, 24/7; mail American Family Insurance Claims Services, Inc., 6000 American Parkway, Madison, WI 53783-0001."
+    },
+    "connect-experian": {
+      "status": "verified",
+      "phone": "8442080663",
+      "source": "https://exp.amfam.com/contact",
+      "note": "Existing claims 1-844-208-0663; claimdocuments@afics.com (claim number in subject); fax 1-866-935-2858; 24/7."
+    },
+    "kin": {
+      "status": "verified",
+      "phone": "8662042219",
+      "source": "https://www.support.kin.com/help-center/when-should-i-file-a-claim",
+      "note": "Kin's help center says to call the claims team at 866-204-2219 (also used for auto claims); online at claims.kin.com/start."
+    },
+    "true-insurance": {
+      "status": "verified",
+      "phone": "8334148783",
+      "source": "https://trueins.com/contact_us/",
+      "note": "Claims Support 24/7 (833) 414-8783; claims@trueins.com (trueins.com/storm-central-2).",
+      "add": {
+        "newClaimEmail": "claims@trueins.com"
+      }
+    }
+  },
+  "additions": [
+    {
+      "slug": "twia",
+      "name": "Texas Windstorm Insurance Association",
+      "alt": ["TWIA", "Texas Windstorm"],
+      "phone": "8007882247",
+      "phoneNote": "Option 1 to report or check a claim",
+      "existingEmail": "claims@twia.org",
+      "mail": "Texas Windstorm Insurance Association, P.O. Box 99090, Austin, TX 78709-9090",
+      "states": ["TX"],
+      "url": "https://www.twia.org/claims/",
+      "source": "https://www.twia.org/claims/",
+      "note": "24/7 claims (800) 788-8247, option 1; claims@twia.org with claim number in the subject (for an existing claim). TWIA asks that new claims not be reported by fax, email or mail.",
+      "instructions": "Wind and hail on the Texas coast. Report new claims by phone, portal, chat or text, not by email. For an existing claim, email claims@twia.org with the claim number in the subject."
+    },
+    {
+      "slug": "texas-fair-plan",
+      "name": "Texas FAIR Plan Association",
+      "alt": ["TFPA", "Texas FAIR Plan"],
+      "phone": "8009796440",
+      "phoneNote": "Option 1 for claims \u00b7 Property Owners' Association policies: 800-979-6437",
+      "fax": "8009796442",
+      "states": ["TX"],
+      "url": "https://www.texasfairplan.org/claimscenter/",
+      "source": "https://www.texasfairplan.org/about-us/contacts/",
+      "note": "Report or check a claim 800-979-6440 (option 1), fax 800-979-6442; POA policies 800-979-6437."
+    },
+    {
+      "slug": "louisiana-citizens",
+      "name": "Louisiana Citizens Property Insurance",
+      "alt": ["LCPIC", "Louisiana Citizens", "Citizens Louisiana"],
+      "phone": "8885686455",
+      "phoneNote": "Option 3 to report a claim",
+      "states": ["LA"],
+      "url": "https://www.lacitizens.com/claims-center/report-a-loss",
+      "source": "https://www.lacitizens.com/claims-center/report-a-loss",
+      "note": "Report a loss 888.568.6455, option 3."
+    },
+    {
+      "slug": "california-fair-plan",
+      "name": "California FAIR Plan",
+      "alt": ["CFP", "CA FAIR Plan", "California FAIR Plan Association"],
+      "phone": "8003394099",
+      "phoneNote": "Business hours Mon\u2013Fri 8:30\u20134; online claim form 24/7 \u00b7 also (213) 487-0111",
+      "hours": "Mon\u2013Fri 8:30 a.m.\u20134:00 p.m. (phone); online 24/7",
+      "states": ["CA"],
+      "url": "https://www.cfpnet.com/claims/",
+      "source": "https://www.cfpnet.com/contact-us/",
+      "note": "File a claim online 24/7 or call (800) 339-4099 / (213) 487-0111 during business hours."
+    },
+    {
+      "slug": "ncjua-nciua",
+      "name": "North Carolina FAIR Plan / Coastal Property Insurance Pool",
+      "alt": ["NCJUA", "NCIUA", "NC FAIR Plan", "Coastal Property Insurance Pool", "Beach Plan"],
+      "phone": "8006627048",
+      "fax": "9198291793",
+      "mail": "NCJUA/NCIUA, PO Box 8009, Cary, NC 27512",
+      "states": ["NC"],
+      "url": "https://www.ncjua-nciua.org/",
+      "source": "https://www.ncjua-nciua.org/DocLib/claims/Policyholder/Policyholder_Claim_Procedures.pdf",
+      "note": "Policyholders report online or call 800-662-7048. Loss fax (919) 829-1793 per the member-insurer guide."
+    },
+    {
+      "slug": "heritage",
+      "name": "Heritage Insurance",
+      "alt": ["Heritage Property & Casualty", "Heritage PCI"],
+      "phone": "8554157120",
+      "phoneNote": "Option 1 to report \u00b7 claims representatives: 855-536-2744",
+      "existingPhone": "8555362744",
+      "url": "https://www.heritagepci.com/claims-center/",
+      "source": "https://www.heritagepci.com/claims-center/",
+      "note": "File a claim 855-415-7120 (24/7); reach a claims representative at 855-536-2744."
+    },
+    {
+      "slug": "alfa",
+      "name": "Alfa Insurance",
+      "alt": ["Alfa", "Alfa Mutual"],
+      "phone": "8009642532",
+      "phoneNote": "Trexis customers: 877-584-7466 \u00b7 Alfa Alliance: 855-253-2242",
+      "states": ["AL", "GA", "MS"],
+      "url": "https://www.alfainsurance.com/claims/file-a-claim",
+      "source": "https://www.alfainsurance.com/claims/file-a-claim",
+      "note": "Alfa claims 1-800-964-2532; Trexis 1-877-584-7466; Alfa Alliance 1-855-253-2242."
+    },
+    {
+      "slug": "texas-farm-bureau",
+      "name": "Texas Farm Bureau Insurance",
+      "alt": ["TFB Insurance", "Texas Farm Bureau"],
+      "phone": "8002665458",
+      "phoneNote": "24-hour claims reporting \u00b7 Waco claims office 800-224-7936",
+      "existingPhone": "8002247936",
+      "states": ["TX"],
+      "url": "https://www.txfb-ins.com/claims",
+      "source": "https://www.txfb-ins.com/contact-us",
+      "note": "24-hour claims reporting 1.800.266.5458; Waco claims office 1.800.224.7936."
+    },
+    {
+      "slug": "georgia-farm-bureau",
+      "name": "Georgia Farm Bureau Insurance",
+      "alt": ["GFB Insurance", "Georgia Farm Bureau"],
+      "phone": "8554322567",
+      "states": ["GA"],
+      "url": "https://www.gfbinsurance.com/claims/about-claims",
+      "source": "https://www.gfbinsurance.com/claims/about-claims",
+      "note": "Claims resource center 1-855-432-2567 (855-GFB-CLMS), 24/7."
+    },
+    {
+      "slug": "kentucky-farm-bureau",
+      "name": "Kentucky Farm Bureau Insurance",
+      "alt": ["KFB Insurance", "Kentucky Farm Bureau"],
+      "phone": "8665322524",
+      "phoneNote": "After hours (Mon\u2013Fri 4:30 p.m.\u20139 a.m. ET, 24h weekends); in business hours call the local agent",
+      "hours": "Hotline: Mon\u2013Fri 4:30 p.m.\u20139 a.m. ET; 24 hours weekends and holidays",
+      "states": ["KY"],
+      "url": "https://www.kyfb.com/insurance/claims-information/report-a-claim/",
+      "source": "https://www.kyfb.com/insurance/claims-information/property-loss-reporting/",
+      "note": "After-hours claims hotline 1-866-532-2524; during business hours, call the local KFB agent."
+    },
+    {
+      "slug": "farm-bureau-financial-services",
+      "name": "Farm Bureau Financial Services",
+      "alt": ["FBFS", "Farm Bureau Property & Casualty"],
+      "phone": "8002266383",
+      "phoneNote": "24-hour line for AZ, IA, KS, MN, NE, NM, SD, UT policies \u00b7 can't reach your adjuster: 800-357-5732",
+      "existingPhone": "8003575732",
+      "states": ["AZ", "IA", "KS", "MN", "NE", "NM", "SD", "UT"],
+      "url": "https://www.fbfs.com/claims-center/property",
+      "source": "https://www.fbfs.com/claims-center/property",
+      "note": "24-hour claims 1-800-226-6383 for policies from AZ, IA, KS, MN, NE, NM, SD, UT; if you can't reach your claim rep, 1-800-357-5732 (storm claims FAQ)."
+    },
+    {
+      "slug": "southern-farm-bureau",
+      "name": "Southern Farm Bureau Casualty",
+      "alt": [
+        "SFBCIC",
+        "Southern Farm Bureau",
+        "Florida Farm Bureau",
+        "Arkansas Farm Bureau",
+        "Mississippi Farm Bureau",
+        "Louisiana Farm Bureau",
+        "South Carolina Farm Bureau",
+        "Colorado Farm Bureau"
+      ],
+      "phone": "8662757322",
+      "states": ["AR", "CO", "FL", "LA", "MS", "SC"],
+      "url": "https://w3.sfbcic.com/contact",
+      "source": "https://w3.sfbcic.com/contact",
+      "note": "Report a claim 866-275-7322 (Southern Farm Bureau Casualty, which writes Farm Bureau policies in AR, CO, FL, LA, MS, SC)."
+    },
+    {
+      "slug": "westfield",
+      "name": "Westfield Insurance",
+      "alt": ["Westfield"],
+      "phone": "8002430210",
+      "phoneNote": "Option 3 for claims",
+      "url": "https://www.westfieldinsurance.com/claims/home-and-renters",
+      "source": "https://www.westfieldinsurance.com/claims/home-and-renters",
+      "note": "Home claims 24/7 at 800.243.0210, option 3."
+    },
+    {
+      "slug": "frankenmuth",
+      "name": "Frankenmuth Insurance",
+      "alt": ["Frankenmuth", "FMINS"],
+      "phone": "8002344433",
+      "fax": "9896526231",
+      "docsEmail": "ficlaims@fmins.com",
+      "url": "https://www.fmins.com/claims/how-to-report-a-claim/",
+      "source": "https://www.fmins.com/claims/how-to-report-a-claim/",
+      "note": "Claims 800-234-4433 (24/7), fax 989-652-6231; claim documents to ficlaims@fmins.com with claim or policy number (fmins.com/claims/claims-faqs)."
+    },
+    {
+      "slug": "mississippi-windstorm",
+      "name": "Mississippi Windstorm / Residential Underwriting Associations",
+      "alt": ["MWUA", "MRPIUA", "Mississippi Windstorm", "Mississippi Wind Pool"],
+      "phone": "8666344465",
+      "phoneNote": "New claims 24/7 \u00b7 claim questions: 877-200-7461",
+      "existingPhone": "8772007461",
+      "fax": "8777867275",
+      "newClaimEmail": "newclaims@msplans.com",
+      "docsEmail": "msclaimsdocs@msplans.com",
+      "states": ["MS"],
+      "url": "https://msplans.com/mrpiua/claim-information-reporting",
+      "source": "https://www.msplans.com/sites/default/files/MWUA/Downloads/MRPIUA%20FAQ%20document%20-website.word%208.30.21.pdf",
+      "note": "New claims 1-866-634-4465 (24/7); claim questions 1-877-200-7461; fax 1-877-786-7275; new claims newclaims@msplans.com; claim documents msclaimsdocs@msplans.com (Eberl Claims Services FAQ on msplans.com)."
+    },
+    {
+      "slug": "alabama-iua",
+      "name": "Alabama Insurance Underwriting Association",
+      "alt": ["AIUA", "Alabama Beach Pool", "Alabama Wind Pool"],
+      "phone": "8667802482",
+      "states": ["AL"],
+      "url": "https://www.aiua.org/claims-information",
+      "source": "https://www.aiua.org/claims-information",
+      "note": "Report a claim online or call 1-866-780-2482; AIUA also asks insureds to tell their servicing agent."
+    },
+    {
+      "slug": "sc-wind-hail",
+      "name": "South Carolina Wind and Hail Underwriting Association",
+      "alt": ["SCWHUA", "SC Wind Pool", "SC Wind and Hail"],
+      "phone": "8002361873",
+      "phoneNote": "Claims call center if the agent is unavailable",
+      "states": ["SC"],
+      "url": "https://www.scwind.com/",
+      "source": "https://www.scwind.com/",
+      "note": "Report through your insurance agent; if the agent is unavailable, claims call center 1-800-236-1873. claims@scwind.com is for claim questions only, not new claims.",
+      "instructions": "Insureds report new claims through their agent; the claims call center (800-236-1873) is the fallback. Don't report new claims by email."
+    },
+    {
+      "slug": "encompass",
+      "name": "Encompass Insurance",
+      "alt": ["Encompass"],
+      "parent": "Allstate",
+      "phone": "8005887400",
+      "phoneNote": "National catastrophe claim center: 800-340-3016",
+      "url": "https://www.encompassinsurance.com/claims",
+      "source": "https://www.encompassinsurance.com/contact-us",
+      "note": "Submit a claim or ask about an existing one at 1-800-588-7400; catastrophe claim center 1-800-340-3016 (Encompass catastrophe claim guide)."
+    },
+    {
+      "slug": "germania",
+      "name": "Germania Insurance",
+      "alt": ["Germania"],
+      "phone": "8774376264",
+      "states": ["TX"],
+      "url": "https://www.germaniainsurance.com/claims/report-claim",
+      "source": "https://www.germaniainsurance.com/about/contact",
+      "note": "Claims Direct (877) 437-6264 (877-GERMANIA), 24/7."
+    }
+  ]
+}

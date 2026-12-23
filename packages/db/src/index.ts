@@ -380,9 +380,13 @@ export {
   exportCarriersCsv,
   importCarriersCsv,
   parseCsv as parseCarrierCsv,
+  AUTO_CHECK_BATCH,
+  lastAutoCheck,
+  pageHasPhone,
   REVIEW_DAYS,
+  runCarrierAutoCheck,
 } from "./carrier-admin.js";
-export type { AdminCarrier, CarrierFields, CarrierReport, LinkCheck } from "./carrier-admin.js";
+export type { AdminCarrier, AutoCheck, CarrierFields, CarrierReport, LinkCheck, PageFetch } from "./carrier-admin.js";
 export { CLAIM_DOCS, claimRecipients, draftClaimEmail, queueClaimEmail } from "./claim-mail.js";
 export type { ClaimDoc, ClaimRecipient } from "./claim-mail.js";
 export {

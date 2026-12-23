@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { carrierHistory, getDirectoryCarrier, listDirectory } from "@reroof/db";
+import { carrierHistory, getDirectoryCarrier, lastAutoCheck, listDirectory, REVIEW_DAYS } from "@reroof/db";
 import { CarrierAdminForm } from "@/components/carrier-admin-form";
 import { Shell } from "@/components/shell";
 import { db, requireUser, tenantBranding } from "@/lib/server";
@@ -20,11 +20,12 @@ export default async function AdminCarrierPage({ params, searchParams }: Props) 
   if (!user.isPlatformAdmin) notFound();
   const { id } = await params;
   const q = await searchParams;
-  const [c, history, all, branding] = await Promise.all([
+  const [c, history, all, branding, auto] = await Promise.all([
     db().platform((tx) => getDirectoryCarrier(tx, id)),
     carrierHistory(db(), id),
     db().platform((tx) => listDirectory(tx)),
     tenantBranding(user.tenantId),
+    lastAutoCheck(db(), id),
   ]);
   if (!c) notFound();
   const errors = (() => {
@@ -48,6 +49,13 @@ export default async function AdminCarrierPage({ params, searchParams }: Props) 
           ))}
         </div>
       )}
+      <p className="small">
+        {c.verificationStatus === "needs_review"
+          ? "Flagged for review. The automatic check skips it until you save it as verified (see History for why)."
+          : auto
+            ? `Automatic check ${auto.on}: ${auto.result}`
+            : `The automatic check looks at this carrier's official page once it is ${REVIEW_DAYS} days past its last verification.`}
+      </p>
       <section className="panel">
         <CarrierAdminForm c={c} />
       </section>

@@ -666,3 +666,164 @@ async function defaultFetcher(url: string): Promise<number> {
     clearTimeout(t);
   }
 }
+
+// ---------- Scheduled 90-day check ----------
+
+export type AutoCheckOutcome = "confirmed" | "flagged" | "unreachable";
+export type AutoCheck = {
+  carrierId: string;
+  name: string;
+  url: string | null;
+  outcome: AutoCheckOutcome;
+  detail: string;
+};
+export type PageFetch = { status: number | string; text: string };
+
+/** Carriers checked per run. A daily run gets through every due carrier in about a week. */
+export const AUTO_CHECK_BATCH = 8;
+
+/**
+ * The scheduled check. Takes the active carriers that are due (not verified in the last 90 days) and that it
+ * hasn't looked at in the last week, oldest first, and reads each one's official page:
+ *  - The claims number on file is on the page: recorded as verified today, with that page as the source.
+ *  - The page loads but the number isn't on it, or the page is gone (404/410, no such site): flagged for a
+ *    platform admin. Some sites draw their numbers with scripts, so a flag means "check by hand", not "wrong".
+ *  - The site refuses or times out (bot blocks, outages): nothing changes; it is tried again next week.
+ * Contact details are never changed here. Carriers already flagged are left for the admin (they're in the
+ * review list already).
+ * `fetchPage` is passed in so tests don't touch the internet.
+ */
+export async function runCarrierAutoCheck(
+  db: Database,
+  today: string,
+  opts: { limit?: number; fetchPage?: (url: string) => Promise<PageFetch> } = {},
+): Promise<AutoCheck[]> {
+  const fetchPage = opts.fetchPage ?? defaultPageFetch;
+  const cutoff = addDays(today, -REVIEW_DAYS);
+  const weekAgo = addDays(today, -7);
+  const due = await db.platform((tx) =>
+    tx.query<{
+      id: string;
+      display_name: string;
+      claims_phone: string | null;
+      source_url: string | null;
+      claims_url: string | null;
+      verification_status: string;
+    }>(
+      `SELECT id, display_name, claims_phone, source_url, claims_url, verification_status
+         FROM carrier_directory
+        WHERE active AND verification_status <> 'needs_review'
+          AND (verified_on IS NULL OR verified_on < $1::date)
+          AND (last_auto_check_on IS NULL OR last_auto_check_on <= $2::date)
+        ORDER BY last_auto_check_on NULLS FIRST, verified_on NULLS FIRST, display_name
+        LIMIT $3`,
+      [cutoff, weekAgo, Math.max(1, Math.min(opts.limit ?? AUTO_CHECK_BATCH, 50))],
+    ),
+  );
+
+  const out: AutoCheck[] = [];
+  for (const c of due) {
+    const url = c.source_url ?? c.claims_url;
+    let outcome: AutoCheckOutcome;
+    let detail: string;
+    if (!url) {
+      outcome = "flagged";
+      detail = "No official page on file to check against";
+    } else if (!c.claims_phone) {
+      outcome = "flagged";
+      detail = "No claims number on file to check";
+    } else {
+      let page: PageFetch;
+      try {
+        page = await fetchPage(url);
+      } catch (e) {
+        page = { status: e instanceof Error ? e.message.slice(0, 60) : "failed", text: "" };
+      }
+      const gone =
+        page.status === 404 ||
+        page.status === 410 ||
+        (typeof page.status === "string" && /ENOTFOUND|getaddrinfo|EAI_AGAIN/i.test(page.status));
+      if (typeof page.status === "number" && page.status < 400) {
+        if (pageHasPhone(page.text, c.claims_phone)) {
+          outcome = "confirmed";
+          detail = `Claims number ${c.claims_phone} found on the official page`;
+        } else {
+          outcome = "flagged";
+          detail = `Claims number ${c.claims_phone} not found on the official page (it may be drawn by a script) — check by hand`;
+        }
+      } else if (gone) {
+        outcome = "flagged";
+        detail = `Official page no longer answers (${page.status})`;
+      } else {
+        outcome = "unreachable";
+        detail = `Site didn't let the check through (${page.status}); will try again next week`;
+      }
+    }
+
+    await db.platform(async (tx) => {
+      await tx.query(
+        "UPDATE carrier_directory SET last_auto_check_on = $2::date, last_auto_check_result = $3 WHERE id = $1",
+        [c.id, today, detail.slice(0, 300)],
+      );
+      if (outcome === "confirmed" && c.verification_status !== "needs_review") {
+        await tx.query(
+          "UPDATE carrier_directory SET verification_status = 'verified', verified_on = $2::date, source_url = $3, updated_at = now() WHERE id = $1",
+          [c.id, today, url],
+        );
+        await tx.query(
+          "INSERT INTO carrier_directory_history (carrier_id, action, changes, source) VALUES ($1, 'verified', $2, $3)",
+          [c.id, JSON.stringify({ verified_on: today, check: "automatic", claims_phone: c.claims_phone }), url],
+        );
+      } else if (outcome === "flagged" && c.verification_status !== "needs_review") {
+        await tx.query(
+          "UPDATE carrier_directory SET verification_status = 'needs_review', updated_at = now() WHERE id = $1",
+          [c.id],
+        );
+        await tx.query(
+          "INSERT INTO carrier_directory_history (carrier_id, action, changes, source) VALUES ($1, 'flagged', $2, $3)",
+          [c.id, JSON.stringify({ reason: detail, check: "automatic" }), url ?? "Automatic 90-day check"],
+        );
+      }
+    });
+    out.push({ carrierId: c.id, name: c.display_name, url, outcome, detail });
+  }
+  return out;
+}
+
+/** When the scheduled check last looked at a carrier, and what it found (for the admin page). */
+export async function lastAutoCheck(db: Database, carrierId: string): Promise<{ on: string; result: string } | null> {
+  const rows = await db.platform((tx) =>
+    tx.query<{ on: string | null; result: string | null }>(
+      "SELECT last_auto_check_on::text AS on, last_auto_check_result AS result FROM carrier_directory WHERE id = $1",
+      [carrierId],
+    ),
+  );
+  const r = rows[0];
+  return r?.on ? { on: r.on, result: r.result ?? "" } : null;
+}
+
+/** True when the 10-digit number appears in the page, however it's written (800-555-1234, (800) 555.1234…). */
+export function pageHasPhone(text: string, phone10: string): boolean {
+  if (!/^[0-9]{10}$/.test(phone10)) return false;
+  const [a, b, c] = [phone10.slice(0, 3), phone10.slice(3, 6), phone10.slice(6)];
+  // The three groups, at most a few separators apart, not glued to other digits.
+  return new RegExp(`(?<![0-9])(?:1[^0-9]{0,3})?${a}[^0-9]{0,3}${b}[^0-9]{0,3}${c}(?![0-9])`).test(text);
+}
+
+async function defaultPageFetch(url: string): Promise<PageFetch> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 6_000);
+  try {
+    const r = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: ctl.signal,
+      headers: { "User-Agent": "RooferPrime carrier directory check" },
+    });
+    if (r.status >= 400) return { status: r.status, text: "" };
+    const text = (await r.text()).slice(0, 2_000_000);
+    return { status: r.status, text };
+  } finally {
+    clearTimeout(t);
+  }
+}
