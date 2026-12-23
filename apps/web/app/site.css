@@ -98,3 +98,13 @@ body {
     Roboto,
     sans-serif;
 }
+
+/* Generations: the logo sits centered and large on the sign-in screen. */
+.auth-logo {
+  align-self: center;
+  max-height: 150px;
+  max-width: min(340px, 90%);
+  width: auto;
+  height: auto;
+  margin: 4px auto 6px;
+}
