@@ -76,6 +76,12 @@ describe("locking the key", () => {
     expect(mailKey({ MAIL_TOKEN_KEY: key.toString("base64") })?.equals(key)).toBe(true);
     expect(mailKey({ MAIL_TOKEN_KEY: key.toString("hex") })?.equals(key)).toBe(true);
     expect(mailKey({ MAIL_TOKEN_KEY: "short" })).toBeNull();
+    // An iPhone strong password works, always gives the same key, and a different password a different key.
+    const phone = mailKey({ MAIL_TOKEN_KEY: "kegxu7-Wofdis-hymtyb" });
+    expect(phone?.length).toBe(32);
+    expect(mailKey({ MAIL_TOKEN_KEY: " kegxu7-Wofdis-hymtyb " })?.equals(phone as Buffer)).toBe(true);
+    expect(mailKey({ MAIL_TOKEN_KEY: "kegxu7-Wofdis-hymtyc" })?.equals(phone as Buffer)).toBe(false);
+    expect(mailKey({ MAIL_TOKEN_KEY: "only-nineteen-chars" })).toBeNull();
     expect(mailKey({})).toBeNull();
   });
   it("checks email addresses", () => {
