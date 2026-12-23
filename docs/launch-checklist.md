@@ -17,6 +17,12 @@ Severity: CRITICAL · HIGH · MEDIUM · LOW
 - Caution: a preview deploy of roofing-crm may share the live database and runs migrations on build.
   Don't push branches other than main/generations until previews have their own database.
 
+## Roof measurement engine (Dec 22 2026; details in docs/roof-engine.md)
+
+LIVE FOR ADMINS ONLY (Dec 22): address to measured roof, branded PDF, fills the measurement form; admin-only until proven.
+NEXT: first run against the live government services, then compare with tape-measured houses.
+TODO: drawing editor, 3D view, photo-based edge check, cost dashboard, notifications, correction feedback.
+
 ## Done
 
 | #   | Item                                                                                   | Severity | Status                             | Tests                                          |

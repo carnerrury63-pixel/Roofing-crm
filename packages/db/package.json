@@ -6,8 +6,9 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
-    "pg": "^8.23.1",
     "@reroof/pricing": "0.1.0",
-    "@reroof/workflow": "0.1.0"
+    "@reroof/roof": "0.1.0",
+    "@reroof/workflow": "0.1.0",
+    "pg": "^8.23.1"
   }
 }

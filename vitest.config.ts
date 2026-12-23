@@ -13,6 +13,7 @@ export default defineConfig({
       "@reroof/pricing": pkg("pricing"),
       "@reroof/workflow": pkg("workflow"),
       "@reroof/interior": pkg("interior"),
+      "@reroof/roof": pkg("roof"),
     },
   },
   test: {

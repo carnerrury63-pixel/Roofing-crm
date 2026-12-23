@@ -4,15 +4,15 @@ Spec: `docs/directive-carrier-directory.md`.
 
 ## Database changes
 
-- `0039_carrier_directory.sql`
+- `0042_carrier_directory.sql`
   - `carrier_directory` (shared by all companies; read-only to companies, edited only by platform admins). Names, alternate/legacy names, parent, NAIC, phones stored as 10 digits with menu notes kept separately, five purpose-specific emails (new-claim, existing-claim, documents, supplements, certificates), claims/portal links, mailing address, states, hours, instructions, source, verification status and date, active/merged.
   - `carrier_directory_history` (every change, with source), `carrier_reports` (company reports of wrong details; no customer data).
   - `insurance_carriers` gains `directory_id`, the company's own phone/menu note, documents and supplements emails, website, local office, notes, favorite. A company row is either a private override of a directory carrier or a local carrier.
   - `carrier_contacts` (company's preferred adjusters/offices), `claim_communications` (call/email/note log).
   - `job_claims` gains directory carrier, underwriter, cause of loss, desk adjuster, supplement contact, documents address, assigned person, adjuster appointment date, status, notes, next follow-up.
   - Row-level security: company tables are isolated by company and division; the directory is readable by all, writable only by the platform role.
-- `0040_carrier_seed.sql` — generated from `packages/db/src/carrier-seed.ts` by `tools/scripts/gen-carrier-seed.ts`. Adds only carriers whose id isn't there yet (`ON CONFLICT DO NOTHING`), so re-running never duplicates or overwrites admin edits or company data.
-- `0041_claim_correspondence.sql` — new Outbox message type `claim_correspondence`.
+- `0043_carrier_seed.sql` — generated from `packages/db/src/carrier-seed.ts` by `tools/scripts/gen-carrier-seed.ts`. Adds only carriers whose id isn't there yet (`ON CONFLICT DO NOTHING`), so re-running never duplicates or overwrites admin edits or company data.
+- `0044_claim_correspondence.sql` — new Outbox message type `claim_correspondence`.
 
 ## How it works
 

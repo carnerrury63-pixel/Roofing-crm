@@ -21,3 +21,11 @@ export const SINGLE_COMPANY_SITE = false;
 
 /** Whether people can pick Light, Gray or Dark. A branded copy with one fixed look turns this off. */
 export const THEME_CHOICE = true;
+
+/**
+ * Automatic roof measurement is in testing. Platform admins see it; companies don't until this
+ * server sets ROOF_SCAN_ENABLED=on, which waits for the field checks in docs/roof-engine.md.
+ */
+export function roofScanOpenTo(user: { isPlatformAdmin: boolean }): boolean {
+  return user.isPlatformAdmin || process.env.ROOF_SCAN_ENABLED === "on";
+}

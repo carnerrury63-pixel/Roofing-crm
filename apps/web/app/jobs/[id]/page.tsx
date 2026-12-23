@@ -19,6 +19,7 @@ import {
   certificateProblems,
   jobCosting,
   latestQuote,
+  latestRoofScan,
   listOutbox,
   listRoomScans,
   listChangeOrders,
@@ -83,9 +84,11 @@ import { FieldCamUpload } from "@/components/fieldcam";
 import { JobJump } from "@/components/job-jump";
 import { InsuranceBox } from "@/components/insurance-box";
 import { clock } from "@/lib/appointments";
+import { RoofScanPanel } from "@/components/roof-scan-panel";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
+import { roofScanOpenTo } from "@/lib/product";
 import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -126,6 +129,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const history = await jobHistory(tx, id);
     const loaded = await loadSnapshot(tx, id);
     const measurement = await currentMeasurement(tx, id);
+    const roofScan = user.division === "roofing" && roofScanOpenTo(user) ? await latestRoofScan(tx, id) : null;
     const quote = await latestQuote(tx, id);
     const colors = quote ? await colorChoices(tx, id) : {};
     const choice = await tx.one<{
@@ -179,6 +183,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       history,
       loaded,
       measurement,
+      roofScan,
       quote,
       colors,
       choice,
@@ -211,6 +216,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     history,
     loaded,
     measurement,
+    roofScan,
     quote,
     colors,
     choice,
@@ -327,6 +333,12 @@ export default async function JobPage({ params, searchParams }: Props) {
         </p>
       )}
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
+      {query.m === "scanned" && (
+        <p className="notice notice-warn">
+          The scan&apos;s numbers are in the form below, not saved yet. Compare them with the roof, add pipes and
+          layers, then save.
+        </p>
+      )}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "room_removed" && <p className="notice notice-ok">Room taken off the estimate.</p>}
@@ -689,6 +701,15 @@ export default async function JobPage({ params, searchParams }: Props) {
         {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
         {user.division === "roofing" ? (
           <>
+            {roofScanOpenTo(user) && (
+              <RoofScanPanel
+                jobId={job.id}
+                scan={roofScan}
+                editable={editable && stage !== "lost" && stage !== "closed"}
+                startProblem={query.rs ?? null}
+              />
+            )}
+
             <MeasurementPanel
               jobId={job.id}
               measurement={measurement}

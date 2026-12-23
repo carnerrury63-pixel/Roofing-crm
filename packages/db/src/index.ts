@@ -385,3 +385,15 @@ export {
 export type { AdminCarrier, CarrierFields, CarrierReport, LinkCheck } from "./carrier-admin.js";
 export { CLAIM_DOCS, claimRecipients, draftClaimEmail, queueClaimEmail } from "./claim-mail.js";
 export type { ClaimDoc, ClaimRecipient } from "./claim-mail.js";
+export {
+  failRoofScan,
+  finishRoofScan,
+  getRoofScan,
+  latestRoofScan,
+  pickRoof,
+  ROOF_SCANS_PER_DAY,
+  roofScanPhoto,
+  roofScanToForm,
+  startRoofScan,
+} from "./roof-scans.js";
+export type { RoofScan, StartedScan } from "./roof-scans.js";
