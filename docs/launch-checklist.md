@@ -36,7 +36,7 @@ Severity: CRITICAL · HIGH · MEDIUM · LOW
 
 ## PrimeCanvas door knocking (Dec 23 2026; details in docs/primecanvas.md)
 
-LOCAL, on branch `primecanvas`: map, outcomes, history, do not knock, no-signal queue, leads and booking from a door,
+On main since Dec 23 (owner approved), admins only: map, outcomes, history, do not knock, no-signal queue, leads and booking from a door,
 territories, sessions, leaderboard. Off for every company until platform staff turn it on. Migration 0060 only adds tables.
 NEXT: first try against the live map and address services, then Smart Knock 30.
 
