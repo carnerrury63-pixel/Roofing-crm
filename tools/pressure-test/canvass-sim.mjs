@@ -33,7 +33,7 @@ async function phone(email, size = { width: 390, height: 844, isMobile: true, ha
   await ctx.overridePermissions(BASE, ['geolocation']);
   const page = await ctx.newPage(); await page.setViewport(size);
   await page.setGeolocation({ latitude: CENTER.lat, longitude: CENTER.lon, accuracy: 8 });
-  page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|502|basemap\.nationalmap\.gov|ERR_FAILED|ERR_TUNNEL/.test(m.text())) page.errors.push(m.text()); });
+  page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|502|basemap\.nationalmap\.gov|ERR_FAILED|tnmap\.tn\.gov|ERR_TUNNEL/.test(m.text())) page.errors.push(m.text()); });
   await page.goto(BASE + '/login'); await page.type('input[name=email]', email); await page.type('input[name=password]', PW);
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
   if (!firstTime) await page.evaluate((k, v) => localStorage.setItem(k, v), `canvass:view:${co.tenantId}`, JSON.stringify({ ...CENTER, zoom: 18 }));
@@ -174,7 +174,7 @@ check('signed out gets nothing', (await new Client().get('/api/canvass/doors?in=
 const junk = [null, [], 'x', { visits: 'x' }, { visits: [null, 5, {}] }, { visits: [{ id: v.id }] }, { visits: [{ ...v, id: crypto.randomUUID(), door: null }] }, { visits: [{ ...v, id: crypto.randomUUID(), position: { latitude: 'a' } }] }, { visits: [{ ...v, id: crypto.randomUUID(), note: 5, leftInfo: {}, followUpOn: [] }] }, { visits: [{ ...v, id: crypto.randomUUID(), outcome: 'constructor' }] }];
 const codes = []; for (const b of junk) codes.push((await J(rep, '/api/canvass/visits', b)).status);
 for (const b of [{ visit: {} }, { visit: { ...v, id: 'x' }, name: 'A' }, { visit: v, book: { kind: 'x' } }]) codes.push((await J(rep, '/api/canvass/lead', b)).status);
-for (const p of ['/api/canvass/doors', '/api/canvass/doors?in=a,b,c,d', '/api/canvass/homes?x=-1&y=2', '/api/canvass/homes', '/api/canvass/map/satellite/99/1/1', '/api/canvass/map/constructor/1/1/1', '/api/canvass/door/x', "/api/canvass/doors?in=-87,36,-86,37&zips=';DROP TABLE jobs"]) codes.push((await rep.get(p)).status);
+for (const p of ['/api/canvass/doors', '/api/canvass/doors?in=a,b,c,d', '/api/canvass/homes?x=-1&y=2', '/api/canvass/homes', '/api/canvass/map/state/99/1/1', '/api/canvass/map/constructor/1/1/1', '/api/canvass/door/x', "/api/canvass/doors?in=-87,36,-86,37&zips=';DROP TABLE jobs"]) codes.push((await rep.get(p)).status);
 check('junk never causes a server error', codes.every((c) => c < 500), codes);
 state.listDown = true;
 check('address list down: a clear message, not a crash', (await rep.get('/api/canvass/homes?x=17000&y=25700')).text.includes('house number list'));

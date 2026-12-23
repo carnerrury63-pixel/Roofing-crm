@@ -47,8 +47,8 @@ describe("map squares", () => {
       { z: 3, x: 0.5, y: 0 },
     ])
       expect(realTile(bad, 17)).toBe(false);
-    await expect(mapSquare(async () => new Response("<html>"), "satellite", tile)).rejects.toThrow(/no picture/);
-    const jpg = await mapSquare(async () => new Response(new Uint8Array([0xff, 0xd8, 1])), "satellite", tile);
+    await expect(mapSquare(async () => new Response("<html>"), "state", tile)).rejects.toThrow(/no picture/);
+    const jpg = await mapSquare(async () => new Response(new Uint8Array([0xff, 0xd8, 1])), "state", tile);
     expect(jpg.type).toBe("image/jpeg");
     let asked = "";
     const spy: Fetch = async (u) => ((asked = u), new Response(new Uint8Array([0xff, 0xd8, 1])));

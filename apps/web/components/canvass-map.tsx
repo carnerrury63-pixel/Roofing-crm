@@ -86,22 +86,23 @@ const say = (e: unknown) => (e instanceof Error ? e.message : "That didn't work.
 /** Ready-made squares, read by the phone itself. Quicker than going through our server, and costs us nothing. */
 const STRAIGHT = {
   photo: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+  state: "https://tnmap.tn.gov/arcgis/rest/services/BASEMAPS/IMAGERY_WEB_MERCATOR/MapServer/tile/{z}/{y}/{x}",
   street: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
 };
-let throughUs = false;
-const VIA_US = "canvass:squares-via-us";
-/** Whether reading them directly failed on this phone in the last day. */
-function viaUs(): boolean {
+type Squares = keyof typeof STRAIGHT;
+const throughUs = new Set<Squares>();
+/** Whether reading these directly failed on this phone in the last day. */
+function viaUs(l: Squares): boolean {
   try {
-    return throughUs || Date.now() - Number(localStorage.getItem(VIA_US) ?? 0) < 86_400_000;
+    return throughUs.has(l) || Date.now() - Number(localStorage.getItem(`canvass:via-us:${l}`) ?? 0) < 86_400_000;
   } catch {
-    return throughUs;
+    return throughUs.has(l);
   }
 }
-function goViaUs() {
-  throughUs = true;
+function goViaUs(l: Squares) {
+  throughUs.add(l);
   try {
-    localStorage.setItem(VIA_US, String(Date.now()));
+    localStorage.setItem(`canvass:via-us:${l}`, String(Date.now()));
   } catch {
     // Remembered until the page closes.
   }
@@ -137,7 +138,7 @@ export function CanvassMap({
   firstTerritories,
   people,
 }: {
-  me: { tenantId: string; userId: string; canManage: boolean };
+  me: { tenantId: string; userId: string; canManage: boolean; staff: boolean };
   today: string;
   /** Where the company last worked, or null for a new one. */
   start: { lon: number; lat: number } | null;
@@ -188,6 +189,17 @@ export function CanvassMap({
   useEffect(() => setQueued(queue.all()), [queue, stamp]);
   const refused = queued.filter((v) => v.refused);
   const waiting = queued.length - refused.length;
+
+  // How long this opening took, shown to platform staff only.
+  const [times, setTimes] = useState<Record<string, number>>({});
+  const mark = useCallback((what: string) => {
+    const at = performance.now() / 1000;
+    setTimes((t) => (what in t ? t : { ...t, [what]: at }));
+  }, []);
+  useEffect(() => {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (nav) setTimes((t) => ({ ...t, page: nav.responseEnd / 1000 }));
+  }, []);
 
   // ----- Loading what's on screen -------------------------------------------------------------------------------
   const loadDoors = useCallback(async () => {
@@ -241,6 +253,7 @@ export function CanvassMap({
           if (!res.ok) throw new Error();
           const body = (await res.json()) as { listed: boolean; homes: Home[] };
           homes.current.set(k, body.homes);
+          mark("numbers");
           asked.current.set(k, "ok");
           if (!body.listed) unlisted.current.add(k);
           redraw();
@@ -282,14 +295,13 @@ export function CanvassMap({
               : { lon: -96, lat: 38, zoom: 3.4 };
         // Nowhere to go back to: find the person. If they say no, they can search.
         if (!go && !last && !start) setLocate(true);
-        const ours = (l: Layer | "photo") => `${location.origin}/api/canvass/map/${l}/{z}/{x}/{y}`;
-        const squares = (l: Layer | "photo", size: number, deepest: number, from = 0) => ({
+        const ours = (l: Squares) => `${location.origin}/api/canvass/map/${l}/{z}/{x}/{y}`;
+        const squares = (l: Squares, deepest: number, attribution: string) => ({
           type: "raster" as const,
-          tiles: [l !== "satellite" && !viaUs() ? STRAIGHT[l] : ours(l)],
-          tileSize: size,
-          minzoom: from,
+          tiles: [viaUs(l) ? ours(l) : STRAIGHT[l]],
+          tileSize: 256,
           maxzoom: deepest,
-          attribution: l === "street" ? "Map: USGS" : "Photos: USGS, USDA",
+          attribution,
         });
         const m = new gl.Map({
           container: box.current,
@@ -301,14 +313,19 @@ export function CanvassMap({
           style: {
             version: 8,
             sources: {
-              photo: squares("photo", 256, 16),
-              satellite: squares("satellite", 512, 17, 16),
-              street: squares("street", 256, 16),
+              photo: squares("photo", 16, "Photos: USGS, USDA"),
+              // Only asked for over Tennessee, and only close enough to matter.
+              state: {
+                ...squares("state", 19, "TDOT Aerial Surveys"),
+                minzoom: 13,
+                bounds: [-90.32, 34.97, -81.64, 36.69] as [number, number, number, number],
+              },
+              street: squares("street", 16, "Map: USGS"),
             },
             layers: [
               { id: "back", type: "background", paint: { "background-color": "#1f2d45" } },
               { id: "photo", type: "raster", source: "photo" },
-              { id: "satellite", type: "raster", source: "satellite", minzoom: 16 },
+              { id: "state", type: "raster", source: "state", minzoom: 13 },
               { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
             ],
           },
@@ -323,6 +340,7 @@ export function CanvassMap({
         });
         // As soon as the map can hold layers. "load" would wait for every picture first, and house numbers matter more.
         m.once("style.load", () => {
+          mark("map");
           m.addSource("areas", { type: "geojson", data: EMPTY });
           m.addSource("draft", { type: "geojson", data: EMPTY });
           m.addSource("picked", { type: "geojson", data: EMPTY });
@@ -413,27 +431,31 @@ export function CanvassMap({
           } }); // prettier-ignore
           setReady(true);
         });
-        // Count what fails so a blank map says why. The sharp photos missing is fine: the others show under them.
+        // A blank map says why. The state's sharper photos missing is fine: the others show under them.
         const missed = { photo: 0, street: 0 };
         m.on("error", (e) => {
           const from = (e as { sourceId?: string }).sourceId;
-          if (from !== "photo" && from !== "street") return;
-          if (!viaUs()) {
-            // This phone or network can't read the squares directly: get them through our server from now on.
-            goViaUs();
-            for (const l of ["photo", "street"] as const) (m.getSource(l) as RasterTileSource).setTiles([ours(l)]);
+          if (from !== "photo" && from !== "street" && from !== "state") return;
+          // An answer, even "no picture here", means the phone can reach them. No answer at all: go through our server.
+          const answered = Number((e.error as { status?: number } | undefined)?.status) > 0;
+          if (!viaUs(from) && !answered) {
+            goViaUs(from);
+            (m.getSource(from) as RasterTileSource).setTiles([ours(from)]);
             return;
           }
+          if (from === "state") return;
           missed[from] += 1;
           if (missed[from] === 2) setPicturesDown(true);
         });
         // One that arrives means they're back.
         m.on("sourcedata", (e) => {
           const from = e.sourceId;
-          if ((from !== "photo" && from !== "street") || !e.tile || e.tile.state !== "loaded") return;
-          missed[from] = 0;
+          if ((from !== "photo" && from !== "street" && from !== "state") || e.tile?.state !== "loaded") return;
+          mark(from === "state" ? "sharp" : "photo");
+          if (from !== "state") missed[from] = 0;
           setPicturesDown(false);
         });
+        m.once("idle", () => mark("settled"));
         m.on("click", (e) => onTap.current(e));
         m.on("moveend", () => {
           const c = m.getCenter();
@@ -611,7 +633,7 @@ export function CanvassMap({
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    for (const id of ["photo", "satellite"])
+    for (const id of ["photo", "state"])
       m.setLayoutProperty(id, "visibility", layer === "satellite" ? "visible" : "none");
     m.setLayoutProperty("street", "visibility", layer === "street" ? "visible" : "none");
   }, [layer, ready]);
@@ -812,6 +834,25 @@ export function CanvassMap({
             The map couldn&apos;t start on this phone. Close the app, open it again, and check for a phone update.
             <small className="cv-why">Reason: {mapFailed}</small>
           </span>
+        </p>
+      )}
+      {me.staff && times.page !== undefined && (
+        <p className="cv-times">
+          {(
+            [
+              ["page", "Page"],
+              ["map", "Map"],
+              ["photo", "Photo"],
+              ["sharp", "Sharp"],
+              ["numbers", "Numbers"],
+              ["settled", "All done"],
+            ] as const
+          ).map(([k, label]) => (
+            <span key={k}>
+              {label} {times[k]?.toFixed(1) ?? "…"}
+            </span>
+          ))}
+          {throughUs.size > 0 && <span>Via us: {[...throughUs].join(", ")}</span>}
         </p>
       )}
       {picturesDown && mapFailed === null && (

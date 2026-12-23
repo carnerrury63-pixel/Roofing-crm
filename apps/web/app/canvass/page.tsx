@@ -39,7 +39,7 @@ export default async function CanvassPage({ searchParams }: { searchParams: Prom
   return (
     <CanvassFrame tab="map" branding={branding}>
       <CanvassMap
-        me={{ tenantId: user.tenantId, userId: user.userId, canManage }}
+        me={{ tenantId: user.tenantId, userId: user.userId, canManage, staff: user.isPlatformAdmin }}
         today={todayIn(data.tz ?? "America/Chicago")}
         start={data.start}
         go={data.go}

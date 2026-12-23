@@ -113,13 +113,11 @@ export function addressesBetween(fetcher: Fetch, w: number, s: number, e: number
 }
 
 /**
- * The sharpest square each map has; closer than this the app enlarges it. "photo" is ready-made squares: quick,
- * steady and nationwide, but soft up close. "satellite" is cut to order from the sharpest photos, only makes sense
- * close in, and is down now and then, so it's drawn over "photo" and never instead of it.
+ * Ready-made map squares, and the sharpest each has; closer than this the app enlarges it. "photo" covers the country
+ * but is soft up close. "state" is Tennessee's own aerial photos (TDOT, 1 foot to 6 inches), drawn over it. The USGS
+ * service that cuts photos to order isn't used here: on Dec 23 2026 single squares took 26 and over 50 seconds.
  */
-export const MAP_LAYERS = { photo: 16, satellite: 17, street: 16 } as const;
-/** Farther out than this, "satellite" isn't asked for. */
-export const SHARP_FROM = 16;
+export const MAP_LAYERS = { photo: 16, state: 19, street: 16 } as const;
 export type MapLayer = keyof typeof MAP_LAYERS;
 
 /** One square of the government aerial photo or street map. */
@@ -128,19 +126,12 @@ export async function mapSquare(
   layer: MapLayer,
   t: Tile,
 ): Promise<{ bytes: Uint8Array; type: string }> {
-  const url =
-    layer !== "satellite"
-      ? `https://basemap.nationalmap.gov/arcgis/rest/services/${layer === "street" ? "USGSTopo" : "USGSImageryOnly"}/MapServer/tile/${t.z}/${t.y}/${t.x}`
-      : `https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?${new URLSearchParams(
-          {
-            bbox: tileEdges(t).join(","),
-            bboxSR: "3857",
-            imageSR: "3857",
-            size: "512,512",
-            format: "jpg",
-            f: "image",
-          },
-        )}`;
+  const from = {
+    photo: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer",
+    state: "https://tnmap.tn.gov/arcgis/rest/services/BASEMAPS/IMAGERY_WEB_MERCATOR/MapServer",
+    street: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer",
+  }[layer];
+  const url = `${from}/tile/${t.z}/${t.y}/${t.x}`;
   const res = await get(fetcher, url, layer === "street" ? "The street map" : "The aerial photo service", 2);
   const bytes = new Uint8Array(await res.arrayBuffer());
   const type =

@@ -21,7 +21,7 @@ let asks = 0, straight = 0;
 page.on('request', (r) => {
   const u = r.url();
   if (/\/api\/canvass\/(map|homes)/.test(u)) asks++;
-  if (u.startsWith('https://basemap.nationalmap.gov')) { if (!DIRECT) return r.abort(); straight++; return setTimeout(() => r.respond({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*', 'cache-control': 'max-age=86400' }, body: plain }).catch(() => {}), 120); }
+  if (/^https:\/\/(basemap\.nationalmap|tnmap\.tn)\.gov/.test(u)) { if (!DIRECT) return r.abort(); straight++; return setTimeout(() => r.respond({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*', 'cache-control': 'max-age=86400' }, body: plain }).catch(() => {}), 120); }
   r.continue();
 });
 await page.goto(BASE + '/login'); await page.type('input[name=email]', co.users.sales[0].email); await page.type('input[name=password]', PW);

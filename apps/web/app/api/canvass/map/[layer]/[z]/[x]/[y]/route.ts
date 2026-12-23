@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MAP_LAYERS, mapSquare, realTile, SHARP_FROM, type MapLayer } from "@reroof/roof";
+import { MAP_LAYERS, mapSquare, realTile, type MapLayer } from "@reroof/roof";
 import { mapFetch, mayUseMap } from "@/lib/canvass";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<Param
   if (!(await mayUseMap())) return new NextResponse("Not found", { status: 404 });
   const { layer, z, x, y } = await params;
   const tile = { z: Number(z), x: Number(x), y: Number(y) };
-  if (
-    !Object.hasOwn(MAP_LAYERS, layer) ||
-    !realTile(tile, MAP_LAYERS[layer as MapLayer]) ||
-    (layer === "satellite" && tile.z < SHARP_FROM)
-  )
+  if (!Object.hasOwn(MAP_LAYERS, layer) || !realTile(tile, MAP_LAYERS[layer as MapLayer]))
     return new NextResponse("Bad request", { status: 400 });
   try {
     const { bytes, type } = await mapSquare(mapFetch, layer as MapLayer, tile);

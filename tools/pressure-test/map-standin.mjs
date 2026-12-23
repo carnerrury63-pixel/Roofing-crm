@@ -15,7 +15,8 @@ HOMES.push({ n: 300, street: 'DUPLEX WAY', x: cx, y: cy + 330, unit: 'A' }, { n:
 const tiles = new Map();
 async function picture(url) {
   if (tiles.has(url)) return tiles.get(url);
-  const [w, s, e, n] = (new URL(url).searchParams.get('bbox') ?? '').split(',').map(Number);
+  const [z, ty, tx] = url.split('/').slice(-3).map(Number), S = (2 * Math.PI * R) / 2 ** z, H = Math.PI * R;
+  const w = -H + tx * S, e = w + S, n = H - ty * S, s = n - S;
   const px = (x) => ((x - w) / (e - w)) * 512, py = (y) => ((n - y) / (n - s)) * 512, k = 512 / (e - w);
   const roads = [0, 1, 2, 3, 4].map((r) => `<rect x="0" width="512" y="${py(cy - 200 + r * 100) - 5 * k}" height="${10 * k}" fill="#8a8d90"/>`).join('');
   const roofs = k > 0.2 ? HOMES.map((h, i) => `<rect x="${px(h.x) - 8 * k}" y="${py(h.y) - 6 * k}" width="${16 * k}" height="${12 * k}" fill="${['#6b5b4b', '#4b4f57', '#7a4a3a', '#5b6b5b'][i % 4]}"/>`).join('') : '';
@@ -29,10 +30,10 @@ export const server = http.createServer(async (req, res) => {
   const q = url ? new URL(url) : null;
   const json = (v) => res.setHeader('Content-Type', 'application/json').end(JSON.stringify(v));
   // About how long the real services take: ready-made squares are quick, cut-to-order photos and address lists aren't.
-  if (state.slow) await new Promise((r) => setTimeout(r, url.includes('exportImage') ? 1500 : url.includes('Address_Points') ? 700 : 120));
-  if (state.allDown || (state.sharpDown && url.includes('exportImage'))) { res.statusCode = 500; return res.end(); }
+  if (state.slow) await new Promise((r) => setTimeout(r, url.includes('tnmap.tn.gov') ? 150 : url.includes('Address_Points') ? 500 : 120));
+  if (state.allDown || (state.sharpDown && url.includes('tnmap.tn.gov'))) { res.statusCode = 500; return res.end(); }
   if (url.includes('USGSImageryOnly')) return res.setHeader('Content-Type', 'image/jpeg').end(await sharp({ create: { width: 256, height: 256, channels: 3, background: '#4f6f8f' } }).jpeg().toBuffer());
-  if (url.includes('exportImage')) return res.setHeader('Content-Type', 'image/jpeg').end(await picture(url));
+  if (url.includes('tnmap.tn.gov')) return res.setHeader('Content-Type', 'image/jpeg').end(await picture(url));
   if (url.includes('USGSTopo')) return res.setHeader('Content-Type', 'image/jpeg').end(await sharp({ create: { width: 256, height: 256, channels: 3, background: '#e8e4d8' } }).jpeg().toBuffer());
   if (url.includes('Address_Points')) {
     if (state.listDown) { res.statusCode = 500; return res.end(); }

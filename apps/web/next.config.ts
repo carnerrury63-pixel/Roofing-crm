@@ -41,12 +41,12 @@ const config: NextConfig = {
     return [
       // Kept files set their own, stricter policy (and none on PDFs, whose viewer needs to be left alone).
       { source: "/((?!api/files/).*)", headers: securityHeaders },
-      // The PrimeCanvas map page also reads USGS map squares directly.
+      // The PrimeCanvas map page also reads USGS and Tennessee map squares directly.
       {
         source: "/canvass",
         headers: securityHeaders.map((h) =>
           h.key === "Content-Security-Policy"
-            ? { ...h, value: `${h.value}; connect-src 'self' https://basemap.nationalmap.gov` }
+            ? { ...h, value: `${h.value}; connect-src 'self' https://basemap.nationalmap.gov https://tnmap.tn.gov` }
             : h,
         ),
       },
