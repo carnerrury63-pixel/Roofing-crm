@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { currentAgreement, documentTemplate } from "@reroof/db";
+import { currentAgreement, documentTemplate, signatureRecords } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 import { PrintButton } from "@/components/print-button";
 import { SignaturePad } from "@/components/signature-pad";
+import { SignatureLines } from "@/components/signature-lines";
+import { linesFor } from "@/lib/signature-print";
 import { mayOpenJob, UUID } from "@/lib/jobs";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
@@ -33,7 +35,12 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
       (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
     const agreement = await currentAgreement(tx, id);
     const contract = agreement?.contractTemplateId ? await documentTemplate(tx, agreement.contractTemplateId) : null;
-    return { agreement, tz, contractPages: contract?.kind === "pdf" ? (contract.pdfPages ?? 1) : null };
+    return {
+      agreement,
+      tz,
+      records: agreement ? await signatureRecords(tx, "agreement", agreement.id) : [],
+      contractPages: contract?.kind === "pdf" ? (contract.pdfPages ?? 1) : null,
+    };
   });
   if (data === null) notFound();
   const a = data.agreement;
@@ -148,6 +155,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
             <p>
               <strong>{a.signedName}</strong>, signed {when(a.signedAt, data.tz)}
             </p>
+            <SignatureLines lines={linesFor(data.records, "homeowner", data.tz)} />
           </div>
         ) : (
           <SignaturePad

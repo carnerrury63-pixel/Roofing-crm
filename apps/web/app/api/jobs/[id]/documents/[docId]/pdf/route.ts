@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
-import { documentTemplatePdf, jobDocument, jobDocumentSignature } from "@reroof/db";
+import { documentTemplatePdf, jobDocument, jobDocumentSignature, signatureRecords } from "@reroof/db";
+import { auditBlocks, linesFor } from "@/lib/signature-print";
 import { mayOpenJob, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision } from "@/lib/server";
 import { signedDocumentPdf } from "@/lib/signed-pdf";
@@ -31,6 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       original: d.kind === "pdf" ? await documentTemplatePdf(tx, d.templateId) : null,
       home: await jobDocumentSignature(tx, d.id, "homeowner"),
       company: d.companySigns ? await jobDocumentSignature(tx, d.id, "company") : null,
+      records: await signatureRecords(tx, "document", d.id),
     };
   });
   if (data === null || data.meta === null) return new NextResponse("Not found", { status: 404 });
@@ -49,6 +51,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         name: d.homeownerSignedName ?? "",
         at: d.homeownerSignedAt ? stamp(d.homeownerSignedAt, tz) : "",
         png: data.home ? new Uint8Array(data.home) : null,
+        ...(linesFor(data.records, "homeowner", tz) ? { detail: linesFor(data.records, "homeowner", tz) } : {}),
       },
       ...(d.companySigns
         ? [
@@ -57,10 +60,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
               name: d.companySignedName ?? "",
               at: d.companySignedAt ? stamp(d.companySignedAt, tz) : "",
               png: data.company ? new Uint8Array(data.company) : null,
+              ...(linesFor(data.records, "company", tz) ? { detail: linesFor(data.records, "company", tz) } : {}),
             },
           ]
         : []),
     ],
+    audit: auditBlocks(data.records, tz),
     footer: `${d.title} - ${meta.company_name} - document ${d.id.slice(0, 8)}${d.voidedAt ? " - VOIDED" : ""}`,
   });
   const name = `${d.title} - ${d.homeownerName}`.replace(/[^\w.\- ]/g, "_").slice(0, 100);

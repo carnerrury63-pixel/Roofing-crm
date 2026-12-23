@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
-import { documentTemplate, jobDocument } from "@reroof/db";
+import { documentTemplate, jobDocument, signatureRecords } from "@reroof/db";
 import { SignaturePad } from "@/components/signature-pad";
+import { SignatureLines } from "@/components/signature-lines";
+import { linesFor } from "@/lib/signature-print";
 import { mayOpenJob, UUID } from "@/lib/jobs";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
 
@@ -20,10 +22,15 @@ export default async function JobDocumentPage({ params }: { params: Promise<{ id
     if (!d || d.jobId !== id) return null;
     const tz =
       (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
-    return { d, tz, template: d.kind === "pdf" ? await documentTemplate(tx, d.templateId) : null };
+    return {
+      d,
+      tz,
+      records: await signatureRecords(tx, "document", d.id),
+      template: d.kind === "pdf" ? await documentTemplate(tx, d.templateId) : null,
+    };
   });
   if (data === null) notFound();
-  const { d, tz, template } = data;
+  const { d, tz, template, records } = data;
   const branding = await tenantBranding(user.tenantId);
   const when = (x: Date) =>
     new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: tz }).format(x);
@@ -72,6 +79,7 @@ export default async function JobDocumentPage({ params }: { params: Promise<{ id
             <p>
               <strong>{d.homeownerSignedName}</strong>, signed {when(d.homeownerSignedAt)}
             </p>
+            <SignatureLines lines={linesFor(records, "homeowner", tz)} />
           </div>
         ) : canSign ? (
           <SignaturePad
@@ -97,6 +105,7 @@ export default async function JobDocumentPage({ params }: { params: Promise<{ id
                 <p>
                   <strong>{d.companySignedName}</strong>, signed {when(d.companySignedAt)}
                 </p>
+                <SignatureLines lines={linesFor(records, "company", tz)} />
               </div>
             ) : canSign ? (
               <SignaturePad

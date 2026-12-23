@@ -1,4 +1,12 @@
-import { agreementById, agreementSignature, currentAgreement, documentTemplatePdf, type TenantTx } from "@reroof/db";
+import {
+  agreementById,
+  agreementSignature,
+  currentAgreement,
+  documentTemplatePdf,
+  signatureRecords,
+  type TenantTx,
+} from "@reroof/db";
+import { auditBlocks, linesFor } from "./signature-print";
 import { formatDollars } from "@reroof/workflow";
 import { signedDocumentPdf } from "./signed-pdf";
 
@@ -13,6 +21,7 @@ export async function agreementPdf(
   const tz =
     (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
   const sig = await agreementSignature(tx, a.id);
+  const records = await signatureRecords(tx, "agreement", a.id);
   const contract = a.contractTemplateId ? await documentTemplatePdf(tx, a.contractTemplateId) : null;
   const at = a.signedAt
     ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: tz }).format(a.signedAt)
@@ -43,7 +52,16 @@ export async function agreementPdf(
     ],
     body: `Terms\n\n${a.terms}`,
     original: contract ? new Uint8Array(contract.bytes) : null,
-    signatures: [{ role: "Homeowner", name: a.signedName ?? "", at, png: sig ? new Uint8Array(sig) : null }],
+    signatures: [
+      {
+        role: "Homeowner",
+        name: a.signedName ?? "",
+        at,
+        png: sig ? new Uint8Array(sig) : null,
+        ...(linesFor(records, "homeowner", tz) ? { detail: linesFor(records, "homeowner", tz) } : {}),
+      },
+    ],
+    audit: auditBlocks(records, tz),
     footer: `Roofing agreement ${a.number} - ${a.company.name} - ${a.homeownerName}${a.voidedAt ? " - VOIDED" : ""}`,
   });
   return {

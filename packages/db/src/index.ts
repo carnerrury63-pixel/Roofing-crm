@@ -536,3 +536,13 @@ export {
   unlockToken,
 } from "./mail.js";
 export type { Attachment, Mailbox, MailProvider, SendableEmail } from "./mail.js";
+export {
+  contentFingerprint,
+  deviceName,
+  ESIGN_CONSENT_TEXT,
+  ESIGN_CONSENT_VERSION,
+  recordSignature,
+  signatureLines,
+  signatureRecords,
+} from "./signature-records.js";
+export type { SignatureEvidence, SignatureRecord, SignatureSubject, SignerRole } from "./signature-records.js";

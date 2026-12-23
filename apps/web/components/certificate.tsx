@@ -1,3 +1,4 @@
+import { SignatureLines } from "@/components/signature-lines";
 import type { Certificate } from "@reroof/db";
 import { formatDollars } from "@reroof/workflow";
 
@@ -14,12 +15,15 @@ export function CertificateDoc({
   logoUrl,
   homeownerSlot,
   repSlot,
+  lines,
 }: {
   cert: Certificate;
   company: { name: string; phone: string; licenses: string };
   logoUrl: string | null;
   homeownerSlot?: React.ReactNode;
   repSlot?: React.ReactNode;
+  /** Small lines under each signature: when, where and from what device. */
+  lines?: { homeowner?: string[] | undefined; rep?: string[] | undefined };
 }) {
   const sig = (who: "homeowner" | "rep") => `/api/coc/${cert.token}/signature?who=${who}`;
   return (
@@ -70,6 +74,7 @@ export function CertificateDoc({
               <img src={sig("homeowner")} alt={`Signature of ${cert.homeownerSigned.name}`} />
               <span className="coc-line">{cert.homeownerSigned.name}</span>
               <span className="coc-sub">Insured · signed {longDate(cert.homeownerSigned.on)}</span>
+              <SignatureLines lines={lines?.homeowner} />
             </>
           ) : (
             (homeownerSlot ?? (
@@ -91,6 +96,7 @@ export function CertificateDoc({
               <span className="coc-sub">
                 {company.name} · signed {longDate(cert.repSigned.on)}
               </span>
+              <SignatureLines lines={lines?.rep} />
             </>
           ) : (
             (repSlot ?? (
