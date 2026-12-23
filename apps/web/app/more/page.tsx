@@ -107,6 +107,11 @@ export default async function MorePage() {
             <a href="/settings/carriers">Insurance carriers</a>
           </li>
         )}
+        {can(user.role, "settings.manage") && (
+          <li>
+            <a href="/settings/integrations">Integrations</a>
+          </li>
+        )}
         {can(user.role, "settings.manage") && !SINGLE_COMPANY_SITE && (
           <li>
             <a href="/settings/billing">Billing</a>
