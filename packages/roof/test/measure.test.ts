@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { measureRoof } from "../src/index.js";
-import { crossGable, flat, gable, hip, houseAndGarage, mixedHouse, scan, type Shape } from "./shapes.js";
+import { crossGable, flat, gable, hip, houseAndGarage, mixedHouse, twoRidges, scan, type Shape } from "./shapes.js";
 
 /** These check the arithmetic on invented roofs. They are not evidence of accuracy on real houses. */
 const SHAPES: Shape[] = [
@@ -68,6 +68,18 @@ it("doesn't invent a valley where a lower garage meets the house", () => {
     for (const f of garage) expect(Math.abs(f.areaSqFt / 379 - 1)).toBeLessThan(0.05);
     expect(Math.abs(r.lengthsFt.valley - shape.truth.valley)).toBeLessThan(6);
     expect(Math.abs(r.lengthsFt.hip - shape.truth.hip)).toBeLessThan(6);
+  }
+});
+
+it("counts both ridges when they don't line up, instead of calling one an eave", () => {
+  for (const apart of [0.8, 1.5, 2]) {
+    for (const density of [5, 9]) {
+      const shape = twoRidges(apart);
+      const r = measure(shape, density, 2)!;
+      expect(Math.abs(r.lengthsFt.ridge - shape.truth.ridge), `${apart} m at ${density}`).toBeLessThan(5);
+      expect(Math.abs(r.lengthsFt.eave - shape.truth.eave)).toBeLessThan(9);
+      expect(Math.abs(r.areaSqFt / shape.truth.area - 1)).toBeLessThan(0.03);
+    }
   }
 });
 

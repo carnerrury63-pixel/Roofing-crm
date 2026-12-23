@@ -386,11 +386,13 @@ export type { AdminCarrier, CarrierFields, CarrierReport, LinkCheck } from "./ca
 export { CLAIM_DOCS, claimRecipients, draftClaimEmail, queueClaimEmail } from "./claim-mail.js";
 export type { ClaimDoc, ClaimRecipient } from "./claim-mail.js";
 export {
+  askForPin,
   failRoofScan,
   finishRoofScan,
   getRoofScan,
   latestRoofScan,
   pickRoof,
+  placeRoofPin,
   ROOF_SCANS_PER_DAY,
   roofScanPhoto,
   roofScanToForm,

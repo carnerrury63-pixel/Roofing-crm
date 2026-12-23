@@ -10,13 +10,18 @@ import {
   type Scan,
   type Survey,
 } from "./sources.js";
+import { moved, type LonLat } from "./geo.js";
 import type { FoundBuilding, PointCloud } from "./types.js";
 
 /** Bump when the measuring changes, so old results can be told from new ones. */
-export const ENGINE_VERSION = "0.2";
+export const ENGINE_VERSION = "0.3";
 
 /** How far around the address to look, meters. Addresses are often placed at the street, not the house. */
 const LOOK = 75;
+/** Around a pin on the house itself, less is needed. */
+const PIN_LOOK = 45;
+/** The photo a person drops the pin on reaches farther, in case the address landed well down the street. */
+export const PIN_PHOTO = 110;
 
 export type ScanReport = {
   engine: string;
@@ -57,18 +62,43 @@ function density(cloud: PointCloud): number {
   return n / 6400;
 }
 
-/** Address in, measured roofs out. Throws RoofDataError with a plain-words reason when it can't. */
-export async function scanProperty(
+type Options = { fetcher?: Fetch };
+const fetcherFrom = (o: Options): Fetch => o.fetcher ?? ((url, init) => fetch(url, init));
+
+/** Where the address lookup lands, with a photo to pick the house on. */
+export async function locateProperty(
   address: string,
-  options: { fetcher?: Fetch } = {},
-): Promise<{ report: ScanReport; photo: Uint8Array | null }> {
-  const started = Date.now();
-  const fetcher: Fetch = options.fetcher ?? ((url, init) => fetch(url, init));
+  options: Options = {},
+): Promise<LonLat & { matched: string; photo: Uint8Array | null; photoRadius: number }> {
+  const fetcher = fetcherFrom(options);
   const at = await findAddress(fetcher, address);
+  return { ...at, photo: await aerialPhoto(fetcher, at, PIN_PHOTO, 1600), photoRadius: PIN_PHOTO };
+}
+
+type Measured = { report: ScanReport; photo: Uint8Array | null };
+
+/** Measures the one roof under a pin, given in meters east and north of the address spot. */
+export async function measurePinned(
+  at: LonLat & { matched: string },
+  pin: { x: number; y: number },
+  options: Options = {},
+): Promise<Measured> {
+  return measureAround({ ...moved(at, pin.x, pin.y), matched: at.matched }, true, fetcherFrom(options));
+}
+
+/** Address in, every roof near it out. Throws RoofDataError with a plain-words reason when it can't. */
+export async function scanProperty(address: string, options: Options = {}): Promise<Measured> {
+  const fetcher = fetcherFrom(options);
+  return measureAround(await findAddress(fetcher, address), false, fetcher);
+}
+
+async function measureAround(at: LonLat & { matched: string }, pinned: boolean, fetcher: Fetch): Promise<Measured> {
+  const started = Date.now();
+  const look = pinned ? PIN_LOOK : LOOK;
   const [surveys, official, photo] = await Promise.all([
     surveysAt(fetcher, at),
     groundHeight(fetcher, at),
-    aerialPhoto(fetcher, at, LOOK),
+    aerialPhoto(fetcher, at, look),
   ]);
   if (surveys.length === 0) throw new RoofDataError("No free government laser scan covers this address yet.");
 
@@ -77,7 +107,7 @@ export async function scanProperty(
   let problem: unknown = null;
   for (const survey of surveys.slice(0, 3)) {
     try {
-      const scan = await readScan(fetcher, survey, at, LOOK);
+      const scan = await readScan(fetcher, survey, at, look);
       const d = density(scan.cloud);
       if (d > 0.5 && (best === null || d > best.density * 1.5)) best = { survey, scan, density: d };
       if (best !== null && best.density >= 6) break;
@@ -104,8 +134,15 @@ export async function scanProperty(
   }
   if (unit === "feet") for (let i = 0; i < cloud.z.length; i++) cloud.z[i]! *= 0.3048;
 
-  const buildings = findRoofs(cloud);
-  if (buildings.length === 0) throw new RoofDataError("No roof showed up in the laser scan near this address.");
+  // A pin can land a little off the roof; more than a few steps off is a different building or none.
+  const buildings = findRoofs(cloud, pinned ? { within: 6, most: 1 } : {});
+  if (buildings.length === 0) {
+    throw new RoofDataError(
+      pinned
+        ? "No roof showed up where the pin is. Tap the middle of the roof and try again."
+        : "No roof showed up in the laser scan near this address.",
+    );
+  }
   const year = flown?.getUTCFullYear() ?? best.survey.year;
   for (const b of buildings) {
     b.roof.flags.push(
@@ -127,7 +164,7 @@ export async function scanProperty(
       pointsUsed: cloud.x.length,
       megabytes: Math.round((bytes / 1e6) * 10) / 10,
       seconds: Math.round((Date.now() - started) / 100) / 10,
-      photoRadius: LOOK,
+      photoRadius: look,
       buildings,
     },
     photo,

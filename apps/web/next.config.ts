@@ -26,6 +26,7 @@ const config: NextConfig = {
       "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-{500,600}-normal.woff",
     ],
     "/api/jobs/[id]/roof-scan": ["../../node_modules/laz-perf/lib/node/*"],
+    "/api/jobs/[id]/roof-scan/[scanId]/pin": ["../../node_modules/laz-perf/lib/node/*"],
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

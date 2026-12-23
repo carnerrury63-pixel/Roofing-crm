@@ -160,13 +160,17 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
     return [...map.values()];
   };
   /** Where two surfaces cross: distance of a spot from that line, and the line itself. */
-  const crossing = (i: number, j: number) => {
+  const crossing = (i: number, j: number, shift = 0) => {
     const [P, Q] = [planes[i]!, planes[j]!];
     const d = { a: P.a - Q.a, b: P.b - Q.b, c: P.c - Q.c };
     const g = Math.hypot(d.a, d.b);
     return g < 0.06
       ? null
-      : { steep: g, signed: (x: number, y: number) => (d.a * x + d.b * y + d.c) / g, n: [d.a / g, d.b / g] as XY };
+      : {
+          steep: g,
+          signed: (x: number, y: number) => (d.a * x + d.b * y + d.c) / g - shift,
+          n: [d.a / g, d.b / g] as XY,
+        };
   };
 
   const spacing = 1 / Math.sqrt(outline.density);
@@ -186,10 +190,11 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   /** Whether a surface was really seen this close to a cell. */
   const seenNear = (c: number, k: number) => sure[k]!.within(cx(c), cy(c), 0.35 + 1.8 * spacing).length > 0;
   /** Whether a laser point next to a cell could lie on surface k. */
-  const fits = (c: number, k: number, steep: number) => {
+  const fits = (c: number, k: number, steep: number, shift: number) => {
     for (let n = 0; n < 3; n++) {
       const q = closest[c * 3 + n]!;
-      if (q >= 0 && Math.abs(pz[q]! - zAt(planes[k]!, px[q]!, py[q]!)) < 0.1 + 0.6 * steep * spacing) return true;
+      if (q >= 0 && Math.abs(pz[q]! - zAt(planes[k]!, px[q]!, py[q]!)) < 0.1 + steep * (0.6 * spacing + shift))
+        return true;
     }
     return false;
   };
@@ -202,7 +207,8 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
       if (!outward) continue;
       const [i, j] = [Math.floor(key / 1000), key % 1000];
       const m = i === k ? j : j === k ? i : -1;
-      if (m < 0 || m === except) continue;
+      // Only a ridge right here says anything. Another wing's ridge can sit at a different height.
+      if (m < 0 || m === except || sure[m]!.within(cx(c), cy(c), 0.8 + 1.8 * spacing).length === 0) continue;
       if (zAt(planes[k]!, cx(c), cy(c)) > zAt(planes[m]!, cx(c), cy(c)) + 0.02) return true;
     }
     return false;
@@ -210,15 +216,61 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   // Surfaces that share an edge follow their crossing line for most of it. A lower roof running into
   // a wall can cross it in one spot, which is not a valley.
   const apart = new Set<number>();
+  /** How far a real border runs beside its crossing line, when one side of a ridge sits a few inches off. */
+  const beside = new Map<number, number>();
+  const snap = new Set<number>();
+  /** Whether laser points between the crossing line and the border really belong to the surface painted there. */
+  const between = (i: number, j: number, mid: number) => {
+    const line = crossing(i, j);
+    if (line === null) return true;
+    let against = 0;
+    let agree = 0;
+    pl.forEach((l, q) => {
+      if (l !== i && l !== j) return;
+      const v = line.signed(px[q]!, py[q]!);
+      if (mid > 0 ? v < 0.1 || v > mid : v > -0.1 || v < mid) return;
+      // Far along the line the surfaces may belong to other neighbors; only what's near this border counts.
+      if (!nearBorder(i, j, px[q]!, py[q]!)) return;
+      const other = l === i ? j : i;
+      if (Math.abs(pz[q]! - zAt(planes[other]!, px[q]!, py[q]!)) > 0.15) against++;
+      else agree++;
+    });
+    const expected = outline.density * Math.abs(mid) * borderLength(i, j);
+    return against > 0.35 * expected && against > agree;
+  };
+  const borders = new Map(
+    pairs().map((p) => [p.i * 1000 + p.j, new PointIndex(p.border.map(cx), p.border.map(cy), 1)]),
+  );
+  const lengths = new Map(pairs().map((p) => [p.i * 1000 + p.j, p.border.length * CELL]));
+  const nearBorder = (i: number, j: number, x: number, y: number) =>
+    (borders.get(i * 1000 + j)?.within(x, y, 1.3).length ?? 0) > 0;
+  const borderLength = (i: number, j: number) => lengths.get(i * 1000 + j) ?? 0;
   for (const { i, j, border } of pairs()) {
     const line = crossing(i, j);
     const close = 0.25 + 0.6 * spacing;
-    const along = line === null ? 0 : border.filter((c) => Math.abs(line.signed(cx(c), cy(c))) < close).length;
-    if (along < 0.5 * border.length) apart.add(i * 1000 + j);
+    const off = line === null ? [] : border.map((c) => line.signed(cx(c), cy(c)));
+    if (line === null || off.filter((v) => Math.abs(v) < close).length >= 0.5 * off.length) {
+      if (line === null) apart.add(i * 1000 + j);
+      const mid = [...off].sort((p, q) => p - q)[Math.floor(off.length / 2)] ?? 0;
+      if (Math.abs(mid) > 0.2) beside.set(i * 1000 + j, mid);
+      continue;
+    }
+    const mid = [...off].sort((p, q) => p - q)[Math.floor(off.length / 2)] ?? 0;
+    const steady = off.filter((v) => Math.abs(v - mid) < close).length >= 0.6 * off.length;
+    // Points missing beside a ridge drag the border off it. With nothing in between to say otherwise,
+    // the ridge is where the two surfaces meet.
+    if (steady && Math.abs(mid) < 1.2 && !between(i, j, mid)) {
+      snap.add(i * 1000 + j);
+      continue;
+    }
+    // Running evenly beside the line with under half a meter between the two heights: still one ridge.
+    if (steady && Math.abs(mid) * line.steep < 0.45) beside.set(i * 1000 + j, mid);
+    else apart.add(i * 1000 + j);
   }
   for (let round = 0; round < 3; round++) {
     for (const { i, j, border } of pairs()) {
-      const line = crossing(i, j);
+      const shift = beside.get(i * 1000 + j) ?? 0;
+      const line = crossing(i, j, shift);
       if (line === null || border.length < 4 || apart.has(i * 1000 + j)) continue;
       const off = border.map((c) => Math.abs(line.signed(cx(c), cy(c)))).sort((p, q) => p - q);
       if (off[Math.floor(off.length / 2)]! > 0.9) continue;
@@ -252,7 +304,8 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
         const other = to === i ? j : i;
         if (pastRidge(c, to, other) && !pastRidge(c, other, to)) to = other;
         // Past the end of the line the two surfaces no longer meet; the points there say so.
-        if (to !== l && !(fits(c, to, line.steep) && seenNear(c, to))) continue;
+        if (to !== l && !snap.has(i * 1000 + j) && !(fits(c, to, line.steep, Math.abs(shift)) && seenNear(c, to)))
+          continue;
         label[c] = to;
       }
     }
@@ -300,7 +353,7 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   };
 
   for (const { i, j, border } of pairs()) {
-    const line = crossing(i, j);
+    const line = crossing(i, j, beside.get(i * 1000 + j) ?? 0);
     const outward = convex.get(i * 1000 + j);
     const joined = new Set<number>();
     if (line !== null && outward !== undefined) {

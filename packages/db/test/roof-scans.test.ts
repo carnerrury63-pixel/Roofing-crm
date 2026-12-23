@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ScanReport } from "@reroof/roof";
 import { freshDatabase, twoTenants } from "../../../test-support/db.js";
 import {
+  askForPin,
   createLead,
   currentMeasurement,
   failRoofScan,
@@ -10,6 +11,7 @@ import {
   latestRoofScan,
   parseMeasurementForm,
   pickRoof,
+  placeRoofPin,
   roofScanPhoto,
   roofScanToForm,
   startRoofScan,
@@ -128,6 +130,34 @@ describe("automatic roof measurements", () => {
     );
     expect((await db.withTenant(a.tenantId, (tx) => getRoofScan(tx, jobId, again.id)))?.status).toBe("failed");
     expect((await start(a, jobId)).ok).toBe(true);
+  });
+
+  it("waits for the pin, starts once for two taps, and lets the pin move after a miss", async () => {
+    const { jobId } = await newJob(a.tenantId);
+    const s = await start(a, jobId);
+    const spot = { lon: -86.9, lat: 36, matched: "1 TEST ST", photoRadius: 110 };
+    await db.withTenant(a.tenantId, (tx) => askForPin(tx, { id: s.id, ...spot, photo: new Uint8Array([1]) }));
+    expect(await db.withTenant(a.tenantId, (tx) => latestRoofScan(tx, jobId))).toMatchObject({
+      status: "pin",
+      located: spot,
+      pin: null,
+    });
+    const tap = (t: typeof a, x = 12.5) =>
+      db.withTenant(t.tenantId, (tx) => placeRoofPin(tx, { jobId, scanId: s.id, x, y: -40, actorUserId: t.ownerId }));
+    expect(await tap(b)).toBeNull();
+    expect(await tap(a, 500)).toBeNull();
+    const taps = await Promise.all([tap(a), tap(a)]);
+    expect(taps.filter((t) => t !== null)).toHaveLength(1);
+    await db.withTenant(a.tenantId, (tx) => failRoofScan(tx, { id: s.id, problem: "No roof there." }));
+    expect(await tap(a, 20)).toMatchObject({ lon: -86.9, lat: 36 });
+    await db.withTenant(a.tenantId, (tx) => finishRoofScan(tx, { id: s.id, report: REPORT, photo: null }));
+    expect(await db.withTenant(a.tenantId, (tx) => latestRoofScan(tx, jobId))).toMatchObject({
+      status: "done",
+      pin: { x: 20, y: -40 },
+      problem: null,
+      hasPhoto: true,
+    });
+    expect(await tap(a)).toBeNull();
   });
 
   it("never shows one company another's scans, photos or jobs", async () => {

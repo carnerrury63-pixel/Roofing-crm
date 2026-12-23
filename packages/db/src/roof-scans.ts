@@ -9,12 +9,16 @@ export const ROOF_SCANS_PER_DAY = 100;
 
 export type RoofScan = {
   id: string;
-  status: "working" | "done" | "failed";
+  /** "pin" waits for a person to tap the house on the photo. */
+  status: "working" | "pin" | "done" | "failed";
   problem: string | null;
   address: string;
   report: ScanReport | null;
   hasPhoto: boolean;
   picked: number | null;
+  /** Set once the address was found. */
+  located: { lon: number; lat: number; matched: string; photoRadius: number } | null;
+  pin: { x: number; y: number } | null;
   createdAt: Date;
   createdByName: string | null;
 };
@@ -34,7 +38,7 @@ export async function startRoofScan(tx: TenantTx, input: { jobId: string; actorU
     return { ok: false, reason: "address" };
   }
   const busy = await tx.one(
-    `SELECT 1 FROM roof_scans WHERE job_id = $1 AND status = 'working' AND created_at > now() - interval '${GAVE_UP_AFTER}'`,
+    `SELECT 1 FROM roof_scans WHERE job_id = $1 AND status = 'working' AND coalesce(working_since, created_at) > now() - interval '${GAVE_UP_AFTER}'`,
     [input.jobId],
   );
   if (busy !== null) return { ok: false, reason: "busy" };
@@ -51,12 +55,44 @@ export async function startRoofScan(tx: TenantTx, input: { jobId: string; actorU
   return { ok: true, id: row.id, address };
 }
 
+/** The address was found: show the photo and wait for the pin. */
+export async function askForPin(
+  tx: TenantTx,
+  input: { id: string; lon: number; lat: number; matched: string; photo: Uint8Array; photoRadius: number },
+): Promise<void> {
+  await tx.query(
+    `UPDATE roof_scans SET status = 'pin', lon = $2, lat = $3, matched_address = $4, photo = $5, photo_radius = $6
+      WHERE id = $1 AND status = 'working'`,
+    [input.id, input.lon, input.lat, input.matched.slice(0, 300), Buffer.from(input.photo), input.photoRadius],
+  );
+}
+
+/**
+ * A person tapped the house: measuring starts. Also allowed after a failed try, to move the pin.
+ * Returns null if it's already measuring or done, so two taps start one run.
+ */
+export async function placeRoofPin(
+  tx: TenantTx,
+  input: { jobId: string; scanId: string; x: number; y: number; actorUserId: string },
+): Promise<{ lon: number; lat: number; matched: string } | null> {
+  const row = await tx.one<{ lon: number; lat: number; matched: string }>(
+    `UPDATE roof_scans SET status = 'working', pin_x = $3, pin_y = $4, pinned_by = $5, working_since = now(),
+            problem = NULL, finished_at = NULL
+      WHERE job_id = $1 AND id = $2 AND lon IS NOT NULL
+        AND abs($3::real) <= photo_radius AND abs($4::real) <= photo_radius
+        AND (status IN ('pin', 'failed') OR (status = 'working' AND working_since <= now() - interval '${GAVE_UP_AFTER}'))
+      RETURNING lon, lat, coalesce(matched_address, address) AS matched`,
+    [input.jobId, input.scanId, input.x, input.y, input.actorUserId],
+  );
+  return row;
+}
+
 export async function finishRoofScan(
   tx: TenantTx,
   input: { id: string; report: ScanReport; photo: Uint8Array | null },
 ): Promise<void> {
   await tx.query(
-    `UPDATE roof_scans SET status = 'done', report = $2, photo = $3, finished_at = now()
+    `UPDATE roof_scans SET status = 'done', report = $2, photo = coalesce($3, photo), finished_at = now()
       WHERE id = $1 AND status = 'working'`,
     [input.id, JSON.stringify(input.report), input.photo ? Buffer.from(input.photo) : null],
   );
@@ -77,14 +113,21 @@ type Row = {
   report: ScanReport | null;
   has_photo: boolean;
   picked: number | null;
+  lon: number | null;
+  lat: number | null;
+  matched_address: string | null;
+  photo_radius: number | null;
+  pin_x: number | null;
+  pin_y: number | null;
   created_at: Date;
   created_by_name: string | null;
   stale: boolean;
 };
 
 const SELECT = `SELECT s.id, s.status, s.problem, s.address, s.report, s.photo IS NOT NULL AS has_photo, s.picked,
+        s.lon, s.lat, s.matched_address, s.photo_radius, s.pin_x, s.pin_y,
         s.created_at, u.name AS created_by_name,
-        s.status = 'working' AND s.created_at <= now() - interval '${GAVE_UP_AFTER}' AS stale
+        s.status = 'working' AND coalesce(s.working_since, s.created_at) <= now() - interval '${GAVE_UP_AFTER}' AS stale
    FROM roof_scans s LEFT JOIN users u ON u.id = s.created_by`;
 
 function toScan(r: Row): RoofScan {
@@ -96,6 +139,11 @@ function toScan(r: Row): RoofScan {
     report: r.report,
     hasPhoto: r.has_photo,
     picked: r.picked,
+    located:
+      r.lon !== null && r.lat !== null && r.photo_radius !== null
+        ? { lon: r.lon, lat: r.lat, matched: r.matched_address ?? r.address, photoRadius: r.photo_radius }
+        : null,
+    pin: r.pin_x !== null && r.pin_y !== null ? { x: r.pin_x, y: r.pin_y } : null,
     createdAt: r.created_at,
     createdByName: r.created_by_name,
   };
