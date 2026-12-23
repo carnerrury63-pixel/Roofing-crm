@@ -64,7 +64,7 @@ export default async function MorePage() {
         )}
         {can(user.role, "schedule.manage") && (
           <li>
-            <a href="/calendar">Install calendar</a>
+            <a href="/calendar">{user.division === "restoration" ? "Calendar" : "Install calendar"}</a>
           </li>
         )}
         {can(user.role, "crew.manage") && (
@@ -87,7 +87,7 @@ export default async function MorePage() {
             <a href="/onboarding">Company setup checklist</a>
           </li>
         )}
-        {can(user.role, "settings.manage") && (
+        {can(user.role, "settings.manage") && user.division !== "restoration" && (
           <li>
             <a href="/settings/pricing">Pricing</a>
           </li>
@@ -125,6 +125,11 @@ export default async function MorePage() {
         {can(user.role, "settings.manage") && !SINGLE_COMPANY_SITE && (
           <li>
             <a href="/settings/billing">Billing</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && user.division === "restoration" && (
+          <li>
+            <a href="/settings/restoration-prices">Restoration prices</a>
           </li>
         )}
         {can(user.role, "settings.manage") && user.division === "restoration" && (

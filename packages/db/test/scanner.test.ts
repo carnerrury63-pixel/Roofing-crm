@@ -41,6 +41,8 @@ const R2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const rest = { division: "restoration" as const };
 
 beforeAll(async () => {
+  // The scanner belongs to Restoration, which is only on where a server turns it on (Generations).
+  process.env.RESTORATION_ENABLED = "on";
   ({ db, drop } = await freshDatabase());
   ({ a, b } = await twoTenants(db));
   await enableDivision(db, { tenantId: a.tenantId, division: "restoration" });
@@ -49,7 +51,10 @@ beforeAll(async () => {
   roofJob = (await db.withTenant(a.tenantId, (tx) => createLead(tx, lead("Roof Rita")))).jobId;
 });
 
-afterAll(async () => drop());
+afterAll(async () => {
+  delete process.env.RESTORATION_ENABLED;
+  await drop();
+});
 
 describe("scanner keys", () => {
   it("a new key works, is stored only as a hash, and can be turned off", async () => {
@@ -81,6 +86,23 @@ describe("scanner keys", () => {
     for (const bad of [altered, "rsk_0000000000_" + "x".repeat(43), "hello", "", null, undefined]) {
       expect(await verifyScannerKey(db, bad)).toBeNull();
     }
+  });
+
+  it("doesn't work at all on a server where Restoration is hidden", async () => {
+    const { key } = await db.withTenant(
+      a.tenantId,
+      (tx) => createScannerKey(tx, { name: "Hidden", actorUserId: a.ownerId }),
+      rest,
+    );
+    const saved = process.env.RESTORATION_ENABLED;
+    delete process.env.RESTORATION_ENABLED;
+    try {
+      expect(await verifyScannerKey(db, key)).toBeNull();
+    } finally {
+      if (saved === undefined) delete process.env.RESTORATION_ENABLED;
+      else process.env.RESTORATION_ENABLED = saved;
+    }
+    expect(await verifyScannerKey(db, key)).not.toBeNull();
   });
 
   it("stops working when Restoration is turned off", async () => {

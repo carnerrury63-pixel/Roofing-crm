@@ -34,6 +34,36 @@ export const DEFAULT_CHECKLISTS: Record<ChecklistKind, ChecklistItem[]> = {
   ],
 };
 
+/** Restoration put-back starts with its own lists: the scope walk and the reconstruction steps. */
+export const RESTORATION_CHECKLISTS: Record<ChecklistKind, ChecklistItem[]> = {
+  inspection: [
+    { id: "front_photo", label: "Photo of the front of the house" },
+    { id: "dry_confirmed", label: "Mitigation done and house dry (readings noted)" },
+    { id: "rooms_scanned", label: "Every affected room scanned" },
+    { id: "damage_photos", label: "Damage photographed in each room" },
+    { id: "materials_matched", label: "Flooring, paint and trim noted for matching" },
+    { id: "contents", label: "Contents to move or protect noted" },
+    { id: "hazards", label: "Age of home checked for asbestos or lead (before 1980)" },
+    { id: "scope_reviewed", label: "Scope walked with the homeowner" },
+  ],
+  install: [
+    { id: "protect", label: "Floors and contents protected" },
+    { id: "demo", label: "Demo / tear-out done" },
+    { id: "drywall_hung", label: "Drywall hung" },
+    { id: "drywall_finished", label: "Drywall finished and sanded" },
+    { id: "paint", label: "Paint done" },
+    { id: "flooring", label: "Flooring installed" },
+    { id: "trim_doors", label: "Trim and doors installed" },
+    { id: "cleanup", label: "Final clean" },
+    { id: "final_walk", label: "Final walkthrough with the homeowner" },
+  ],
+};
+
+/** The lists a company starts with in this division until it writes its own. */
+export function defaultChecklists(division: string | null): Record<ChecklistKind, ChecklistItem[]> {
+  return division === "restoration" ? RESTORATION_CHECKLISTS : DEFAULT_CHECKLISTS;
+}
+
 export const CHECKLIST_MAX_ITEMS = 60;
 const isKind = (k: unknown): k is ChecklistKind =>
   typeof k === "string" && (CHECKLIST_KINDS as readonly string[]).includes(k);
@@ -58,8 +88,8 @@ export async function getChecklists(tx: TenantTx): Promise<Record<ChecklistKind,
   const rows = await tx.query<{ kind: ChecklistKind; items: unknown }>("SELECT kind, items FROM company_checklists");
   const own = (k: ChecklistKind) => parseItems(rows.find((r) => r.kind === k)?.items);
   return {
-    inspection: own("inspection") ?? DEFAULT_CHECKLISTS.inspection,
-    install: own("install") ?? DEFAULT_CHECKLISTS.install,
+    inspection: own("inspection") ?? defaultChecklists(tx.division).inspection,
+    install: own("install") ?? defaultChecklists(tx.division).install,
   };
 }
 

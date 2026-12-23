@@ -151,6 +151,14 @@ const CLOSED: ReadonlySet<Stage> = new Set(["closed", "lost"]);
 export type JobSnapshot = {
   track: Track;
   stage: Stage;
+  /**
+   * Restoration put-back jobs move on rooms scanned, the estimate, a signed work authorization and
+   * the work schedule instead of a roof measurement, shingle options and one install date.
+   */
+  division?: "roofing" | "restoration";
+  roomsScanned?: number;
+  estimatePriced?: boolean;
+  workDaysScheduled?: number;
   hasMeasurement: boolean;
   measurementChecked: boolean; // the office check is done
   hasQuote: boolean;
@@ -246,6 +254,25 @@ export function canMove(job: JobSnapshot, to: Stage, settings: GateSettings, tod
   // Going back a step (rain day, re-measure, more supplement work) never re-checks the way forward:
   // the job already got past those requirements once, by meeting them or by a manager's override.
   if (isBackward(job.stage, to)) return { ok: true, problems, warnings };
+  if (job.division === "restoration") {
+    switch (to) {
+      case "measured":
+        if ((job.roomsScanned ?? 0) === 0) problems.push("Scan at least one room with the scanner app first.");
+        return { ok: problems.length === 0, problems, warnings };
+      case "presented":
+        if (!job.estimatePriced) problems.push("Pick the work in at least one scanned room so there's an estimate.");
+        return { ok: problems.length === 0, problems, warnings };
+      case "sold":
+        if (!job.contractSigned) problems.push("Enter the date the homeowner signed the work authorization.");
+        if (job.priceCents === null) problems.push("Enter the contract price with the work authorization.");
+        return { ok: problems.length === 0, problems, warnings };
+      case "scheduled":
+        if ((job.workDaysScheduled ?? 0) === 0) problems.push("Add the work schedule first.");
+        return { ok: problems.length === 0, problems, warnings };
+      default:
+        break; // claim, ready, complete, invoiced and closed work the same as roofing
+    }
+  }
   switch (to) {
     case "measured":
       if (!job.hasMeasurement) problems.push("Add the roof measurement first.");
