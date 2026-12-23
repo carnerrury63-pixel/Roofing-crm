@@ -64,8 +64,11 @@ export type Outline = { polygon: XY[]; maskArea: number; density: number; square
  * Laser points almost never land exactly on the edge, so an outline drawn through the outermost
  * points is always a little small. Each straight side is therefore placed by looking at the outermost
  * point in short stretches along it and adding the gap you'd expect at this point density.
+ *
+ * `split` marks beams that were part on the roof and part past it. Their middles fall evenly on both
+ * sides of the true edge, so on balance each counts as half a point.
  */
-export function findOutline(pts: readonly XY[]): Outline | null {
+export function findOutline(pts: readonly XY[], split?: readonly boolean[]): Outline | null {
   if (pts.length < 20) return null;
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of pts) {
@@ -144,9 +147,10 @@ export function findOutline(pts: readonly XY[]): Outline | null {
     let dir: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const quarter = Math.round(Math.atan2(dir[1], dir[0]) / (Math.PI / 2));
     const off = Math.abs(Math.atan2(dir[1], dir[0]) - (quarter * Math.PI) / 2);
-    // Short sides can look badly turned, so they get more slack.
-    const square = off < (len < 3 ? 0.6 : 0.3);
-    if (!square && len < 1.8) return;
+    // Short sides can look badly turned when points are thin, so they get more slack. Walls that
+    // really run at an angle are nearly always at 45 degrees.
+    const square = off < (len < Math.max(3, 7 * spacing) ? 0.6 : 0.3);
+    if (!square && len < Math.max(3, 7 * spacing)) return;
     if (square) dir = [Math.round(Math.cos((quarter * Math.PI) / 2)), Math.round(Math.sin((quarter * Math.PI) / 2))];
     const out: XY = [dir[1], -dir[0]];
     lines.push({ dir, out, off: (dot(out, a) + dot(out, b)) / 2, a, b, square });
@@ -180,7 +184,8 @@ export function findOutline(pts: readonly XY[]): Outline | null {
   const place = (rho: number) => {
     for (const l of lines) {
       const [t0, t1] = [dot(l.dir, l.a), dot(l.dir, l.b)];
-      const inset = Math.min(0.3, (t1 - t0) * 0.1);
+      // Between two wings, stay clear of the wings' own edge points.
+      const inset = t1 - t0 < 3 ? Math.min(0.5, (t1 - t0) * 0.25) : 0.3;
       const len = t1 - t0 - 2 * inset;
       if (len < 0.6) continue;
       const step = Math.max(0.7, Math.min(3, 5 / rho));
@@ -196,6 +201,11 @@ export function findOutline(pts: readonly XY[]): Outline | null {
         if (d > far[k]!) far[k] = d;
       }
       const seen = [...far].filter((d) => d > -Infinity).sort((p, q) => p - q);
+      if (seen.length === 0 && rho * len > 1.5) {
+        // Nothing for almost two meters in: the roof ends farther back, as between two wings.
+        l.off -= 1.2;
+        continue;
+      }
       if (seen.length < Math.max(1, bins / 2)) continue;
       // Average, without the odd stretches (a gutter bird, a tree shadow).
       const cut = Math.floor(seen.length * 0.15);
@@ -203,7 +213,7 @@ export function findOutline(pts: readonly XY[]): Outline | null {
       const mid = kept.reduce((s, d) => s + d, 0) / kept.length;
       // The outermost of randomly scattered points sits this far inside the true edge, on average.
       const gap = (cut > 0 ? 0.88 : 1) / (rho * width);
-      l.off += Math.max(-1, Math.min(1, mid + gap));
+      l.off += Math.max(-1.8, Math.min(1, mid + gap));
     }
   };
   /**
@@ -214,22 +224,27 @@ export function findOutline(pts: readonly XY[]): Outline | null {
     const strip = 0.6;
     let expected = 0;
     let seen = 0;
+    let halves = 0;
     for (const l of lines) {
       const [t0, t1] = [dot(l.dir, l.a) + 0.6, dot(l.dir, l.b) - 0.6];
       if (t1 - t0 < 1.5) continue;
       expected += density * (t1 - t0);
-      for (const p of pts) {
+      pts.forEach((p, i) => {
         const t = dot(l.dir, p);
         const d = dot(l.out, p) - l.off;
-        if (t > t0 && t < t1 && d > -strip && d < 0.6) seen++;
-      }
+        if (t <= t0 || t >= t1 || d <= -strip || d >= 0.6) return;
+        if (split?.[i]) halves++;
+        else seen++;
+      });
     }
     if (expected < 40) return;
-    const shift = seen / expected - strip;
+    // With split beams in hand, the outermost points reach past the edge by a known amount.
+    const beam = halves / 2 / expected;
+    const shift = (seen + halves) / expected - strip;
     const doubt = 1.5 * Math.sqrt(strip / expected + strip ** 2 / all.n);
     // Believe it only as far as it stands clear of chance.
     const believed = shift * (shift ** 2 / (shift ** 2 + doubt ** 2));
-    for (const l of lines) l.off += Math.max(-0.15, Math.min(0.15, believed));
+    for (const l of lines) l.off += Math.max(-0.15, Math.min(0.15, believed)) - Math.min(0.25, beam);
   };
   /** Sides stretch or shrink to where they now meet. */
   const corner = () => {
@@ -275,7 +290,9 @@ export function findOutline(pts: readonly XY[]): Outline | null {
           if (cross(p, q) === null) continue;
           const keep = lines.filter((l) => !gone.has(l));
           const extra = polygonArea(walk(keep)) - now;
-          if (extra <= 0 || extra * density > 8) continue;
+          // A slanted cut across a corner is far more often missing points than a real angled wall.
+          const slack = count === 1 && !lines[i]!.square ? 16 : 8;
+          if (extra <= 0 || extra * density > slack) continue;
           if (best === null || extra < best.area) best = { area: extra, keep };
         }
       }
@@ -288,6 +305,8 @@ export function findOutline(pts: readonly XY[]): Outline | null {
   corner();
   place(density);
   join();
+  corner();
+  place(density);
   corner();
   fill();
   join();

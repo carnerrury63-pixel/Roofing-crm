@@ -159,7 +159,16 @@ export function findPlanes(cloud: PointCloud, ids: readonly number[], density: n
       for (let q = p + 1; q < live.length; q++) {
         const A = live[p]!;
         const B = live[q]!;
-        if (Math.hypot(A.plane.a - B.plane.a, A.plane.b - B.plane.b) > Math.max(0.06, noise)) continue;
+        const tilt = Math.hypot(A.plane.a - B.plane.a, A.plane.b - B.plane.b);
+        const [big, small] = A.ids.length > B.ids.length ? [A, B] : [B, A];
+        // A sliver's own tilt is mostly noise; what counts is whether its points lie on the bigger surface.
+        const sliver =
+          tilt < 0.2 &&
+          small.ids.length < 0.25 * big.ids.length &&
+          small.ids.reduce((s, i) => s + offPlane(big.plane, cloud.x[i]!, cloud.y[i]!, cloud.z[i]!), 0) /
+            small.ids.length <
+            Math.max(0.06, 1.3 * noise);
+        if (tilt > Math.max(0.06, noise) && !sliver) continue;
         const mid = (r: { ids: number[] }) => {
           let x = 0;
           let y = 0;

@@ -154,6 +154,40 @@ export function twoRidges(apart: number): Shape {
   };
 }
 
+/** A long ranch house: ridges out of line and two gables facing front, like a lot of 1970s Tennessee homes. */
+export function ranch(o: { apart: number; wings: [number, number][]; out: number; west: number; east: number }): Shape {
+  const m = 5 / 12;
+  const L = o.west + o.east;
+  const slope = f(5);
+  const covered = o.wings.reduce((s, [, w]) => s + w, 0);
+  return {
+    name: "ranch with two front gables",
+    box: [0, -7 - o.out, L, o.apart + 7],
+    z: (x, y) => {
+      const top = x < o.west ? 0 : o.apart;
+      const deep = x < o.west ? 5 : 7;
+      let z = -99;
+      if (x >= 0 && x <= L && y >= -7 && y <= top + deep) z = 6 - m * (y > top ? y - 2 * top : -y);
+      for (const [at, w] of o.wings) {
+        if (x >= at && x <= at + w && y >= -7 - o.out && y <= 0) {
+          z = Math.max(z, 6 - 7 * m + m * Math.min(x - at, at + w - x));
+        }
+      }
+      return z === -99 ? null : z;
+    },
+    truth: {
+      area: (o.west * 12 + o.east * (14 + o.apart) + covered * o.out) * slope * FT * FT,
+      ridge: (L + o.wings.reduce((s, [, w]) => s + o.out + w / 2, 0)) * FT,
+      hip: 0,
+      valley: o.wings.reduce((s, [, w]) => s + w * Math.sqrt(2 + m * m), 0) * FT,
+      eave: (2 * L - covered + 4 * o.out) * FT,
+      // Ends of the house, the wings' fronts, and the taller east roof's edge above the west one.
+      rake: (12 + 14 + o.apart + covered + 7 + o.apart) * slope * FT,
+      facets: 3 + 2 * o.wings.length,
+    },
+  };
+}
+
 export function flat(L: number, W: number): Shape {
   return {
     name: "low slope",
@@ -184,7 +218,16 @@ export function random(seed: number) {
 /** Laser points over a shape and the yard around it, turned by `deg` and moved. */
 export function scan(
   shape: Shape,
-  o: { density: number; deg: number; seed: number; noise?: number; blur?: number; at?: XY; yard?: number },
+  o: {
+    density: number;
+    deg: number;
+    seed: number;
+    noise?: number;
+    blur?: number;
+    at?: XY;
+    yard?: number;
+    beam?: number;
+  },
 ): PointCloud {
   const rnd = random(o.seed);
   const normal = () => Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
@@ -205,7 +248,27 @@ export function scan(
   for (let i = 0; i < n; i++) {
     const x = x0 + rnd() * (x1 - x0);
     const y = y0 + rnd() * (y1 - y0);
-    const z = shape.z(x, y);
+    let z = shape.z(x, y);
+    // A real beam is a spot a foot or so wide. Half on the roof, it hits the roof first and the yard last.
+    let split = false;
+    if (o.beam !== undefined) {
+      let on = 0;
+      let sum = 0;
+      for (let k = 0; k < 12; k++) {
+        const r = o.beam * Math.sqrt((k + 0.5) / 12);
+        const h = shape.z(x + r * Math.cos(k * 2.4), y + r * Math.sin(k * 2.4));
+        if (h !== null) {
+          on++;
+          sum += h;
+        }
+      }
+      if (on < 2) z = null;
+      else {
+        z ??= sum / on;
+        split = on < 11;
+      }
+    }
+    if (split) out.last[i] = 0;
     const [u, v] = [x - mx + normal() * (o.blur ?? 0.03), y - my + normal() * (o.blur ?? 0.03)];
     out.x[i] = ax + u * cos - v * sin;
     out.y[i] = ay + u * sin + v * cos;

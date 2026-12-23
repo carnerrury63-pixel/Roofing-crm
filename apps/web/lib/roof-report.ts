@@ -520,8 +520,16 @@ export async function roofReportPdf(input: RoofReportInput): Promise<Uint8Array>
     const side = photo ? 218 : 0;
     const left = photo ? M + side + 24 : M;
     if (photo) {
-      photoWithOutline(page, photo, roof, report.photoRadius, { x: M, y: y - side + 12, size: side }, C.onDark);
-      write(page, "Aerial photo: USGS / USDA NAIP. Its date can differ from the scan's.", M, y - side, {
+      photoWithOutline(
+        page,
+        photo,
+        roof,
+        report.photoRadius,
+        report.photoShift ?? { x: 0, y: 0 },
+        { x: M, y: y - side + 12, size: side },
+        C.onDark,
+      );
+      write(page, "Aerial photo: USGS / USDA NAIP. For looking only; its date can differ.", M, y - side, {
         size: 6.8,
         color: C.soft,
       });
@@ -590,11 +598,13 @@ function photoWithOutline(
   photo: PDFImage,
   roof: RoofResult,
   radius: number,
+  shift: { x: number; y: number },
   box: { x: number; y: number; size: number },
   color: Mix,
 ) {
-  const xs = roof.outline.map((p) => p[0]);
-  const ys = roof.outline.map((p) => p[1]);
+  const outline = roof.outline.map((p): XY => [p[0] + shift.x, p[1] + shift.y]);
+  const xs = outline.map((p) => p[0]);
+  const ys = outline.map((p) => p[1]);
   const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const half = Math.min(radius, Math.max(Math.max(...xs) - cx, Math.max(...ys) - cy) + 6);
   const x0 = Math.max(-radius, Math.min(radius - 2 * half, cx - half));
@@ -607,8 +617,8 @@ function photoWithOutline(
     width: 2 * radius * k,
     height: 2 * radius * k,
   });
-  roof.outline.forEach((p, i) => {
-    const q = roof.outline[(i + 1) % roof.outline.length] ?? p;
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length] ?? p;
     page.drawLine({
       start: { x: box.x + (p[0] - x0) * k, y: box.y + (p[1] - y0) * k },
       end: { x: box.x + (q[0] - x0) * k, y: box.y + (q[1] - y0) * k },

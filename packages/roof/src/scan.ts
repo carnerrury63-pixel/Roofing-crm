@@ -10,11 +10,12 @@ import {
   type Scan,
   type Survey,
 } from "./sources.js";
+import type { PhotoShift } from "./align.js";
 import { moved, type LonLat } from "./geo.js";
 import type { FoundBuilding, PointCloud } from "./types.js";
 
 /** Bump when the measuring changes, so old results can be told from new ones. */
-export const ENGINE_VERSION = "0.3";
+export const ENGINE_VERSION = "0.4";
 
 /** How far around the address to look, meters. Addresses are often placed at the street, not the house. */
 const LOOK = 75;
@@ -38,6 +39,8 @@ export type ScanReport = {
   seconds: number;
   /** Half the width of the photo square, meters. */
   photoRadius: number;
+  /** How far the photo sits from the laser scan, meters. Only moves the outline drawn on the photo. */
+  photoShift?: PhotoShift | null;
   buildings: FoundBuilding[];
 };
 
