@@ -23,3 +23,14 @@ export async function shrinkPhoto(file: File): Promise<{ full: Blob; thumb: Blob
   const thumb = await toJpeg(file, 400, 0.72);
   return { full, thumb };
 }
+
+/** A photographed paper page: big enough to read the fine print, small enough to send. */
+export async function shrinkPage(file: Blob): Promise<Blob> {
+  return (await toJpeg(file, 2000, 0.78)) ?? file;
+}
+
+/** A picture too big to send whole, made smaller; anything else comes back as it was. */
+export async function fitPicture(file: File, maxBytes: number): Promise<Blob> {
+  if (file.size <= maxBytes || !file.type.startsWith("image/")) return file;
+  return (await toJpeg(file, 2400, 0.82)) ?? file;
+}

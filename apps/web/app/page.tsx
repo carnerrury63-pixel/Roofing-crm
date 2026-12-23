@@ -6,7 +6,7 @@ import {
   MILESTONE_LABELS,
   MILESTONES,
   milestoneOf,
-  STAGE_LABELS,
+  stageLabelsFor,
   type Milestone,
   type Stage,
 } from "@reroof/workflow";
@@ -23,6 +23,7 @@ const TRACKS = { all: "All", retail: "Retail", insurance: "Insurance" } as const
 
 export default async function PipelinePage({ searchParams }: Props) {
   const user = await requireUser();
+  const STAGE_LABELS = stageLabelsFor(user.division);
   const params = await searchParams;
   const search = (params.q ?? "").slice(0, 100);
   const track = params.track === "retail" || params.track === "insurance" ? params.track : undefined;

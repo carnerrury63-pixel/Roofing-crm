@@ -371,18 +371,36 @@ export async function addJobPhoto(
   return null;
 }
 
-/** A photo's bytes (or its small preview when asked and there is one), inside the caller's division. */
+/**
+ * A photo's bytes (or its small preview when asked and there is one), inside the caller's division.
+ * A marked-up photo comes back with its markup unless the original is asked for.
+ */
 export async function jobPhoto(
   tx: TenantTx,
   id: string,
   size: "full" | "thumb" = "full",
+  opts: { original?: boolean } = {},
 ): Promise<{ jobId: string; type: string; bytes: Buffer } | null> {
-  const row = await tx.one<{ job_id: string; content_type: string; bytes: Buffer | null; thumb: Buffer | null }>(
-    `SELECT job_id, content_type, bytes, ${size === "thumb" ? "thumb" : "NULL::bytea AS thumb"} FROM job_photos WHERE id = $1`,
+  const thumb = size === "thumb";
+  const row = await tx.one<{
+    job_id: string;
+    content_type: string;
+    bytes: Buffer | null;
+    thumb: Buffer | null;
+    marked: Buffer | null;
+  }>(
+    `SELECT job_id, content_type, ${thumb ? "NULL::bytea AS bytes, thumb" : "bytes, NULL::bytea AS thumb"},
+            ${opts.original ? "NULL::bytea" : thumb ? "coalesce(marked_thumb, CASE WHEN marked_bytes IS NOT NULL THEN marked_bytes END)" : "marked_bytes"} AS marked
+       FROM job_photos WHERE id = $1`,
     [id],
   );
   if (row === null) return null;
-  if (size === "thumb" && row.thumb !== null) return { jobId: row.job_id, type: "image/jpeg", bytes: row.thumb };
+  if (row.marked !== null) return { jobId: row.job_id, type: "image/jpeg", bytes: row.marked };
+  if (thumb && row.thumb !== null) return { jobId: row.job_id, type: "image/jpeg", bytes: row.thumb };
+  if (thumb) {
+    const full = await tx.one<{ bytes: Buffer | null }>("SELECT bytes FROM job_photos WHERE id = $1", [id]);
+    return full?.bytes ? { jobId: row.job_id, type: row.content_type, bytes: full.bytes } : null;
+  }
   // Photos kept in a company's Drive are fetched from there once that connection exists.
   if (row.bytes === null) return null;
   return { jobId: row.job_id, type: row.content_type, bytes: row.bytes };

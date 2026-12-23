@@ -2,6 +2,13 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
+  listReportLinks,
+  PHOTO_TAGS,
+  FILE_CATEGORIES,
+  FILE_CATEGORY_LABELS,
+  fileLookFromType,
+  fileSize,
+  listJobFiles,
   jobCustomValues,
   listCustomFields,
   showFieldValue,
@@ -59,6 +66,7 @@ import {
   nextStages,
   requiredDepositCents,
   STAGE_LABELS,
+  stageLabelsFor,
   type Milestone,
   type Stage,
   OVERRIDABLE_STAGES,
@@ -90,6 +98,9 @@ import {
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { JobFilesPanel, type FileRow } from "@/components/job-files";
+import { PhotoReportBar } from "@/components/photo-report-bar";
+import { mayRemoveFile, maySeeRemovedFiles } from "@/lib/files";
 import { readErrors } from "@/components/onboarding";
 import { JobJump } from "@/components/job-jump";
 import { InsuranceBox } from "@/components/insurance-box";
@@ -129,6 +140,7 @@ function when(date: Date, timeZone: string): string {
 
 export default async function JobPage({ params, searchParams }: Props) {
   const user = await requireUser();
+  const STAGE_LABELS = stageLabelsFor(user.division);
   const origin = await pageOrigin();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -167,6 +179,9 @@ export default async function JobPage({ params, searchParams }: Props) {
     const rules = await getApprovalRules(tx);
     const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const jobDocs = await listJobDocuments(tx, id);
+    const jobFiles = can(user.role, "jobs.edit")
+      ? await listJobFiles(tx, id, { removed: maySeeRemovedFiles(user.role) })
+      : [];
     const appointments = await listAppointments(tx, { jobId: id, includeCancelled: true });
     const inspection = await jobChecklist(tx, id, "inspection");
     const install = await jobChecklist(tx, id, "install");
@@ -175,6 +190,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const invoice = await currentInvoice(tx, id);
     const status = await jobStatus(tx, id);
     const photos = await listJobPhotos(tx, id);
+    const reportLinks = can(user.role, "photos.add") ? await listReportLinks(tx, id) : [];
     const costing = can(user.role, "costs.view") ? await jobCosting(tx, id) : null;
     const insurance =
       job.track === "insurance"
@@ -221,6 +237,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       crewRow,
       agreement,
       jobDocs,
+      jobFiles,
       appointments,
       docTemplates,
       inspection,
@@ -229,6 +246,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       invoice,
       status,
       photos,
+      reportLinks,
       insurance,
       costing,
       payments,
@@ -255,6 +273,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crewRow,
     agreement,
     jobDocs,
+    jobFiles,
     appointments,
     docTemplates,
     inspection,
@@ -266,6 +285,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     invoice,
     status,
     photos,
+    reportLinks,
     insurance,
     costing,
     rooms,
@@ -277,6 +297,25 @@ export default async function JobPage({ params, searchParams }: Props) {
   const current = milestoneOf(stage);
   const today = todayIn(loaded.timeZone);
   const editable = can(user.role, "jobs.edit");
+  const fileDay = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: loaded.timeZone,
+    }).format(d);
+  const fileRow = (f: (typeof jobFiles)[number]): FileRow => ({
+    id: f.id,
+    category: f.category,
+    name: f.name,
+    note: f.note,
+    ...fileLookFromType(f.contentType, f.name),
+    size: fileSize(f.sizeBytes),
+    added: fileDay(f.createdAt),
+    by: f.uploadedByName,
+    canRemove: mayRemoveFile(user, f),
+    removed: f.removedAt ? { when: fileDay(f.removedAt), by: f.removedByName, why: f.removedWhy } : null,
+  });
   const moves = nextStages({ track: job.track, stage })
     .filter((s) => s !== "lost")
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
@@ -922,6 +961,25 @@ export default async function JobPage({ params, searchParams }: Props) {
             timeZone={loaded.timeZone}
           />
         )}
+        {can(user.role, "jobs.edit") && (
+          <JobFilesPanel
+            jobId={job.id}
+            files={jobFiles.filter((f) => !f.removedAt).map(fileRow)}
+            removed={jobFiles.filter((f) => f.removedAt).map(fileRow)}
+            categories={FILE_CATEGORIES.map((k) => [k, FILE_CATEGORY_LABELS[k]])}
+            canAdd={editable && !user.readOnly}
+            message={
+              query.fm === "update"
+                ? "File saved."
+                : query.fm === "remove"
+                  ? "File removed. It's kept under Removed files."
+                  : query.fm === "restore"
+                    ? "File put back."
+                    : null
+            }
+            problem={query.fe ? String(query.fe).slice(0, 200) : null}
+          />
+        )}
         {(jobDocs.length > 0 || docTemplates.length > 0 || can(user.role, "settings.manage")) && (
           <DocumentsPanel
             jobId={job.id}
@@ -1030,6 +1088,41 @@ export default async function JobPage({ params, searchParams }: Props) {
           canAdd={can(user.role, "photos.add")}
           canDelete={can(user.role, "jobs.edit")}
           timeZone={loaded.timeZone}
+          report={
+            <PhotoReportBar
+              jobId={job.id}
+              canShare={can(user.role, "photos.add") && !user.readOnly}
+              photos={photos.map((p) => ({
+                id: p.id,
+                tag: p.tag,
+                tagName: PHOTO_TAGS[p.tag] ?? p.tag,
+                thumb: `/api/photos/${p.id}?size=thumb${p.markedAt ? `&v=${Date.parse(p.markedAt)}` : ""}`,
+              }))}
+              links={reportLinks.map((l) => {
+                const live = !l.revokedAt && l.expiresAt > new Date();
+                const day = (d: Date) =>
+                  new Intl.DateTimeFormat("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    timeZone: loaded.timeZone,
+                  }).format(d);
+                return {
+                  id: l.id,
+                  title: l.title,
+                  live,
+                  label: l.revokedAt
+                    ? `Turned off ${day(l.revokedAt)}`
+                    : live
+                      ? `Works until ${day(l.expiresAt)}${l.createdBy ? ` · sent by ${l.createdBy}` : ""}`
+                      : `Expired ${day(l.expiresAt)}`,
+                  opened:
+                    l.openedCount === 0
+                      ? "not opened yet"
+                      : `opened ${l.openedCount} ${l.openedCount === 1 ? "time" : "times"}`,
+                };
+              })}
+            />
+          }
           upload={
             <FieldCamUpload
               jobId={job.id}
@@ -1209,8 +1302,8 @@ type Requirement = { label: string; done: boolean; warnOnly?: boolean; fix?: { h
 
 /** Restoration put-back wording for the same stages. */
 const RESTORATION_NEXT_ACTION: Partial<Record<Stage, string>> = {
-  lead: "Scan the rooms",
-  needs_measurement: "Scan the rooms",
+  lead: "Start the estimate: scan the rooms with the scanner app",
+  needs_measurement: "Scan the rooms with the scanner app for the estimate",
   measured: "Pick the work in each room",
   presented: "Get the work authorization signed",
   sold: "Enter the claim and send the estimate to the adjuster",
@@ -1219,7 +1312,7 @@ const RESTORATION_NEXT_ACTION: Partial<Record<Stage, string>> = {
   in_progress: "Finish the work and do the final walkthrough",
 };
 const RESTORATION_MOVE_LABEL: Partial<Record<Stage, string>> = {
-  needs_measurement: "Ready to scan",
+  needs_measurement: "Start the estimate",
   measured: "Rooms scanned",
   presented: "Estimate done",
   sold: "Authorization signed",

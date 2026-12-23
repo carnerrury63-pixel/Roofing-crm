@@ -10,6 +10,8 @@ export type JobPhoto = {
   isCover: boolean;
   createdAt: string;
   takenBy: string | null;
+  /** When it was last marked up, or null if it shows the original. */
+  markedAt: string | null;
 };
 
 export type FeedPhoto = JobPhoto & { jobNumber: number | null; customerName: string; street: string; city: string };
@@ -23,8 +25,9 @@ type Row = {
   is_cover: boolean;
   created_at: Date;
   taken_by: string | null;
+  marked_at: Date | null;
 };
-const COLS = `p.id, p.job_id, p.tag, p.step, p.caption, p.is_cover, p.created_at, u.name AS taken_by`;
+const COLS = `p.id, p.job_id, p.tag, p.step, p.caption, p.is_cover, p.created_at, u.name AS taken_by, p.marked_at`;
 const toPhoto = (r: Row): JobPhoto => ({
   id: r.id,
   jobId: r.job_id,
@@ -34,6 +37,7 @@ const toPhoto = (r: Row): JobPhoto => ({
   isCover: r.is_cover,
   createdAt: new Date(r.created_at).toISOString(),
   takenBy: r.taken_by,
+  markedAt: r.marked_at ? new Date(r.marked_at).toISOString() : null,
 });
 
 /** A job's photos, newest first. */

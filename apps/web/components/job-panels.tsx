@@ -14,6 +14,7 @@ import type {
 } from "@reroof/db";
 import { checkPrice } from "@reroof/pricing";
 import { formatDollars, type ClaimMoney } from "@reroof/workflow";
+import { MarkupButton } from "@/components/photo-report-bar";
 
 const FIELDS = [
   { key: "squares", label: "Roof area", unit: "squares", hint: "1 square = 100 sq ft", required: true },
@@ -1284,6 +1285,7 @@ export function PhotosPanel({
   canDelete,
   timeZone,
   upload,
+  report,
 }: {
   jobId: string;
   photos: {
@@ -1294,11 +1296,13 @@ export function PhotosPanel({
     isCover: boolean;
     createdAt: string;
     takenBy: string | null;
+    markedAt?: string | null;
   }[];
   canAdd: boolean;
   canDelete: boolean;
   timeZone: string;
   upload: React.ReactNode;
+  report?: React.ReactNode;
 }) {
   const hasCover = photos.some((p) => p.isCover || p.tag === "front");
   return (
@@ -1316,15 +1320,20 @@ export function PhotosPanel({
         </p>
       )}
       {canAdd && upload}
+      {photos.length > 0 && report}
       {photos.length === 0 ? (
         <p className="muted small">No photos yet. Start with the front of the house.</p>
       ) : (
         <ul className="fc-grid">
           {photos.map((p) => (
             <li key={p.id} className={p.isCover ? "is-cover" : ""}>
-              <a href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer">
+              <a
+                href={`/api/photos/${p.id}${p.markedAt ? `?v=${Date.parse(p.markedAt)}` : ""}`}
+                target="_blank"
+                rel="noreferrer"
+              >
                 <img
-                  src={`/api/photos/${p.id}?size=thumb`}
+                  src={`/api/photos/${p.id}?size=thumb${p.markedAt ? `&v=${Date.parse(p.markedAt)}` : ""}`}
                   alt={p.caption || PHOTO_TAG_NAMES[p.tag] || "Job photo"}
                   loading="lazy"
                 />
@@ -1338,8 +1347,10 @@ export function PhotosPanel({
                 {p.caption && <span className="fc-caption">{p.caption}</span>}
                 <span className="muted small">
                   {p.takenBy ?? ""} · {when(new Date(p.createdAt), timeZone)}
+                  {p.markedAt ? " · marked up" : ""}
                 </span>
               </div>
+              {canAdd && <MarkupButton jobId={jobId} photoId={p.id} marked={Boolean(p.markedAt)} />}
               {canAdd && (
                 <details className="fc-edit">
                   <summary>Edit</summary>

@@ -32,7 +32,7 @@ const po = await q1("SELECT p.id FROM purchase_orders p JOIN jobs j ON j.id = p.
 
 const PAGES = [
   ['/home'], ['/'], ['/dashboard'], ['/search?q=a'], ['/jobs/new'], [`/jobs/${ownJob.id}`, 'own job'], [`/jobs/${salesJob.id}`, "someone else's job"],
-  [`/jobs/${foreignJob.id}`, "another company's job"], ['/appointments'], ['/calendar'], ['/crews'], ['/photos'], ['/outbox'],
+  [`/jobs/${foreignJob.id}`, "another company's job"], ['/appointments'], ['/calendar'], ['/crews'], ['/photos'], ['/files'], ['/files?q=a&type=contract'], ['/outbox'],
   ['/books'], ['/commissions'], ['/more'], ['/settings/company'], ['/settings/pricing'], ['/settings/commissions'],
   ['/settings/approvals'], ['/settings/statuses'], ['/settings/checklists'], ['/settings/documents'], ['/settings/agreement'],
   ['/settings/carriers'], ['/settings/appearance'], ['/settings/goals'], ['/settings/fields'], ['/settings/integrations'], ['/settings/billing'], ['/settings/divisions'], ['/settings/scanner'], ['/onboarding'], ['/admin'],

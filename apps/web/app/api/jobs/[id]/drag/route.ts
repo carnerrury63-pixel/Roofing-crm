@@ -5,7 +5,7 @@ import {
   MILESTONES,
   milestoneOf,
   nextStages,
-  STAGE_LABELS,
+  stageLabelsFor,
   type Milestone,
   type Stage,
   type Track,
@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const user = await currentWorkingUser();
+  const STAGE_LABELS = stageLabelsFor(user?.division);
   if (user === null) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   const locked = readOnlyBlock(request, user);
   if (locked) return locked;

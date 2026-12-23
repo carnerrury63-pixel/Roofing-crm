@@ -14,7 +14,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   const working = user as WorkingUser;
   const photo = await inDivision(working, async (tx) => {
-    const p = await jobPhoto(tx, id, new URL(request.url).searchParams.get("size") === "thumb" ? "thumb" : "full");
+    const q = new URL(request.url).searchParams;
+    const p = await jobPhoto(tx, id, q.get("size") === "thumb" ? "thumb" : "full", {
+      original: q.get("original") === "1",
+    });
     if (p === null) return null;
     if (working.role === "crew" && !(await crewCanOpen(tx, working.userId, p.jobId))) return null;
     return p;

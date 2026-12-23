@@ -44,6 +44,21 @@ export const STAGE_LABELS: Record<Stage, string> = {
   lost: "Lost",
 };
 
+/** Restoration (put-back) says the same steps in estimating words. */
+export const RESTORATION_STAGE_LABELS: Partial<Record<Stage, string>> = {
+  needs_measurement: "Needs estimate",
+  measured: "Estimating",
+  presented: "Estimate sent",
+  sold: "Authorized",
+  in_progress: "Work in progress",
+  complete: "Work complete",
+};
+
+/** The stage names for a division. */
+export function stageLabelsFor(division: string | null | undefined): Record<Stage, string> {
+  return division === "restoration" ? { ...STAGE_LABELS, ...RESTORATION_STAGE_LABELS } : STAGE_LABELS;
+}
+
 /** The milestones jobs roll up into on the pipeline. */
 export type Milestone = "lead" | "prospect" | "approved" | "completed" | "invoiced" | "closed" | "cancelled";
 
