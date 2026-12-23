@@ -399,6 +399,7 @@ const KIND_LABELS: Record<string, string> = {
   homeowner_work_schedule: "Tomorrow's schedule to homeowner",
   homeowner_quote: "Quote to homeowner",
   homeowner_contract: "Agreement to homeowner",
+  homeowner_portal: "Portal link to homeowner",
   mail_test: "Test email",
 };
 

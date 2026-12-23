@@ -546,3 +546,13 @@ export {
   signatureRecords,
 } from "./signature-records.js";
 export type { SignatureEvidence, SignatureRecord, SignatureSubject, SignerRole } from "./signature-records.js";
+export {
+  createPortalLink,
+  findPortalLink,
+  isPortalToken,
+  listPortalLinks,
+  PORTAL_DAYS,
+  revokeJobPortalLinks,
+  revokePortalLink,
+} from "./portal.js";
+export type { PortalLink } from "./portal.js";

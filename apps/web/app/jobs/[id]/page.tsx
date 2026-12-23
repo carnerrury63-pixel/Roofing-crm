@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
   currentMailbox,
+  listPortalLinks,
   listReportLinks,
   PHOTO_TAGS,
   FILE_CATEGORIES,
@@ -100,6 +101,7 @@ import {
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
 import { JobFilesPanel, type FileRow } from "@/components/job-files";
+import { PortalPanel } from "@/components/portal-panel";
 import { PhotoReportBar } from "@/components/photo-report-bar";
 import { EmailHomeowner } from "@/components/email-homeowner";
 import { draftContractEmail, draftQuoteEmail } from "@/lib/quote-email";
@@ -200,6 +202,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       mailbox && agreement && !agreement.voidedAt
         ? await draftContractEmail(tx, id, agreement.signedAt !== null)
         : null;
+    const portalLinks = can(user.role, "prices.view") ? await listPortalLinks(tx, id) : [];
     const costing = can(user.role, "costs.view") ? await jobCosting(tx, id) : null;
     const insurance =
       job.track === "insurance"
@@ -257,6 +260,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       photos,
       reportLinks,
       mailbox,
+      portalLinks,
       quoteDraft,
       contractDraft,
       insurance,
@@ -299,6 +303,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     photos,
     reportLinks,
     mailbox,
+    portalLinks,
     quoteDraft,
     contractDraft,
     insurance,
@@ -988,6 +993,36 @@ export default async function JobPage({ params, searchParams }: Props) {
                 />
               ) : null
             }
+          />
+        )}
+        {can(user.role, "prices.view") && quote !== null && stage !== "lost" && (
+          <PortalPanel
+            jobId={job.id}
+            homeownerEmail={job.customerEmail ?? ""}
+            canEmail={mailbox !== null}
+            canEdit={can(user.role, "jobs.edit")}
+            message={query.pm && query.pm.length < 250 ? query.pm : null}
+            problem={query.pe && query.pe.length < 250 ? query.pe : null}
+            links={portalLinks.map((l) => {
+              const live = l.revokedAt === null && l.expiresAt > new Date();
+              const made = l.createdAt.toLocaleDateString("en-US", {
+                timeZone: loaded.timeZone,
+                month: "short",
+                day: "numeric",
+              });
+              return {
+                id: l.id,
+                live,
+                label: `Made ${made}${l.createdBy ? ` by ${l.createdBy}` : ""}`,
+                opened: !live
+                  ? l.revokedAt
+                    ? "turned off"
+                    : "expired"
+                  : l.openedCount === 0
+                    ? "not opened yet"
+                    : `opened ${l.openedCount} time${l.openedCount === 1 ? "" : "s"}`,
+              };
+            })}
           />
         )}
         <ChecklistPanel

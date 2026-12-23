@@ -1,5 +1,5 @@
 import "server-only";
-import { isDivision, openReportLink, type TenantTx } from "@reroof/db";
+import { findPortalLink, isDivision, openReportLink, type TenantTx } from "@reroof/db";
 import { db } from "./server";
 
 const TOKEN = /^[A-Za-z0-9_-]{40,60}$/;
@@ -75,6 +75,17 @@ export async function withReportLink<T>(
       ? { tenantId: r.tenant_id, division: r.division, jobId: r.job_id, photoIds: r.photo_ids, title: r.title }
       : null;
   });
+  if (link === null || !isDivision(link.division)) return null;
+  return db().withTenant(link.tenantId, (tx) => fn(tx, link), { division: link.division });
+}
+
+/** A homeowner portal link: works inside its company, division and job only, while it's live. */
+export async function withPortal<T>(
+  token: string,
+  fn: (tx: TenantTx, link: { jobId: string; tenantId: string; linkId: string }) => Promise<T>,
+  opts: { count?: boolean } = {},
+): Promise<T | null> {
+  const link = await db().platform((tx) => findPortalLink(tx, token, Boolean(opts.count)));
   if (link === null || !isDivision(link.division)) return null;
   return db().withTenant(link.tenantId, (tx) => fn(tx, link), { division: link.division });
 }
