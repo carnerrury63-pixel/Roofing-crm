@@ -335,3 +335,32 @@ export {
   setAppointmentStatus,
 } from "./appointments.js";
 export type { Appointment, AppointmentInput, AppointmentKind, AppointmentStatus } from "./appointments.js";
+export {
+  carrierCard,
+  carrierMatchScore,
+  companyCarrierFor,
+  formatPhone10,
+  getDirectoryCarrier,
+  listDirectory,
+  normalizePhone,
+  reportCarrier,
+  retireCarrierContact,
+  saveCarrierContact,
+  saveCarrierOverride,
+  searchCarriers,
+  telLink,
+} from "./carrier-directory.js";
+export type { CarrierCard, CarrierHit, DirectoryCarrier } from "./carrier-directory.js";
+export { CARRIER_SEED } from "./carrier-seed.js";
+export type { SeedCarrier } from "./carrier-seed.js";
+export {
+  CALL_OUTCOMES,
+  CAUSES_OF_LOSS,
+  CLAIM_STATUSES,
+  claimDesk,
+  COMMUNICATION_KINDS,
+  logCommunication,
+  saveClaimDetails,
+  setClaimCarrier,
+} from "./claim-desk.js";
+export type { ClaimDesk, ClaimDetailsInput, ClaimStatus, CommunicationKind } from "./claim-desk.js";
