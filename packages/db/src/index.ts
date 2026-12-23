@@ -337,6 +337,8 @@ export {
 export type { BillingConfig, Stripe, StripeFetch, StripeSubscription } from "./stripe.js";
 export { companyIntegrations, STATE_LABELS as INTEGRATION_STATE_LABELS } from "./integrations.js";
 export type { Integration, IntegrationEnv, IntegrationGroup, IntegrationState } from "./integrations.js";
+export { getSalesGoals, goalProgress, saveSalesGoals } from "./goals.js";
+export type { SalesGoals } from "./goals.js";
 export { suggestJobs } from "./pipeline.js";
 export type { JobSuggestion } from "./pipeline.js";
 export {

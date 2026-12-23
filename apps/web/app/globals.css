@@ -6315,3 +6315,18 @@ button.job-check:hover {
   font-size: 0.8rem;
   white-space: nowrap;
 }
+
+/* Sales goal on Home */
+.home-goal .goal-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin: 0.25rem 0 0.5rem;
+}
+.home-goal .goal-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}

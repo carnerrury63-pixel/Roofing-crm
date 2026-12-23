@@ -109,6 +109,11 @@ export default async function MorePage() {
         )}
         {can(user.role, "settings.manage") && (
           <li>
+            <a href="/settings/goals">Sales goals</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && (
+          <li>
             <a href="/settings/integrations">Integrations</a>
           </li>
         )}
