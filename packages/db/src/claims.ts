@@ -66,6 +66,7 @@ export async function retireCarrier(tx: TenantTx, id: string): Promise<void> {
 export type Claim = {
   carrierId: string | null;
   carrierName: string | null;
+  /** Where claim documents for this claim go (see getClaim); null when there's no safe address. */
   carrierEmail: string | null;
   claimNumber: string;
   policyNumber: string;
@@ -96,10 +97,17 @@ export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | nul
     depreciation_cents: number | null;
     supplement_cents: number | null;
   }>(
-    `SELECT c.carrier_id, k.name AS carrier_name, k.claims_email, c.claim_number, c.policy_number,
+    // Where claim documents go, best first: the address set on this claim, the claim's own adjusters,
+    // then the carrier's published documents addresses (the company's own first). Never a new-claim address.
+    `SELECT c.carrier_id, COALESCE(d.display_name, k.name) AS carrier_name,
+            COALESCE(NULLIF(c.docs_to, ''), NULLIF(c.adjuster_email, ''), NULLIF(c.desk_adjuster_email, ''),
+                     d.coc_email, k.documentation_email, k.claims_email, d.documentation_email) AS claims_email,
+            c.claim_number, c.policy_number,
             c.date_of_loss::text AS date_of_loss, c.adjuster_name, c.adjuster_email, c.adjuster_phone,
             c.scope_total_cents, c.deductible_cents, c.depreciation_cents, c.supplement_cents
-       FROM job_claims c LEFT JOIN insurance_carriers k ON k.id = c.carrier_id WHERE c.job_id = $1`,
+       FROM job_claims c LEFT JOIN insurance_carriers k ON k.id = c.carrier_id
+       LEFT JOIN carrier_directory d ON d.id = COALESCE(c.directory_carrier_id, k.directory_id)
+      WHERE c.job_id = $1`,
     [jobId],
   );
   if (r === null) return null;
@@ -339,7 +347,11 @@ export async function certificateProblems(tx: TenantTx, jobId: string): Promise<
   }
   const claim = await getClaim(tx, jobId);
   if (!claim?.carrierId) problems.push("Pick the insurance carrier.");
-  else if (!claim.carrierEmail) problems.push(`Add the claims email for ${claim.carrierName ?? "the carrier"}.`);
+  else if (!claim.carrierEmail) {
+    problems.push(
+      `Add where claim documents go for ${claim.carrierName ?? "the carrier"}: the adjuster's email, or a verified claims documents email.`,
+    );
+  }
   if (!claim?.claimNumber) problems.push("Enter the claim number.");
   if (claim?.scopeTotalCents == null)
     problems.push("Enter the scope total (the contract price on the insurance scope).");

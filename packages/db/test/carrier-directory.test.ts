@@ -8,6 +8,7 @@ import {
   companyCarrierFor,
   createLead,
   formatPhone10,
+  getClaim,
   listDirectory,
   logCommunication,
   normalizePhone,
@@ -297,5 +298,26 @@ describe("the claim's Insurance box", () => {
     expect(desk?.log.map((l) => l.kind)).toEqual(["call_carrier", "dialer_opened"]);
     expect(desk?.nextFollowUp).toBe("2027-03-14");
     expect(await db.withTenant(b.tenantId, (tx) => tx.query("SELECT 1 FROM claim_communications"))).toHaveLength(0);
+  });
+
+  it("sends claim documents only to safe addresses: the claim's own, then published document emails, never a new-claim address", async () => {
+    const blank = details({ fieldEmail: "", deskEmail: "", docsTo: "" });
+    await db.withTenant(a.tenantId, (tx) =>
+      saveClaimDetails(tx, jobId, blank, { today: TODAY, actorUserId: a.ownerId }),
+    );
+    await db.withTenant(a.tenantId, async (tx) =>
+      setClaimCarrier(tx, jobId, { directoryId: await idOf("chubb") }, a.ownerId),
+    );
+    expect((await db.withTenant(a.tenantId, (tx) => getClaim(tx, jobId)))?.carrierEmail).toBeNull();
+    await db.withTenant(a.tenantId, async (tx) =>
+      setClaimCarrier(tx, jobId, { directoryId: await idOf("citizens-florida") }, a.ownerId),
+    );
+    expect((await db.withTenant(a.tenantId, (tx) => getClaim(tx, jobId)))?.carrierEmail).toBe(
+      "claims.communications@citizensfla.com",
+    );
+    await db.withTenant(a.tenantId, (tx) =>
+      saveClaimDetails(tx, jobId, details({ fieldEmail: "adj@example.com" }), { today: TODAY, actorUserId: a.ownerId }),
+    );
+    expect((await db.withTenant(a.tenantId, (tx) => getClaim(tx, jobId)))?.carrierEmail).toBe("adj@example.com");
   });
 });

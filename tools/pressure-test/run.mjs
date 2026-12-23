@@ -408,6 +408,41 @@ async function oneRun(runNo) {
     claimVals = { scope: approved - supp, supp, ded: R.pick([100000, 250000]), dep: R.chance(0.8) ? Math.round(price * 0.15 / 100) * 100 : 0 };
     r = await sales.post(`/api/jobs/${jobId}/claim`, { action: 'save', carrier: carrier.id, claim: `CLM-${runNo}-${R.int(100, 999)}`, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), adjuster: 'Sim Adjuster', adjuster_email: 'adj@carrier.example.test', adjuster_phone: '6155551234', scope: (claimVals.scope / 100).toFixed(2), supplements: supp ? (supp / 100).toFixed(2) : '', deductible: (claimVals.ded / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }), depreciation: (claimVals.dep / 100).toFixed(2) });
     assert(qp(r, 'm') === 'claim_saved', 'claim not saved', decodeURIComponent(r.location?.href ?? ''));
+    // Most of the time the salesperson picks the carrier from the nationwide directory in the Insurance box.
+    if (R.chance(0.7)) {
+      const term = R.pick(['State Farm', 'SF', 'usaa', 'NatGen', 'ASI', 'Safeco', 'TN Farm Bureau', 'allstate', 'Liberty', 'Tower Hill', 'Citizens', 'Chubb']);
+      const found = JSON.parse((await sales.get(`/api/carriers?q=${encodeURIComponent(term)}`)).text);
+      assert(found.hits?.length > 0, 'carrier search found nothing', term);
+      const pick = found.hits[0];
+      r = await sales.post(`/api/jobs/${jobId}/insurance`, { action: 'carrier', carrier: pick.key });
+      assert(qp(r, 'm') === 'ins_carrier', 'carrier not picked', decodeURIComponent(r.location?.href ?? ''));
+      const now = await q1('SELECT claim_number, directory_carrier_id FROM job_claims WHERE job_id = $1', [jobId]);
+      assert(now?.directory_carrier_id, 'directory carrier not on the claim', now);
+      r = await sales.post(`/api/jobs/${jobId}/insurance`, {
+        action: 'details', claim: now.claim_number, policy: `POL${R.int(10000, 99999)}`, loss: todayChicago(-R.int(10, 200)), cause: R.pick(['hail', 'wind', 'hail_wind']),
+        status: R.pick(['filed', 'inspection_set', 'approved']), field_name: 'Sim Adjuster', field_phone: R.chance(0.1) ? '555' : '615-555-1234', field_email: 'adj@carrier.example.test',
+        follow_up: todayChicago(R.int(1, 10)), meeting: todayChicago(R.int(1, 10)),
+      });
+      if (qp(r, 'ins_e')) {
+        assert(qp(r, 'ins_e').includes('field adjuster'), 'unexpected claim details problem', qp(r, 'ins_e'));
+        cover('ins_bad_phone_caught');
+      } else {
+        assert(qp(r, 'm') === 'ins_details', 'claim details not saved', decodeURIComponent(r.location?.href ?? ''));
+      }
+      // Tapping Call logs only that the dialer opened (twice in a row is still one), then the outcome is logged.
+      for (let i = 0; i < (R.chance(0.3) ? 2 : 1); i++) {
+        const d = await sales.post(`/api/jobs/${jobId}/insurance`, { action: 'dialer', with: `${pick.name} claims` });
+        assert(d.status === 204, 'dialer note failed', d.status);
+      }
+      r = await sales.post(`/api/jobs/${jobId}/insurance`, { action: 'log', kind: 'call_carrier', with: `${pick.name} claims`, outcome: R.pick(['reached', 'voicemail', 'no_answer']), notes: 'Sim call' });
+      assert(qp(r, 'm') === 'ins_log', 'call not logged', decodeURIComponent(r.location?.href ?? ''));
+      const opened = await q1("SELECT count(*)::int n FROM claim_communications WHERE job_id = $1 AND kind = 'dialer_opened'", [jobId]);
+      assert(opened.n === 1, 'dialer openings not deduplicated', opened);
+      const page = await sales.get(`/jobs/${jobId}`);
+      assert(page.text.includes('id="insurance"'), 'Insurance box missing');
+      if (pick.claimsPhone) assert(page.text.includes(`tel:+1${pick.claimsPhone}`), 'call link missing', pick);
+      cover('insurance_box');
+    }
     for (const [from, to] of [['sold', 'claim_filed'], ...(R.chance(0.5) ? [['claim_filed', 'adjuster_meeting'], ['adjuster_meeting', 'scope_received']] : [['claim_filed', 'scope_received']]), ...(R.chance(0.3) ? [['scope_received', 'supplement'], ['supplement', 'ready']] : [['scope_received', 'ready']])]) {
       r = await sales.post(`/api/jobs/${jobId}/move`, { from, to });
       assert(qp(r, 'm') === 'moved', `insurance move ${from}->${to} failed`, decodeURIComponent(r.location?.href ?? ''));

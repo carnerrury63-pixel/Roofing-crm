@@ -26,6 +26,12 @@ import {
   jobChecklist,
   listDocumentTemplates,
   listJobDocuments,
+  claimDesk,
+  listTeam,
+  CLAIM_STATUSES,
+  CAUSES_OF_LOSS,
+  COMMUNICATION_KINDS,
+  CALL_OUTCOMES,
   listAppointments,
   APPOINTMENT_KINDS,
   APPOINTMENT_STATUSES,
@@ -74,6 +80,7 @@ import {
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
 import { JobJump } from "@/components/job-jump";
+import { InsuranceBox } from "@/components/insurance-box";
 import { clock } from "@/lib/appointments";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
@@ -156,6 +163,10 @@ export default async function JobPage({ params, searchParams }: Props) {
       job.track === "insurance"
         ? {
             claim: await getClaim(tx, id),
+            desk: await claimDesk(tx, id),
+            team: (await listTeam(tx))
+              .filter((t) => t.status !== "disabled")
+              .map((t) => ({ userId: t.userId, name: t.name })),
             carriers: await listCarriers(tx),
             certificate: await currentCertificate(tx, id),
             certificateProblems: await certificateProblems(tx, id),
@@ -569,6 +580,33 @@ export default async function JobPage({ params, searchParams }: Props) {
             </>
           )}
         </section>
+
+        {insurance?.desk && (
+          <InsuranceBox
+            jobId={job.id}
+            customerName={job.customerName}
+            canEdit={editable}
+            desk={insurance.desk}
+            team={insurance.team}
+            statuses={CLAIM_STATUSES}
+            causes={CAUSES_OF_LOSS}
+            kinds={COMMUNICATION_KINDS}
+            outcomes={CALL_OUTCOMES}
+            problems={parse<string[]>(query.ins_e, [])}
+            saved={
+              query.m === "ins_carrier"
+                ? "Carrier saved."
+                : query.m === "ins_details"
+                  ? "Claim details saved."
+                  : query.m === "ins_log"
+                    ? "Added to the log."
+                    : query.m === "ins_report"
+                      ? "Thanks. RooferPrime will check those details."
+                      : null
+            }
+            today={today}
+          />
+        )}
 
         <section className="panel" id="homeowner" data-jump="Homeowner">
           <h2 className="section-title">Homeowner</h2>

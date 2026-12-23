@@ -124,6 +124,20 @@ for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/a
 // Sales trying to raise the team's seat count or make themselves owner through the team form.
 { const h = await salesA.get('/home'); check('sales Home shows their own numbers', h.status === 200 && h.text.includes('Your numbers at a glance'), h.status);
   const prodHome = await ownerA.get('/home'); check('Home opens for owners', prodHome.status === 200 && prodHome.text.includes('Your company at a glance'), prodHome.status); }
+{ // Insurance box: another company can't read or change a claim, and the shared directory can't be changed from a company.
+  const insJob = await q1("SELECT id FROM jobs WHERE tenant_id = $1 AND track = 'insurance' LIMIT 1", [A.tenantId]);
+  if (insJob) {
+    const before = await q1('SELECT claim_number, status FROM job_claims WHERE job_id = $1', [insJob.id]);
+    const x = await ownerB.post(`/api/jobs/${insJob.id}/insurance`, { action: 'details', claim: 'HACKED', policy: '', loss: '', cause: '', underwriter: '', field_name: '', field_phone: '', field_email: '', desk_name: '', desk_phone: '', desk_email: '', supplement_contact: '', docs_to: '', assigned: '', meeting: '', status: 'closed', notes: '', follow_up: '' });
+    const after = await q1('SELECT claim_number, status FROM job_claims WHERE job_id = $1', [insJob.id]);
+    check('other company cannot change a claim', JSON.stringify(before) === JSON.stringify(after), { status: x.status, before, after });
+    const lg = await ownerB.post(`/api/jobs/${insJob.id}/insurance`, { action: 'log', kind: 'note', notes: 'snoop' });
+    check('other company cannot log on a claim', (await q1("SELECT count(*)::int n FROM claim_communications WHERE job_id = $1 AND notes = 'snoop'", [insJob.id])).n === 0, lg.status);
+    const page = await ownerB.get(`/jobs/${insJob.id}`); check('other company cannot open the insurance job', page.status === 404 || !page.text.includes('id="insurance"'), page.status);
+  }
+  const anonSearch = await anon.get('/api/carriers?q=state'); check('carrier search needs sign-in', anonSearch.status === 401 || anonSearch.status === 303, anonSearch.status);
+  const dirBefore = await q1("SELECT claims_phone FROM carrier_directory WHERE slug = 'state-farm'");
+  check('directory unchanged by companies', dirBefore?.claims_phone === '8007325246', dirBefore); }
 { // A salesperson's commission page shows only their own jobs; they can't record or take back payments.
   const others = await q('SELECT DISTINCT c.name FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.sales_rep_id WHERE j.tenant_id = $1 AND u.email <> $2 AND j.job_number IS NOT NULL LIMIT 20', [A.tenantId, A.users.sales[0].email]);
   const page = await salesA.get('/commissions');
