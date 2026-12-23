@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { LiveCamera, SPANISH } from "@/components/live-camera";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 
 type Labels = {
@@ -20,14 +21,39 @@ export function CrewPhotoUpload({
   jobId,
   labels,
   steps,
+  locale = "en",
 }: {
   jobId: string;
   labels: Labels;
   steps: { value: string; label: string }[];
+  locale?: string;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const fallBack = useCallback(() => {
+    setCameraOpen(false);
+    input.current?.click();
+  }, []);
+  const sendOne = useCallback(
+    async (full: Blob, thumb: Blob | null, s: string) => {
+      const body = new FormData();
+      body.set("job", jobId);
+      body.set("step", s);
+      body.set("photo", full, "photo.jpg");
+      if (thumb) body.set("thumb", thumb, "thumb.jpg");
+      try {
+        const res = await fetch("/api/crew/photo", { method: "POST", body });
+        if (res.ok) return "ok" as const;
+        const reason = (await res.json().catch(() => ({}))) as { error?: string };
+        return reason.error === "large" || reason.error === "type" ? ("stop" as const) : ("retry" as const);
+      } catch {
+        return "retry" as const;
+      }
+    },
+    [jobId],
+  );
   const [status, setStatus] = useState<{ kind: "busy" | "ok" | "error"; text: string } | null>(null);
 
   async function upload(files: FileList | null) {
@@ -77,7 +103,7 @@ export function CrewPhotoUpload({
         type="button"
         className="btn btn-primary crew-upload-btn"
         disabled={status?.kind === "busy"}
-        onClick={() => input.current?.click()}
+        onClick={() => setCameraOpen(true)}
       >
         {labels.add}
       </button>
@@ -95,6 +121,23 @@ export function CrewPhotoUpload({
         <p className={`notice ${status.kind === "error" ? "notice-error" : "notice-ok"}`} role="status">
           {status.text}
         </p>
+      )}
+      {cameraOpen && (
+        <LiveCamera
+          title={labels.add}
+          tags={[{ value: "", label: labels.general }, ...steps]}
+          initialTag={step}
+          upload={sendOne}
+          onUnavailable={fallBack}
+          {...(locale === "es" ? { labels: SPANISH } : {})}
+          onClose={(n) => {
+            setCameraOpen(false);
+            if (n > 0) {
+              setStatus({ kind: "ok", text: labels.saved });
+              router.refresh();
+            }
+          }}
+        />
       )}
     </div>
   );

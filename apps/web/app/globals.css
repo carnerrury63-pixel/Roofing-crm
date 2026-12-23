@@ -7195,3 +7195,210 @@ button.job-check:hover {
   line-height: 1.35;
   color: var(--doc-muted, var(--muted));
 }
+
+/* In-app camera: full screen, keep shooting, each photo saves by itself */
+.cam {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: #000;
+  color: #fff;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cam-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cam-starting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #cfd6de;
+}
+.cam-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.cam-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 10px) 14px 10px;
+  background: linear-gradient(rgb(0 0 0 / 0.55), transparent);
+}
+.cam-top-right {
+  display: flex;
+  gap: 8px;
+}
+.cam-title {
+  font-weight: 600;
+  font-size: 15px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cam-round {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 0;
+  background: rgb(0 0 0 / 0.45);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.cam-round.is-on {
+  background: #ffcc00;
+}
+.cam-round svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cam-round.is-on svg {
+  stroke: #111;
+}
+.cam-tags {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 132px);
+  display: flex;
+  gap: 8px;
+  padding: 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cam-tag {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cam-tag.is-on {
+  background: #fff;
+  color: #111;
+  border-color: #fff;
+}
+.cam-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 18px 22px calc(env(safe-area-inset-bottom) + 26px);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
+}
+.cam-thumb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  justify-self: start;
+}
+.cam-thumb img,
+.cam-thumb > span:first-child {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid #fff;
+  background: rgb(255 255 255 / 0.12);
+}
+.cam-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #0a84ff;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.cam-shutter {
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  border: 5px solid #fff;
+  background: transparent;
+  padding: 5px;
+  cursor: pointer;
+}
+.cam-shutter span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.08s;
+}
+.cam-shutter:active span {
+  transform: scale(0.88);
+}
+.cam-shutter:disabled {
+  opacity: 0.5;
+}
+.cam-done {
+  justify-self: end;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 0;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cam-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 112px);
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+.cam-tags + .cam-bottom + .cam-status,
+.cam-status {
+  pointer-events: none;
+}
+.cam-status.is-bad {
+  color: #ffb4a8;
+}
