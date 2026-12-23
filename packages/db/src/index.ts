@@ -359,6 +359,8 @@ export {
   CHECKLIST_MAX_ITEMS,
   CHECKLIST_TITLES,
   DEFAULT_CHECKLISTS,
+  defaultChecklists,
+  RESTORATION_CHECKLISTS,
   getChecklists,
   installProgress,
   jobChecklist,
@@ -469,3 +471,31 @@ export {
   updateJobFile,
 } from "./job-files.js";
 export type { FileCategory, FileHit, FileLook, JobFile } from "./job-files.js";
+export {
+  addWorkDays,
+  DEFAULT_ESTIMATE_SETTINGS,
+  EMPTY_ACCESS,
+  EMPTY_MITIGATION,
+  getAccess,
+  getEstimateSettings,
+  getMitigation,
+  getRestorationPriceBook,
+  isWorkTrade,
+  listWorkDays,
+  queueTomorrowTexts,
+  saveAccess,
+  saveMitigation,
+  saveRestorationPrices,
+  saveWorkAuthorization,
+  setWorkDayStatus,
+  WORK_TRADES,
+  workDaysBetween,
+} from "./restoration.js";
+export type {
+  Access,
+  Mitigation,
+  RestorationEstimateSettings,
+  ScheduledDay,
+  WorkDay,
+  WorkTrade,
+} from "./restoration.js";

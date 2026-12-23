@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { Database, TenantTx } from "./tenant-db.js";
+import { divisionEnabled, type Database, type TenantTx } from "./tenant-db.js";
 
 // ---------- Scanner app keys ----------
 //
@@ -88,6 +88,8 @@ export async function verifyScannerKey(
   db: Database,
   raw: string | null | undefined,
 ): Promise<{ tenantId: string; keyId: string } | null> {
+  // Restoration is hidden on servers that don't turn it on (RooferPrime); the scanner goes with it.
+  if (!divisionEnabled("restoration")) return null;
   const match = KEY.exec(raw?.trim() ?? "");
   if (!match) return null;
   const prefix = match[1] ?? "";

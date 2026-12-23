@@ -30,7 +30,8 @@ type Section =
   | "setup"
   | "search"
   | "more"
-  | "scanner";
+  | "scanner"
+  | "restorationprices";
 
 const SOON: string[] = [];
 
@@ -174,7 +175,7 @@ export function Shell({
         <p className="side-label">Production</p>
         {canCalendar && (
           <a href="/calendar" aria-current={section === "calendar" ? "page" : undefined}>
-            Install calendar
+            {user.division === "restoration" ? "Calendar" : "Install calendar"}
           </a>
         )}
         {canCrews && (
@@ -214,7 +215,7 @@ export function Shell({
             Company settings
           </a>
         )}
-        {canPrice && (
+        {canPrice && user.division !== "restoration" && (
           <a href="/settings/pricing" aria-current={section === "pricing" ? "page" : undefined}>
             Pricing
           </a>
@@ -257,6 +258,11 @@ export function Shell({
         {canPrice && !SINGLE_COMPANY_SITE && (
           <a href="/settings/billing" aria-current={section === "billing" ? "page" : undefined}>
             Billing
+          </a>
+        )}
+        {canPrice && user.division === "restoration" && (
+          <a href="/settings/restoration-prices" aria-current={section === "restorationprices" ? "page" : undefined}>
+            Restoration prices
           </a>
         )}
         {canPrice && user.division === "restoration" && (
@@ -395,7 +401,8 @@ export function Shell({
             section === "company" ||
             section === "admin" ||
             section === "divisionsettings" ||
-            section === "scanner"
+            section === "scanner" ||
+            section === "restorationprices"
               ? "page"
               : undefined
           }

@@ -391,6 +391,7 @@ const KIND_LABELS: Record<string, string> = {
   carrier_completion: "Certificate of completion to carrier",
   claim_correspondence: "Claim email to the adjuster or carrier",
   supplier_rep_notice: "Text to supplier rep",
+  homeowner_work_schedule: "Tomorrow's schedule to homeowner",
 };
 
 export function OutboxList({

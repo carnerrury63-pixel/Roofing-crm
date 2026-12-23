@@ -1,6 +1,7 @@
 import "server-only";
-import { DEFAULT_CHECKLISTS } from "@reroof/db";
-import type { TenantTx } from "@reroof/db";
+import { defaultChecklists } from "@reroof/db";
+import { listRoomScans, listWorkDays, type TenantTx } from "@reroof/db";
+import { estimateRooms, parseRooms, PLACEHOLDER_PRICE_BOOK } from "@reroof/interior";
 import { DEFAULT_PRICING_SETTINGS } from "@reroof/pricing";
 import type { GateSettings, JobSnapshot, Stage, Track } from "@reroof/workflow";
 
@@ -57,10 +58,34 @@ export async function loadSnapshot(
          SELECT id, checked_at FROM roof_measurements WHERE job_id = j.id ORDER BY entered_at DESC, id DESC LIMIT 1
        ) m ON true
       WHERE j.id = $1`,
-    [jobId, JSON.stringify(DEFAULT_CHECKLISTS.install)],
+    [jobId, JSON.stringify(defaultChecklists(tx.division).install)],
   );
   if (row === null) return null;
   const depositRate = Number(row.deposit_rate);
+  // Restoration moves on rooms, the estimate and the work schedule instead of the roof steps.
+  const restoration =
+    tx.division === "restoration"
+      ? await (async () => {
+          const rooms = await listRoomScans(tx, jobId);
+          const parsed = parseRooms({
+            rooms: rooms.map((r) => ({
+              id: r.clientId,
+              name: r.name,
+              type: r.type,
+              measurements: r.measurements,
+              scopes: r.scopes,
+            })),
+          });
+          const priced = parsed.ok && estimateRooms(parsed.rooms, PLACEHOLDER_PRICE_BOOK).lines.length > 0;
+          const days = await listWorkDays(tx, jobId);
+          return {
+            division: "restoration" as const,
+            roomsScanned: rooms.length,
+            estimatePriced: priced,
+            workDaysScheduled: days.filter((d) => d.status !== "cancelled").length,
+          };
+        })()
+      : null;
   return {
     timeZone: row.time_zone,
     settings: {
@@ -90,6 +115,9 @@ export async function loadSnapshot(
       crewStepsTotal: row.crew_total,
       paidCents: Number(row.paid_cents),
       claimEntered: row.claim_entered,
+      ...(restoration ?? {}),
+      // No shingle colors in Restoration, so the insurance gate's "selections" line doesn't apply.
+      ...(restoration ? { colorsChosen: true } : {}),
     },
   };
 }

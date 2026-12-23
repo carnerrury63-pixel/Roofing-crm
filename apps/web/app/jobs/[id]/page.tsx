@@ -31,6 +31,11 @@ import {
   latestRoofScan,
   listOutbox,
   listRoomScans,
+  getAccess,
+  getEstimateSettings,
+  getMitigation,
+  getRestorationPriceBook,
+  listWorkDays,
   listChangeOrders,
   currentAgreement,
   jobChecklist,
@@ -97,7 +102,9 @@ import { JobJump } from "@/components/job-jump";
 import { InsuranceBox } from "@/components/insurance-box";
 import { clock } from "@/lib/appointments";
 import { RoofScanPanel } from "@/components/roof-scan-panel";
+import { estimateRooms, insuranceTotals, parseRooms, PLACEHOLDER_PRICE_BOOK } from "@reroof/interior";
 import { RoomPanel } from "@/components/room-panel";
+import { AccessPanel, AuthorizationPanel, MitigationPanel, WorkSchedulePanel } from "@/components/restoration-panels";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { roofScanOpenTo } from "@/lib/product";
@@ -193,6 +200,17 @@ export default async function JobPage({ params, searchParams }: Props) {
           }
         : null;
     const rooms = user.division === "restoration" ? await listRoomScans(tx, id) : [];
+    // Restoration put-back: dry-out, access, the multi-day schedule and the company's estimate prices.
+    const restoration =
+      user.division === "restoration"
+        ? {
+            mitigation: await getMitigation(tx, id),
+            access: await getAccess(tx, id),
+            workDays: await listWorkDays(tx, id),
+            book: await getRestorationPriceBook(tx),
+            estimateSettings: await getEstimateSettings(tx),
+          }
+        : null;
     const customFields = await listCustomFields(tx);
     const customValues = customFields.length ? await jobCustomValues(tx, id) : {};
     return {
@@ -228,6 +246,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       changeOrders,
       rules,
       rooms,
+      restoration,
     };
   });
   if (data === null || data.loaded === null) notFound();
@@ -262,6 +281,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     insurance,
     costing,
     rooms,
+    restoration,
   } = data;
   const branding = await tenantBranding(user.tenantId);
 
@@ -390,6 +410,11 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "room_removed" && <p className="notice notice-ok">Room taken off the estimate.</p>}
+      {query.rp_job && (
+        <p className="notice notice-error" role="alert">
+          {parse<string[]>(query.rp_job, []).join(" ")}
+        </p>
+      )}
       {query.m === "room_error" && query.p && (
         <p className="notice notice-error" role="alert">
           {query.p.slice(0, 200)}
@@ -520,7 +545,11 @@ export default async function JobPage({ params, searchParams }: Props) {
           ) : (
             <>
               <p className="next-eyebrow">Next step</p>
-              <h2 className="next-title">{NEXT_ACTION[stage] ?? `Move to ${STAGE_LABELS[primary?.stage ?? stage]}`}</h2>
+              <h2 className="next-title">
+                {(user.division === "restoration" ? RESTORATION_NEXT_ACTION[stage] : undefined) ??
+                  NEXT_ACTION[stage] ??
+                  `Move to ${STAGE_LABELS[primary?.stage ?? stage]}`}
+              </h2>
               {primary && (
                 <>
                   {checklist.length > 0 && (
@@ -546,7 +575,9 @@ export default async function JobPage({ params, searchParams }: Props) {
                         <input type="hidden" name="from" value={stage} />
                         <input type="hidden" name="to" value={primary.stage} />
                         <button className="btn btn-primary next-btn" type="submit">
-                          {MOVE_LABEL[primary.stage] ?? `Move to ${STAGE_LABELS[primary.stage]}`}
+                          {(user.division === "restoration" ? RESTORATION_MOVE_LABEL[primary.stage] : undefined) ??
+                            MOVE_LABEL[primary.stage] ??
+                            `Move to ${STAGE_LABELS[primary.stage]}`}
                         </button>
                         {primary.check.warnings.length > 0 && (
                           <span className="small muted">Allowed. The items marked ! are worth a look first.</span>
@@ -563,7 +594,11 @@ export default async function JobPage({ params, searchParams }: Props) {
                         {GO_LABEL[firstFix.href] ?? firstFix.label}
                       </a>
                     ) : null)}
-                  {AUTO_NOTE[stage] && <p className="small muted next-note">{AUTO_NOTE[stage]}</p>}
+                  {(user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]) && (
+                    <p className="small muted next-note">
+                      {user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]}
+                    </p>
+                  )}
                 </>
               )}
               {editable && (others.length > 0 || canLose || primaryOverridable) && (
@@ -840,6 +875,33 @@ export default async function JobPage({ params, searchParams }: Props) {
             editable={editable && stage !== "lost" && stage !== "closed"}
             showPrices={can(user.role, "prices.view")}
             canSetUp={can(user.role, "settings.manage")}
+            book={restoration?.book ?? PLACEHOLDER_PRICE_BOOK}
+            settings={restoration?.estimateSettings ?? { overheadPct: 0, profitPct: 0, taxPct: 0 }}
+          />
+        )}
+        {restoration !== null && can(user.role, "prices.view") && stage !== "lost" && (
+          <AuthorizationPanel
+            jobId={job.id}
+            signedOn={loaded.snapshot.signedOn}
+            priceCents={job.basePriceCents ?? null}
+            suggestedCents={(() => {
+              const parsed = parseRooms({
+                rooms: rooms.map((r) => ({
+                  id: r.clientId,
+                  name: r.name,
+                  type: r.type,
+                  measurements: r.measurements,
+                  scopes: r.scopes,
+                })),
+              });
+              if (!parsed.ok || parsed.rooms.length === 0) return null;
+              return insuranceTotals(estimateRooms(parsed.rooms, restoration.book), restoration.estimateSettings)
+                .totalCents;
+            })()}
+            canEdit={can(user.role, "quotes.create") && !["invoiced", "depreciation_release", "closed"].includes(stage)}
+            saved={query.m === "authorization_saved"}
+            problems={parse<string[]>(query.rp_authorization, [])}
+            today={today}
           />
         )}
 
@@ -921,7 +983,26 @@ export default async function JobPage({ params, searchParams }: Props) {
             timeZone={loaded.timeZone}
           />
         )}
-        {!beforeSale && stage !== "lost" && (
+        {restoration !== null && stage !== "lost" && (
+          <WorkSchedulePanel
+            jobId={job.id}
+            days={restoration.workDays}
+            crews={crews.map((c) => ({ id: c.id, name: c.name }))}
+            canEdit={can(user.role, "schedule.manage") && stage !== "closed"}
+            problems={parse<string[]>(query.rp_schedule, [])}
+            saved={
+              query.m === "days_added"
+                ? "Added to the schedule."
+                : query.m === "day_done"
+                  ? "Marked done."
+                  : query.m === "day_removed"
+                    ? "Taken off the schedule."
+                    : null
+            }
+            today={today}
+          />
+        )}
+        {restoration === null && !beforeSale && stage !== "lost" && (
           <InstallPanel
             jobId={job.id}
             installDate={job.installDate}
@@ -941,6 +1022,25 @@ export default async function JobPage({ params, searchParams }: Props) {
               <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
             )}
           </InstallPanel>
+        )}
+
+        {restoration !== null && (
+          <>
+            <MitigationPanel
+              jobId={job.id}
+              mitigation={restoration.mitigation}
+              canEdit={editable}
+              problems={parse<string[]>(query.rp_mitigation, [])}
+              saved={query.m === "mitigation_saved"}
+              today={today}
+            />
+            <AccessPanel
+              jobId={job.id}
+              access={restoration.access}
+              canEdit={editable}
+              saved={query.m === "access_saved"}
+            />
+          </>
         )}
 
         {insurance !== null && (
@@ -1157,9 +1257,36 @@ const AUTO_NOTE: Partial<Record<Stage, string>> = {
 
 type Requirement = { label: string; done: boolean; warnOnly?: boolean; fix?: { href: string; label: string } };
 
+/** Restoration put-back wording for the same stages. */
+const RESTORATION_NEXT_ACTION: Partial<Record<Stage, string>> = {
+  lead: "Scan the rooms",
+  needs_measurement: "Scan the rooms",
+  measured: "Pick the work in each room",
+  presented: "Get the work authorization signed",
+  sold: "Enter the claim and send the estimate to the adjuster",
+  ready: "Build the work schedule",
+  scheduled: "Start the work",
+  in_progress: "Finish the work and do the final walkthrough",
+};
+const RESTORATION_MOVE_LABEL: Partial<Record<Stage, string>> = {
+  needs_measurement: "Ready to scan",
+  measured: "Rooms scanned",
+  presented: "Estimate done",
+  sold: "Authorization signed",
+  in_progress: "Start the work",
+  complete: "Mark the work complete",
+};
+const RESTORATION_AUTO_NOTE: Partial<Record<Stage, string>> = {
+  lead: "Send rooms from the scanner app, then move the job along.",
+  needs_measurement: "Send rooms from the scanner app, then move the job along.",
+};
+
 /** The big button's words when it takes you to where the work is done. */
 const GO_LABEL: Record<string, string> = {
   "#measurement": "Go to the roof measurement",
+  "#rooms": "Go to the rooms",
+  "#authorization": "Go to the work authorization",
+  "#schedule": "Go to the work schedule",
   "#quote": "Go to the quote",
   "#choice": "Go to the homeowner's choice",
   "#agreement": "Go to the agreement",
@@ -1181,6 +1308,45 @@ function requirementsFor(
   },
 ): Requirement[] {
   const cents = (c: number) => formatDollars(c);
+  if (j.division === "restoration") {
+    switch (to) {
+      case "measured":
+        return [
+          {
+            label: "At least one room scanned",
+            done: (j.roomsScanned ?? 0) > 0,
+            fix: { href: "#rooms", label: "See rooms" },
+          },
+        ];
+      case "presented":
+        return [
+          {
+            label: "Work picked so there's an estimate",
+            done: j.estimatePriced === true,
+            fix: { href: "#rooms", label: "See rooms" },
+          },
+        ];
+      case "sold":
+        return [
+          {
+            label: "Work authorization signed date",
+            done: j.contractSigned,
+            fix: { href: "#authorization", label: "Enter it" },
+          },
+          { label: "Contract price", done: j.priceCents !== null, fix: { href: "#authorization", label: "Enter it" } },
+        ];
+      case "scheduled":
+        return [
+          {
+            label: "Work schedule added",
+            done: (j.workDaysScheduled ?? 0) > 0,
+            fix: { href: "#schedule", label: "Add days" },
+          },
+        ];
+      default:
+        break;
+    }
+  }
   switch (to) {
     case "needs_measurement":
       return [];
@@ -1269,9 +1435,9 @@ function requirementsFor(
       const done = j.crewStepsDone ?? 0;
       return [
         {
-          label: `Crew checked off ${done} of ${CREW_STEP_COUNT} install steps`,
-          done: done >= CREW_STEP_COUNT,
-          warnOnly: done < CREW_STEP_COUNT,
+          label: `Crew checked off ${done} of ${j.crewStepsTotal ?? CREW_STEP_COUNT} install steps`,
+          done: done >= (j.crewStepsTotal ?? CREW_STEP_COUNT),
+          warnOnly: done < (j.crewStepsTotal ?? CREW_STEP_COUNT),
         },
       ];
     }

@@ -35,7 +35,8 @@ export default async function NewLeadPage({ searchParams }: Props) {
     ) : null;
   const aria = (k: Field) => (errors[k] ? { "aria-invalid": true as const, "aria-describedby": `${k}-error` } : {});
   const defaultRep = v("rep") || (reps.some((r) => r.id === user.userId) ? user.userId : "");
-  const track = v("track") || "retail";
+  // Restoration put-back is insurance work, so new Restoration leads start as insurance.
+  const track = v("track") || (user.division === "restoration" ? "insurance" : "retail");
 
   return (
     <Shell user={user} branding={branding} section="new" title="New lead">
