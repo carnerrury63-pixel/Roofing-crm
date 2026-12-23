@@ -442,6 +442,7 @@ export {
   pickRoof,
   placeRoofPin,
   ROOF_SCANS_PER_DAY,
+  roofScanMap,
   roofScanPhoto,
   roofScanToForm,
   startRoofScan,

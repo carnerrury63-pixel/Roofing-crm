@@ -6179,6 +6179,8 @@ button.job-check:hover {
 .pin-scroll {
   aspect-ratio: 1;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -6194,10 +6196,27 @@ button.job-check:hover {
   touch-action: pan-x pan-y;
 }
 .pin-photo img {
+  position: absolute;
   display: block;
-  width: 100%;
-  height: 100%;
   user-select: none;
+}
+.pin-house {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(11 20 38 / 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pin-house-on {
+  background: #ffffff;
+  color: #0b1426;
+  z-index: 1;
 }
 .pin-address {
   position: absolute;
@@ -6210,6 +6229,8 @@ button.job-check:hover {
 }
 .pin-mark {
   position: absolute;
+  z-index: 2;
+  pointer-events: none;
   transform: translate(-50%, -100%);
   line-height: 0;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5));
@@ -6224,6 +6245,7 @@ button.job-check:hover {
 }
 .pin-zoom {
   position: absolute;
+  z-index: 3;
   right: 10px;
   bottom: 10px;
   display: grid;
