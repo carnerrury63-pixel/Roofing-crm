@@ -19,6 +19,7 @@ type Section =
   | "billing"
   | "integrations"
   | "goals"
+  | "fields"
   | "books"
   | "commissions"
   | "divisionsettings"
@@ -230,6 +231,11 @@ export function Shell({
         {canPrice && (
           <a href="/onboarding" aria-current={section === "setup" ? "page" : undefined}>
             Company setup
+          </a>
+        )}
+        {canPrice && (
+          <a href="/settings/fields" aria-current={section === "fields" ? "page" : undefined}>
+            Job fields
           </a>
         )}
         {canPrice && (
