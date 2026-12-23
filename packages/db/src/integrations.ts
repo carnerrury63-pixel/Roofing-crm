@@ -1,5 +1,6 @@
 // The company's integrations page: what is really connected, what works by hand in the meantime, and what is
 // waiting on a partner's approval. Nothing is shown as working just because a settings page exists.
+import { fileSize, jobFileUsage } from "./job-files.js";
 import { getPresentationContent } from "./presentation.js";
 import type { TenantTx } from "./tenant-db.js";
 
@@ -67,6 +68,7 @@ export async function companyIntegrations(tx: TenantTx, env: IntegrationEnv): Pr
     tx.one<{ n: number; last: Date | null }>("SELECT count(*)::int AS n, max(created_at) AS last FROM job_photos"),
     getPresentationContent(tx),
   ]);
+  const files = await jobFileUsage(tx);
   const ob = (channel: string, status: string) =>
     outbox.find((o) => o.channel === channel && o.status === status)?.n ?? 0;
   const emailFailed = ob("email", "failed");
@@ -254,6 +256,20 @@ export async function companyIntegrations(tx: TenantTx, env: IntegrationEnv): Pr
           activity: photos?.n ? `${plural(photos.n, "photo")}, last on ${day(photos.last)}` : null,
           problem: null,
           href: "/photos",
+          cost: null,
+        },
+        {
+          key: "files",
+          name: "Document storage",
+          state: "working",
+          summary:
+            "Insurance scopes, paper contracts, permits and any other files are kept with each job in RooferPrime.",
+          needs: null,
+          activity: files.files
+            ? `${plural(files.files, "file")} (${fileSize(files.bytes)}), last on ${day(files.last)}`
+            : null,
+          problem: null,
+          href: "/files",
           cost: null,
         },
         {

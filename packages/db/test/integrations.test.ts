@@ -38,7 +38,7 @@ describe("integrations page", () => {
   it("never shows an outside connection as working when it isn't connected", async () => {
     const items = await all(a.tenantId);
     const working = items.filter((i) => i.state === "working").map((i) => i.key);
-    expect(working).toEqual(["photos"]); // stored in RooferPrime itself
+    expect(working).toEqual(["photos", "files"]); // stored in RooferPrime itself
     expect(find(items, "email")?.state).toBe("manual");
     expect(find(items, "sms")?.state).toBe("off");
     for (const k of ["quickbooks", "eagleview", "hover", "abc-supply", "srs-distribution", "qxo"])

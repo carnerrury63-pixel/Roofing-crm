@@ -2,6 +2,11 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
+  FILE_CATEGORIES,
+  FILE_CATEGORY_LABELS,
+  fileLookFromType,
+  fileSize,
+  listJobFiles,
   jobCustomValues,
   listCustomFields,
   showFieldValue,
@@ -85,6 +90,8 @@ import {
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { JobFilesPanel, type FileRow } from "@/components/job-files";
+import { mayRemoveFile, maySeeRemovedFiles } from "@/lib/files";
 import { readErrors } from "@/components/onboarding";
 import { JobJump } from "@/components/job-jump";
 import { InsuranceBox } from "@/components/insurance-box";
@@ -160,6 +167,9 @@ export default async function JobPage({ params, searchParams }: Props) {
     const rules = await getApprovalRules(tx);
     const agreement = can(user.role, "prices.view") ? await currentAgreement(tx, id) : null;
     const jobDocs = await listJobDocuments(tx, id);
+    const jobFiles = can(user.role, "jobs.edit")
+      ? await listJobFiles(tx, id, { removed: maySeeRemovedFiles(user.role) })
+      : [];
     const appointments = await listAppointments(tx, { jobId: id, includeCancelled: true });
     const inspection = await jobChecklist(tx, id, "inspection");
     const install = await jobChecklist(tx, id, "install");
@@ -203,6 +213,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       crewRow,
       agreement,
       jobDocs,
+      jobFiles,
       appointments,
       docTemplates,
       inspection,
@@ -236,6 +247,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     crewRow,
     agreement,
     jobDocs,
+    jobFiles,
     appointments,
     docTemplates,
     inspection,
@@ -257,6 +269,25 @@ export default async function JobPage({ params, searchParams }: Props) {
   const current = milestoneOf(stage);
   const today = todayIn(loaded.timeZone);
   const editable = can(user.role, "jobs.edit");
+  const fileDay = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: loaded.timeZone,
+    }).format(d);
+  const fileRow = (f: (typeof jobFiles)[number]): FileRow => ({
+    id: f.id,
+    category: f.category,
+    name: f.name,
+    note: f.note,
+    ...fileLookFromType(f.contentType, f.name),
+    size: fileSize(f.sizeBytes),
+    added: fileDay(f.createdAt),
+    by: f.uploadedByName,
+    canRemove: mayRemoveFile(user, f),
+    removed: f.removedAt ? { when: fileDay(f.removedAt), by: f.removedByName, why: f.removedWhy } : null,
+  });
   const moves = nextStages({ track: job.track, stage })
     .filter((s) => s !== "lost")
     .map((s) => ({ stage: s, check: canMove(loaded.snapshot, s, loaded.settings, today) }));
@@ -858,6 +889,25 @@ export default async function JobPage({ params, searchParams }: Props) {
             canTick={editable && can(user.role, "jobs.edit")}
             problem={null}
             timeZone={loaded.timeZone}
+          />
+        )}
+        {can(user.role, "jobs.edit") && (
+          <JobFilesPanel
+            jobId={job.id}
+            files={jobFiles.filter((f) => !f.removedAt).map(fileRow)}
+            removed={jobFiles.filter((f) => f.removedAt).map(fileRow)}
+            categories={FILE_CATEGORIES.map((k) => [k, FILE_CATEGORY_LABELS[k]])}
+            canAdd={editable && !user.readOnly}
+            message={
+              query.fm === "update"
+                ? "File saved."
+                : query.fm === "remove"
+                  ? "File removed. It's kept under Removed files."
+                  : query.fm === "restore"
+                    ? "File put back."
+                    : null
+            }
+            problem={query.fe ? String(query.fe).slice(0, 200) : null}
           />
         )}
         {(jobDocs.length > 0 || docTemplates.length > 0 || can(user.role, "settings.manage")) && (

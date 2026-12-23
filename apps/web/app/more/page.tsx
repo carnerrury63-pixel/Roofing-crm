@@ -47,6 +47,11 @@ export default async function MorePage() {
             </a>
           </li>
         )}
+        {can(user.role, "jobs.edit") && (
+          <li>
+            <a href="/files">Files</a>
+          </li>
+        )}
         {(can(user.role, "books.view") || user.role === "sales") && (
           <li>
             <a href="/dashboard">{can(user.role, "books.view") ? "Dashboard" : "My numbers"}</a>

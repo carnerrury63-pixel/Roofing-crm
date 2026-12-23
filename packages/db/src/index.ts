@@ -448,3 +448,24 @@ export {
   startRoofScan,
 } from "./roof-scans.js";
 export type { RoofScan, StartedScan } from "./roof-scans.js";
+export {
+  addJobFile,
+  cleanFileName,
+  FILE_CATEGORIES,
+  FILE_CATEGORY_LABELS,
+  fileLookFromType,
+  fileSize,
+  isFileCategory,
+  JOB_FILE_LIMIT,
+  JOB_FILE_MAX_BYTES,
+  jobFile,
+  jobFileBytes,
+  jobFileUsage,
+  listJobFiles,
+  lookAtFile,
+  removeJobFile,
+  restoreJobFile,
+  searchJobFiles,
+  updateJobFile,
+} from "./job-files.js";
+export type { FileCategory, FileHit, FileLook, JobFile } from "./job-files.js";

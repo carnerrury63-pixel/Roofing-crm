@@ -29,7 +29,11 @@ const config: NextConfig = {
     "/api/jobs/[id]/roof-scan/[scanId]/pin": ["../../node_modules/laz-perf/lib/node/*"],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      // Kept files set their own, stricter policy (and none on PDFs, whose viewer needs to be left alone).
+      { source: "/((?!api/files/).*)", headers: securityHeaders },
+      { source: "/api/files/:path*", headers: securityHeaders.filter((h) => h.key !== "Content-Security-Policy") },
+    ];
   },
 };
 

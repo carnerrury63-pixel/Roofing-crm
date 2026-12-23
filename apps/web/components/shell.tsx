@@ -5,6 +5,7 @@ import { BrandMark, brandStyle } from "@/lib/brand";
 import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
 
 type Section =
+  | "files"
   | "home"
   | "appointments"
   | "pipeline"
@@ -184,6 +185,11 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
         </a>
+        {can(user.role, "jobs.edit") && (
+          <a href="/files" aria-current={section === "files" ? "page" : undefined}>
+            Files
+          </a>
+        )}
         {(can(user.role, "books.view") || canOutbox || can(user.role, "commissions.view_own")) && (
           <p className="side-label">Office</p>
         )}
