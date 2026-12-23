@@ -493,6 +493,8 @@ export async function cancelJobMessages(tx: TenantTx, jobId: string): Promise<nu
     "UPDATE install_offers SET cancelled_at = now() WHERE job_id = $1 AND picked_day IS NULL AND cancelled_at IS NULL",
     [jobId],
   );
+  // The homeowner's portal link stops working too.
+  await tx.query("UPDATE portal_links SET revoked_at = now() WHERE job_id = $1 AND revoked_at IS NULL", [jobId]);
   return rows.length;
 }
 

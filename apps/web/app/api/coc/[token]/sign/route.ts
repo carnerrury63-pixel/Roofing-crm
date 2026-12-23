@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const bytes = new Uint8Array(await file.arrayBuffer());
   const evidence = signatureEvidence(request, f, true);
   if (!evidence.consented) return NextResponse.json({ error: CONSENT_NEEDED }, { status: 400 });
-  const problem = await withCertificate(token, async (tx) => {
+  const problem = await withCertificate(token, async (tx): Promise<string | null> => {
     const cert = await certificateByToken(tx, token);
     if (cert === null) return "This link doesn't work anymore.";
     const problem = await signAsHomeowner(tx, {
@@ -43,6 +43,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       evidence,
     });
   });
-  if (problem === null) return NextResponse.json({ ok: true });
+  // A link that doesn't open anything comes back as null too: say so, never "signed".
+  if (problem === null) {
+    const live = await withCertificate(token, async () => true);
+    if (!live) return NextResponse.json({ error: "This link doesn't work anymore." }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  }
   return NextResponse.json({ error: problem }, { status: 400 });
 }

@@ -196,7 +196,7 @@ export async function queueHomeownerEmail(
   tx: TenantTx,
   input: {
     jobId: string;
-    kind: "homeowner_quote" | "homeowner_contract";
+    kind: "homeowner_quote" | "homeowner_contract" | "homeowner_portal";
     subject: string;
     body: string;
     attachments: Attachment[];
