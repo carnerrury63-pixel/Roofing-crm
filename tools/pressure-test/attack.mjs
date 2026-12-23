@@ -117,13 +117,30 @@ for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/
 // 4. Roles: sales and crew can't use office or owner tools.
 const salesA = new Client('salesA'); await login(salesA, A.users.sales[0].email, PW, A.slug);
 const ownJobA = await q1('SELECT j.id, j.stage FROM jobs j JOIN users u ON u.id = j.sales_rep_id WHERE u.email = $1 LIMIT 1', [A.users.sales[0].email]);
-for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/api/settings/price-list', {}], ['/api/settings/sample-catalog', {}], ['/api/crews', { action: 'save', name: 'x' }], ['/api/onboarding/team', { name: 'x', email: 'x@x.example.test', role: 'owner' }], ['/api/admin/companies', { company: 'x' }], ['/api/admin/seats', { tenant: A.tenantId, seats: '999' }], ['/api/admin/open', { tenant: B.tenantId }], ['/api/books', {}], ['/api/calendar', { day: '1' }], ['/api/outbox', {}], ['/api/settings/send-rules', {}], ['/api/settings/commissions', { company_rate: '90' }], ...(ownJobA ? [[`/api/jobs/${ownJobA.id}/payments`, { kind: 'other', method: 'cash', amount: '1', received: todayChicago() }], [`/api/jobs/${ownJobA.id}/costs`, { category: 'other', amount: '1', date: todayChicago() }], [`/api/jobs/${ownJobA.id}/purchase-orders`, { action: 'cancel', po: '00000000-0000-0000-0000-000000000000', reason: 'sales trying' }]] : [])]) {
+for (const [path, form] of [['/api/settings/pricing-numbers', { gp: '1' }], ['/api/settings/price-list', {}], ['/api/settings/sample-catalog', {}], ['/api/crews', { action: 'save', name: 'x' }], ['/api/onboarding/team', { name: 'x', email: 'x@x.example.test', role: 'owner' }], ['/api/admin/companies', { company: 'x' }], ['/api/admin/seats', { tenant: A.tenantId, seats: '999' }], ['/api/admin/open', { tenant: B.tenantId }], ['/api/admin/carriers', { action: 'save', displayName: 'Hacked Mutual', slug: 'hacked-mutual' }], ['/api/books', {}], ['/api/calendar', { day: '1' }], ['/api/outbox', {}], ['/api/settings/send-rules', {}], ['/api/settings/commissions', { company_rate: '90' }], ...(ownJobA ? [[`/api/jobs/${ownJobA.id}/payments`, { kind: 'other', method: 'cash', amount: '1', received: todayChicago() }], [`/api/jobs/${ownJobA.id}/costs`, { category: 'other', amount: '1', date: todayChicago() }], [`/api/jobs/${ownJobA.id}/purchase-orders`, { action: 'cancel', po: '00000000-0000-0000-0000-000000000000', reason: 'sales trying' }]] : [])]) {
   const res = await salesA.post(path, form);
   check(`sales refused ${path.replace(/[0-9a-f-]{36}/, ':id')}`, res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.href });
 }
 // Sales trying to raise the team's seat count or make themselves owner through the team form.
 { const h = await salesA.get('/home'); check('sales Home shows their own numbers', h.status === 200 && h.text.includes('Your numbers at a glance'), h.status);
   const prodHome = await ownerA.get('/home'); check('Home opens for owners', prodHome.status === 200 && prodHome.text.includes('Your company at a glance'), prodHome.status); }
+{ // Insurance box: another company can't read or change a claim, and the shared directory can't be changed from a company.
+  const insJob = await q1("SELECT id FROM jobs WHERE tenant_id = $1 AND track = 'insurance' LIMIT 1", [A.tenantId]);
+  if (insJob) {
+    const before = await q1('SELECT claim_number, status FROM job_claims WHERE job_id = $1', [insJob.id]);
+    const x = await ownerB.post(`/api/jobs/${insJob.id}/insurance`, { action: 'details', claim: 'HACKED', policy: '', loss: '', cause: '', underwriter: '', field_name: '', field_phone: '', field_email: '', desk_name: '', desk_phone: '', desk_email: '', supplement_contact: '', docs_to: '', assigned: '', meeting: '', status: 'closed', notes: '', follow_up: '' });
+    const after = await q1('SELECT claim_number, status FROM job_claims WHERE job_id = $1', [insJob.id]);
+    check('other company cannot change a claim', JSON.stringify(before) === JSON.stringify(after), { status: x.status, before, after });
+    const lg = await ownerB.post(`/api/jobs/${insJob.id}/insurance`, { action: 'log', kind: 'note', notes: 'snoop' });
+    check('other company cannot log on a claim', (await q1("SELECT count(*)::int n FROM claim_communications WHERE job_id = $1 AND notes = 'snoop'", [insJob.id])).n === 0, lg.status);
+    const page = await ownerB.get(`/jobs/${insJob.id}`); check('other company cannot open the insurance job', page.status === 404 || !page.text.includes('id="insurance"'), page.status);
+  }
+  const anonSearch = await anon.get('/api/carriers?q=state'); check('carrier search needs sign-in', anonSearch.status === 401 || anonSearch.status === 303, anonSearch.status);
+  const dirBefore = await q1("SELECT claims_phone FROM carrier_directory WHERE slug = 'state-farm'");
+  check('directory unchanged by companies', dirBefore?.claims_phone === '8007325246', dirBefore); }
+{ const ex = await ownerA.get('/api/admin/carriers/export'); check('carrier export is platform-only', ex.status === 404, ex.status);
+  const own = await ownerA.post('/api/admin/carriers', { action: 'save', displayName: 'Owner Mutual', slug: 'owner-mutual' });
+  check('company owners cannot add to the shared directory', !(await q1("SELECT 1 x FROM carrier_directory WHERE slug IN ('owner-mutual','hacked-mutual')")), own.status); }
 { // A salesperson's commission page shows only their own jobs; they can't record or take back payments.
   const others = await q('SELECT DISTINCT c.name FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.sales_rep_id WHERE j.tenant_id = $1 AND u.email <> $2 AND j.job_number IS NOT NULL LIMIT 20', [A.tenantId, A.users.sales[0].email]);
   const page = await salesA.get('/commissions');

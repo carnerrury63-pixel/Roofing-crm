@@ -66,6 +66,7 @@ export async function retireCarrier(tx: TenantTx, id: string): Promise<void> {
 export type Claim = {
   carrierId: string | null;
   carrierName: string | null;
+  /** Where claim documents for this claim go (see getClaim); null when there's no safe address. */
   carrierEmail: string | null;
   claimNumber: string;
   policyNumber: string;
@@ -96,10 +97,17 @@ export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | nul
     depreciation_cents: number | null;
     supplement_cents: number | null;
   }>(
-    `SELECT c.carrier_id, k.name AS carrier_name, k.claims_email, c.claim_number, c.policy_number,
+    // Where claim documents go, best first: the address set on this claim, the claim's own adjusters,
+    // then the carrier's published documents addresses (the company's own first). Never a new-claim address.
+    `SELECT c.carrier_id, COALESCE(d.display_name, k.name) AS carrier_name,
+            COALESCE(NULLIF(c.docs_to, ''), NULLIF(c.adjuster_email, ''), NULLIF(c.desk_adjuster_email, ''),
+                     d.coc_email, k.documentation_email, k.claims_email, d.documentation_email) AS claims_email,
+            c.claim_number, c.policy_number,
             c.date_of_loss::text AS date_of_loss, c.adjuster_name, c.adjuster_email, c.adjuster_phone,
             c.scope_total_cents, c.deductible_cents, c.depreciation_cents, c.supplement_cents
-       FROM job_claims c LEFT JOIN insurance_carriers k ON k.id = c.carrier_id WHERE c.job_id = $1`,
+       FROM job_claims c LEFT JOIN insurance_carriers k ON k.id = c.carrier_id
+       LEFT JOIN carrier_directory d ON d.id = COALESCE(c.directory_carrier_id, k.directory_id)
+      WHERE c.job_id = $1`,
     [jobId],
   );
   if (r === null) return null;
@@ -121,13 +129,14 @@ export async function getClaim(tx: TenantTx, jobId: string): Promise<Claim | nul
 }
 
 export type ClaimInput = {
-  carrierId: string;
-  claimNumber: string;
-  policyNumber: string;
-  dateOfLoss: string;
-  adjusterName: string;
-  adjusterEmail: string;
-  adjusterPhone: string;
+  /** Left out: kept as it is (these are edited in the job's Insurance box). */
+  carrierId?: string;
+  claimNumber?: string;
+  policyNumber?: string;
+  dateOfLoss?: string;
+  adjusterName?: string;
+  adjusterEmail?: string;
+  adjusterPhone?: string;
   scopeTotal: string;
   deductible: string;
   depreciation: string;
@@ -146,18 +155,28 @@ export async function saveClaim(
   const job = await tx.one<{ track: string }>("SELECT track FROM jobs WHERE id = $1", [jobId]);
   if (job === null) return ["That job wasn't found."];
   if (job.track !== "insurance") return ["Claims are only for insurance jobs."];
+  // Fields this form doesn't carry keep what the Insurance box saved.
+  const now = await getClaim(tx, jobId);
+  input = {
+    ...input,
+    carrierId: input.carrierId ?? now?.carrierId ?? "",
+    claimNumber: input.claimNumber ?? now?.claimNumber ?? "",
+    policyNumber: input.policyNumber ?? now?.policyNumber ?? "",
+    dateOfLoss: input.dateOfLoss ?? now?.dateOfLoss ?? "",
+    adjusterName: input.adjusterName ?? now?.adjusterName ?? "",
+    adjusterEmail: input.adjusterEmail ?? now?.adjusterEmail ?? "",
+    adjusterPhone: input.adjusterPhone ?? now?.adjusterPhone ?? "",
+  };
   let carrierId: string | null = null;
   if (input.carrierId) {
-    const c = await tx.one<{ id: string }>("SELECT id FROM insurance_carriers WHERE id = $1 AND active", [
-      input.carrierId,
-    ]);
+    const c = await tx.one<{ id: string }>("SELECT id FROM insurance_carriers WHERE id = $1", [input.carrierId]);
     if (c === null) problems.push("Pick a carrier from your list.");
     else carrierId = c.id;
   }
-  const claimNumber = input.claimNumber.trim().slice(0, 60);
-  const adjusterEmail = input.adjusterEmail.trim();
+  const claimNumber = (input.claimNumber ?? "").trim().slice(0, 60);
+  const adjusterEmail = (input.adjusterEmail ?? "").trim();
   if (adjusterEmail && !EMAIL.test(adjusterEmail)) problems.push("Check the adjuster's email address.");
-  const dateOfLoss = input.dateOfLoss.trim();
+  const dateOfLoss = (input.dateOfLoss ?? "").trim();
   if (dateOfLoss && (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfLoss) || dateOfLoss > options.today)) {
     problems.push("The date of loss can't be in the future.");
   }
@@ -201,11 +220,11 @@ export async function saveClaim(
       jobId,
       carrierId,
       claimNumber,
-      input.policyNumber.trim().slice(0, 60),
+      (input.policyNumber ?? "").trim().slice(0, 60),
       dateOfLoss || null,
-      input.adjusterName.trim().slice(0, 80),
+      (input.adjusterName ?? "").trim().slice(0, 80),
       adjusterEmail.slice(0, 320),
-      input.adjusterPhone.trim().slice(0, 20),
+      (input.adjusterPhone ?? "").trim().slice(0, 20),
       scope,
       deductible,
       depreciation,
@@ -328,7 +347,11 @@ export async function certificateProblems(tx: TenantTx, jobId: string): Promise<
   }
   const claim = await getClaim(tx, jobId);
   if (!claim?.carrierId) problems.push("Pick the insurance carrier.");
-  else if (!claim.carrierEmail) problems.push(`Add the claims email for ${claim.carrierName ?? "the carrier"}.`);
+  else if (!claim.carrierEmail) {
+    problems.push(
+      `Add where claim documents go for ${claim.carrierName ?? "the carrier"}: the adjuster's email, or a verified claims documents email.`,
+    );
+  }
   if (!claim?.claimNumber) problems.push("Enter the claim number.");
   if (claim?.scopeTotalCents == null)
     problems.push("Enter the scope total (the contract price on the insurance scope).");

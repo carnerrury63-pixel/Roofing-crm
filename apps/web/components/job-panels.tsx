@@ -389,6 +389,7 @@ const KIND_LABELS: Record<string, string> = {
   supplier_po: "Purchase order to supplier",
   homeowner_invoice: "Final invoice to homeowner",
   carrier_completion: "Certificate of completion to carrier",
+  claim_correspondence: "Claim email to the adjuster or carrier",
   supplier_rep_notice: "Text to supplier rep",
 };
 
@@ -1398,7 +1399,7 @@ const centsText = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2))
 export function ClaimPanel({
   jobId,
   claim,
-  carriers,
+  carriers: _carriers,
   certificate,
   certificateProblems,
   canEdit,
@@ -1437,7 +1438,7 @@ export function ClaimPanel({
   return (
     <section className="panel span-all" id="claim">
       <div className="panel-head">
-        <h2 className="section-title">Insurance claim</h2>
+        <h2 className="section-title">Claim money and certificate</h2>
         {claim?.claimNumber && <span className="muted small">Claim {claim.claimNumber}</span>}
       </div>
       {saved && <p className="notice notice-ok">{saved}</p>}
@@ -1503,51 +1504,6 @@ export function ClaimPanel({
       )}
       <form className="form-grid claim-form" method="post" action={`/api/jobs/${jobId}/claim`}>
         <input type="hidden" name="action" value="save" />
-        <label>
-          Carrier
-          <select name="carrier" defaultValue={claim?.carrierId ?? ""} disabled={!canEdit}>
-            <option value="">Pick the carrier</option>
-            {carriers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.claimsEmail ? "" : " (no claims email)"}
-              </option>
-            ))}
-          </select>
-          <a className="small" href="/settings/carriers">
-            Add or edit carriers
-          </a>
-        </label>
-        <label>
-          Claim number
-          <input name="claim" maxLength={60} defaultValue={claim?.claimNumber ?? ""} disabled={!canEdit} />
-        </label>
-        <label>
-          Policy number
-          <input name="policy" maxLength={60} defaultValue={claim?.policyNumber ?? ""} disabled={!canEdit} />
-        </label>
-        <label>
-          Date of loss
-          <input name="loss" type="date" defaultValue={claim?.dateOfLoss ?? ""} disabled={!canEdit} />
-        </label>
-        <label>
-          Adjuster
-          <input name="adjuster" maxLength={80} defaultValue={claim?.adjusterName ?? ""} disabled={!canEdit} />
-        </label>
-        <label>
-          Adjuster email
-          <input
-            name="adjuster_email"
-            type="email"
-            maxLength={320}
-            defaultValue={claim?.adjusterEmail ?? ""}
-            disabled={!canEdit}
-          />
-        </label>
-        <label>
-          Adjuster phone
-          <input name="adjuster_phone" maxLength={20} defaultValue={claim?.adjusterPhone ?? ""} disabled={!canEdit} />
-        </label>
         <label>
           Scope total (contract price on the scope)
           <span className="unit-input">

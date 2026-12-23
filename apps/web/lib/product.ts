@@ -14,3 +14,11 @@ export const SINGLE_COMPANY_SITE = true;
 
 /** Generations keeps its own fixed look. */
 export const THEME_CHOICE = false;
+
+/**
+ * Automatic roof measurement is in testing. Platform admins see it; companies don't until this
+ * server sets ROOF_SCAN_ENABLED=on, which waits for the field checks in docs/roof-engine.md.
+ */
+export function roofScanOpenTo(user: { isPlatformAdmin: boolean }): boolean {
+  return user.isPlatformAdmin || process.env.ROOF_SCAN_ENABLED === "on";
+}

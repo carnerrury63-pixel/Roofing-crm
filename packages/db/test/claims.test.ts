@@ -113,7 +113,8 @@ describe("claims", () => {
     if (!made.ok) throw new Error(made.problems.join(" "));
     expect(made.certificate).toMatchObject({
       claimNumber: "HO-778812",
-      carrierEmail: "claims@acmemutual.test",
+      // The claim's own adjuster comes before the carrier's general claims email.
+      carrierEmail: "dana@carrier.test",
       scopeTotalCents: 1_845_000,
       homeownerName: "Pat Rivera",
       address: "12 Oak St, Nashville, TN 37201",
@@ -159,7 +160,7 @@ describe("claims", () => {
       (m) => m.kind === "carrier_completion",
     );
     expect(mail).toHaveLength(1);
-    expect(mail[0]).toMatchObject({ toAddress: "claims@acmemutual.test", status: "ready", channel: "email" });
+    expect(mail[0]).toMatchObject({ toAddress: "dana@carrier.test", status: "ready", channel: "email" });
     expect(mail[0]?.subject).toContain("Claim HO-778812");
     expect(mail[0]?.body).toContain("Total contract price per the insurance scope: $18,450.00");
     expect(mail[0]?.body).toContain(`https://app.test/coc/${cert?.token ?? ""}`);

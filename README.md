@@ -13,6 +13,7 @@ Phase 3, foundation step 1: database, tenant isolation, job numbers, theme. No a
 | `packages/db`       | Migrations, tenant-scoped data layer, onboarding, job numbers                       |
 | `packages/theme`    | Generic default branding, tenant branding, color contrast checks                    |
 | `packages/interior` | Restoration room takeoff and estimate (paint, drywall, flooring, trim, tile, doors) |
+| `packages/roof`     | Automatic roof measurement from free government laser scans (`docs/roof-engine.md`) |
 | `ios/InteriorScan`  | iPhone LiDAR room scanner for Restoration (setup in `ios/README.md`)                |
 | `test-support`      | Throwaway Postgres for tests, two-tenant fixtures                                   |
 

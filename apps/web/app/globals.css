@@ -5727,29 +5727,445 @@ button.job-check:hover {
   color: var(--text-strong);
 }
 
-/* Tip on phones: put the app on the home screen. */
-.install-hint {
-  margin-bottom: 12px;
-  padding: 10px 12px;
+/* ---------- Insurance box ---------- */
+.ins-carrier {
+  color: var(--text-strong);
+}
+.ins-status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+}
+.ins-status.st-approved,
+.ins-status.st-closed {
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+.ins-status.st-denied {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+.ins-status.st-supplement,
+.ins-status.st-appraisal,
+.ins-status.st-partial {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.ins-picker {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 12px;
+  max-width: 560px;
+}
+.ins-search {
+  width: 100%;
+}
+.ins-hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
+}
+.ins-hits:empty {
+  display: none;
+}
+.ins-hits li + li {
+  border-top: 1px solid var(--border);
+}
+.ins-hits button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
   background: var(--surface);
-  font-size: 14px;
+  color: var(--text-strong);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
 }
-.install-hint-row {
+.ins-hits button:hover,
+.ins-hits button:focus-visible {
+  background: var(--surface-2);
+}
+.ins-hits button span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ins-call {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.ins-call-btn {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  justify-content: center;
+  gap: 12px;
+  min-height: 58px;
+  height: auto;
+  font-size: 17px;
+  text-decoration: none;
 }
-.install-hint-actions {
+.ins-call-btn:hover {
+  text-decoration: none;
+}
+.ins-call-btn span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.ins-menu,
+.ins-nophone {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ins-nophone {
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+.ins-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ins-action {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  height: 44px;
+  font-size: 14px;
+  text-decoration: none;
 }
-.install-steps {
-  margin: 10px 0 4px;
-  padding-left: 20px;
-  line-height: 1.6;
+.ins-action:hover {
+  text-decoration: none;
+}
+.ins-after-call {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  background: var(--accent-bg-subtle);
+}
+.ins-outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.ins-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.ins-inline input {
+  height: 38px;
+}
+.ins-row-btns {
+  display: flex;
+  gap: 8px;
+}
+.ins-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 8px;
+}
+.ins-facts div {
+  display: grid;
+  gap: 2px;
+}
+.ins-facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.ins-facts dd {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-strong);
+}
+.ins-break {
+  overflow-wrap: anywhere;
+}
+.ins-due {
+  color: var(--warn) !important;
+  font-weight: 600;
+}
+.ins-section {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.ins-section > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-strong);
+}
+.ins-form {
+  margin-top: 10px;
+}
+.ins-form textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+}
+.ins-form .span-2 {
+  grid-column: 1 / -1;
+}
+.ins-contact {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.ins-contact dt {
+  color: var(--muted);
+}
+.ins-contact dd {
+  margin: 0;
+  color: var(--text-strong);
+}
+.ins-instructions {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 14px;
+}
+.ins-contacts {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.ins-contacts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ins-report,
+.ins-log-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  align-items: center;
+}
+.ins-report input,
+.ins-log-form input[name="notes"] {
+  flex: 1 1 220px;
+}
+.ins-log-form select,
+.ins-log-form input,
+.ins-report select,
+.ins-report input,
+.ins-after-call input[name="notes"] {
+  height: 40px;
+}
+.ins-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.ins-log li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ins-log-when {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ins-log-notes {
+  display: block;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+  .ins-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ins-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ins-log li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+/* Wide money tables scroll sideways on a phone instead of widening the page. */
+#costing,
+#orders,
+#payments {
+  overflow-x: auto;
+}
+@media (max-width: 480px) {
+  .ins-call-btn {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ins-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.carrier-find {
+  display: flex;
+  gap: 6px;
+}
+.carrier-find input {
+  height: 36px;
+}
+.dir-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 6px;
+}
+.dir-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.dir-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.inline-form {
+  display: inline;
+}
+.ins-preview {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dir-list form button {
+  white-space: nowrap;
+}
+/* Automatic roof measurement */
+.roof-photo {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin: 12px 0;
+}
+.roof-found {
+  fill: rgb(56 189 248 / 0.22);
+  stroke: #38bdf8;
+  stroke-width: 2px;
+}
+.roof-pin {
+  fill: #0b1426;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+.roof-pin-text {
+  fill: #ffffff;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.roof-building {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 0 14px;
+  margin-top: 10px;
+}
+.roof-building[open] {
+  padding-bottom: 14px;
+}
+.roof-building summary {
+  cursor: pointer;
+  padding: 13px 0;
+  font-size: 14px;
+}
+.roof-figure {
+  margin: 0 0 12px;
+}
+.roof-figure svg {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  background: #ffffff;
+  border-radius: 10px;
+}
+.roof-facet {
+  fill: #eef4fb;
+  stroke: none;
+}
+.roof-facet-label {
+  fill: #334155;
+  font-size: 13px;
+  text-anchor: middle;
+}
+.roof-edge-label {
+  fill: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+.roof-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.roof-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.roof-flags {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--text-2);
 }

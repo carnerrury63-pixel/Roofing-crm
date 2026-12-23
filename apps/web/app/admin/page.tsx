@@ -9,19 +9,37 @@ import {
   platformMetrics,
   PROMO_KINDS,
   SUBSCRIPTION_STATUSES,
+  adminCarrierReports,
+  adminCarriers,
+  formatPhone10,
 } from "@reroof/db";
+import { CarrierAdminForm } from "@/components/carrier-admin-form";
 import { Shell } from "@/components/shell";
 import { db, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-type Query = { m?: string; e?: string; name?: string; tab?: string; open?: string };
+type Query = {
+  m?: string;
+  e?: string;
+  name?: string;
+  tab?: string;
+  open?: string;
+  cq?: string;
+  show?: string;
+  added?: string;
+  updated?: string;
+  flagged?: string;
+  links?: string;
+  bad?: string;
+};
 
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "companies", label: "Companies" },
   { key: "plans", label: "Plans" },
   { key: "promos", label: "Promotions" },
+  { key: "carriers", label: "Insurance carriers" },
   { key: "activity", label: "Activity" },
 ] as const;
 
@@ -51,6 +69,7 @@ const DONE: Record<string, string> = {
   plan: "Plan saved. Companies on it follow the new user number.",
   promo: "Promotion saved.",
   seats: "User number saved.",
+  report: "Report reviewed.",
 };
 
 const money = (c: number) =>
@@ -555,6 +574,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {tab === "carriers" && <CarriersTab query={query} />}
+
       {tab === "activity" && (
         <section className="panel">
           <h2 className="section-title">Platform activity</h2>
@@ -577,5 +598,166 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </section>
       )}
     </Shell>
+  );
+}
+
+const VSTATUS: Record<string, string> = {
+  verified: "Verified",
+  researched: "Researched",
+  needs_review: "Needs review",
+  unverified: "Unverified",
+};
+
+/** Platform staff: the shared carrier directory, what's due a recheck, and reports from companies. */
+async function CarriersTab({ query }: { query: Query }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [carriers, reports] = await Promise.all([adminCarriers(db(), today), adminCarrierReports(db())]);
+  const term = (query.cq ?? "").trim().toLowerCase();
+  const show = query.show ?? "all";
+  const list = carriers.filter(
+    (c) =>
+      (!term || c.name.toLowerCase().includes(term) || c.altNames.some((a) => a.toLowerCase().includes(term))) &&
+      (show === "all"
+        ? c.active
+        : show === "due"
+          ? c.due
+          : show === "review"
+            ? c.verificationStatus === "needs_review"
+            : show === "archived"
+              ? !c.active
+              : true),
+  );
+  const due = carriers.filter((c) => c.due).length;
+  return (
+    <>
+      {query.m === "imported" && (
+        <p className="notice notice-ok">
+          Import done: {query.added ?? 0} added, {query.updated ?? 0} updated, {query.flagged ?? 0} flagged for review
+          (verified carriers aren&apos;t overwritten by unverified rows).
+        </p>
+      )}
+      {query.m === "checked" && (
+        <p className="notice notice-ok">
+          Checked {query.links ?? 0} links. {query.bad ?? 0} didn&apos;t answer and were flagged for review; nothing was
+          changed.
+        </p>
+      )}
+      <div className="books-tiles">
+        <div className="books-tile">
+          <span>Carriers</span>
+          <strong>{carriers.filter((c) => c.active).length}</strong>
+        </div>
+        <div className="books-tile">
+          <span>Due a recheck (every {90} days)</span>
+          <strong>{due}</strong>
+        </div>
+        <div className="books-tile">
+          <span>Open reports</span>
+          <strong>{reports.length}</strong>
+        </div>
+      </div>
+      {reports.length > 0 && (
+        <section className="panel">
+          <h2 className="section-title">Reports from companies</h2>
+          <ul className="status-list">
+            {reports.map((r) => (
+              <li key={r.id}>
+                <strong>{r.carrierName}</strong> · {r.field.replace("_", " ")} · {r.companyName} · {r.createdAt}
+                <p className="small">{r.note}</p>
+                <form method="post" action="/api/admin/carriers" className="status-actions">
+                  <input type="hidden" name="action" value="report" />
+                  <input type="hidden" name="id" value={r.id} />
+                  <button className="btn btn-quiet btn-sm" name="approve" value="1" type="submit">
+                    Flag carrier for review
+                  </button>
+                  <button className="link-btn" name="approve" value="0" type="submit">
+                    Dismiss
+                  </button>
+                  <a className="small" href={`/admin/carriers/${r.carrierId}`}>
+                    Open carrier
+                  </a>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="section-title">Directory</h2>
+          <form action="/admin" className="carrier-find">
+            <input type="hidden" name="tab" value="carriers" />
+            <input name="cq" defaultValue={query.cq ?? ""} placeholder="Find a carrier" aria-label="Find a carrier" />
+            <select name="show" defaultValue={show} aria-label="Show">
+              <option value="all">Active</option>
+              <option value="due">Due a recheck</option>
+              <option value="review">Needs review</option>
+              <option value="archived">Archived</option>
+            </select>
+            <button className="btn btn-quiet btn-sm" type="submit">
+              Show
+            </button>
+          </form>
+        </div>
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>Carrier</th>
+              <th>Claims phone</th>
+              <th>Status</th>
+              <th className="num">Companies</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <a href={`/admin/carriers/${c.id}`}>{c.name}</a>
+                  {c.openReports > 0 && <span className="status-wait small"> · {c.openReports} report</span>}
+                </td>
+                <td className="mono">{c.claimsPhone ? formatPhone10(c.claimsPhone) : "—"}</td>
+                <td>
+                  {VSTATUS[c.verificationStatus] ?? c.verificationStatus}
+                  {c.due && c.active ? <span className="muted small"> · due</span> : null}
+                </td>
+                <td className="num">{c.companiesUsing}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <section className="panel">
+        <h2 className="section-title">Check and import</h2>
+        <div className="status-actions">
+          <form method="post" action="/api/admin/carriers">
+            <input type="hidden" name="action" value="check" />
+            <button className="btn btn-quiet btn-sm" type="submit">
+              Check every claims link now
+            </button>
+          </form>
+          <a className="btn btn-quiet btn-sm" href="/api/admin/carriers/export">
+            Download all as CSV
+          </a>
+        </div>
+        <p className="small muted">
+          The link check opens each carrier&apos;s claims website and flags any that don&apos;t answer. Phone numbers
+          and emails can&apos;t be checked by machine: recheck those on the carrier&apos;s own site and mark the carrier
+          verified with the source and date.
+        </p>
+        <form method="post" action="/api/admin/carriers" encType="multipart/form-data" className="ins-report">
+          <input type="hidden" name="action" value="import" />
+          <input type="file" name="csv" accept=".csv,text/csv" required />
+          <button className="btn btn-quiet btn-sm" type="submit">
+            Import CSV
+          </button>
+        </form>
+      </section>
+      <section className="panel">
+        <details>
+          <summary className="section-title">Add a carrier</summary>
+          <CarrierAdminForm />
+        </details>
+      </section>
+    </>
   );
 }

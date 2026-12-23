@@ -19,6 +19,7 @@ import {
   certificateProblems,
   jobCosting,
   latestQuote,
+  latestRoofScan,
   listOutbox,
   listRoomScans,
   listChangeOrders,
@@ -26,6 +27,13 @@ import {
   jobChecklist,
   listDocumentTemplates,
   listJobDocuments,
+  claimDesk,
+  listTeam,
+  CLAIM_STATUSES,
+  CLAIM_DOCS,
+  CAUSES_OF_LOSS,
+  COMMUNICATION_KINDS,
+  CALL_OUTCOMES,
   listAppointments,
   APPOINTMENT_KINDS,
   APPOINTMENT_STATUSES,
@@ -74,10 +82,13 @@ import {
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
 import { JobJump } from "@/components/job-jump";
+import { InsuranceBox } from "@/components/insurance-box";
 import { clock } from "@/lib/appointments";
+import { RoofScanPanel } from "@/components/roof-scan-panel";
 import { RoomPanel } from "@/components/room-panel";
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
+import { roofScanOpenTo } from "@/lib/product";
 import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -118,6 +129,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     const history = await jobHistory(tx, id);
     const loaded = await loadSnapshot(tx, id);
     const measurement = await currentMeasurement(tx, id);
+    const roofScan = user.division === "roofing" && roofScanOpenTo(user) ? await latestRoofScan(tx, id) : null;
     const quote = await latestQuote(tx, id);
     const colors = quote ? await colorChoices(tx, id) : {};
     const choice = await tx.one<{
@@ -156,6 +168,10 @@ export default async function JobPage({ params, searchParams }: Props) {
       job.track === "insurance"
         ? {
             claim: await getClaim(tx, id),
+            desk: await claimDesk(tx, id),
+            team: (await listTeam(tx))
+              .filter((t) => t.status !== "disabled")
+              .map((t) => ({ userId: t.userId, name: t.name })),
             carriers: await listCarriers(tx),
             certificate: await currentCertificate(tx, id),
             certificateProblems: await certificateProblems(tx, id),
@@ -167,6 +183,7 @@ export default async function JobPage({ params, searchParams }: Props) {
       history,
       loaded,
       measurement,
+      roofScan,
       quote,
       colors,
       choice,
@@ -199,6 +216,7 @@ export default async function JobPage({ params, searchParams }: Props) {
     history,
     loaded,
     measurement,
+    roofScan,
     quote,
     colors,
     choice,
@@ -315,6 +333,12 @@ export default async function JobPage({ params, searchParams }: Props) {
         </p>
       )}
       {query.m === "measured" && <p className="notice notice-ok">Measurement saved. The office checks it next.</p>}
+      {query.m === "scanned" && (
+        <p className="notice notice-warn">
+          The scan&apos;s numbers are in the form below, not saved yet. Compare them with the roof, add pipes and
+          layers, then save.
+        </p>
+      )}
       {query.m === "checked" && <p className="notice notice-ok">Measurement checked. You can build the quote.</p>}
       {query.m === "quoted" && <p className="notice notice-ok">Quote built.</p>}
       {query.m === "room_removed" && <p className="notice notice-ok">Room taken off the estimate.</p>}
@@ -570,6 +594,38 @@ export default async function JobPage({ params, searchParams }: Props) {
           )}
         </section>
 
+        {insurance?.desk && (
+          <InsuranceBox
+            jobId={job.id}
+            customerName={job.customerName}
+            canEdit={editable}
+            desk={insurance.desk}
+            team={insurance.team}
+            statuses={CLAIM_STATUSES}
+            causes={CAUSES_OF_LOSS}
+            kinds={COMMUNICATION_KINDS}
+            outcomes={CALL_OUTCOMES}
+            problems={parse<string[]>(query.ins_e, [])}
+            saved={
+              query.m === "ins_carrier"
+                ? "Carrier saved."
+                : query.m === "ins_details"
+                  ? "Claim details saved."
+                  : query.m === "ins_log"
+                    ? "Added to the log."
+                    : query.m === "ins_email"
+                      ? "Claim email is in the Outbox, waiting for approval."
+                      : query.m === "ins_report"
+                        ? "Thanks. RooferPrime will check those details."
+                        : null
+            }
+            today={today}
+            docs={CLAIM_DOCS}
+            hasCertificate={insurance.certificate !== null}
+            hasInvoice={invoice !== null}
+          />
+        )}
+
         <section className="panel" id="homeowner" data-jump="Homeowner">
           <h2 className="section-title">Homeowner</h2>
           <dl className="facts">
@@ -645,6 +701,15 @@ export default async function JobPage({ params, searchParams }: Props) {
         {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
         {user.division === "roofing" ? (
           <>
+            {roofScanOpenTo(user) && (
+              <RoofScanPanel
+                jobId={job.id}
+                scan={roofScan}
+                editable={editable && stage !== "lost" && stage !== "closed"}
+                startProblem={query.rs ?? null}
+              />
+            )}
+
             <MeasurementPanel
               jobId={job.id}
               measurement={measurement}
