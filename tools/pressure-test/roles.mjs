@@ -35,7 +35,7 @@ const PAGES = [
   [`/jobs/${foreignJob.id}`, "another company's job"], ['/appointments'], ['/calendar'], ['/crews'], ['/photos'], ['/outbox'],
   ['/books'], ['/commissions'], ['/more'], ['/settings/company'], ['/settings/pricing'], ['/settings/commissions'],
   ['/settings/approvals'], ['/settings/statuses'], ['/settings/checklists'], ['/settings/documents'], ['/settings/agreement'],
-  ['/settings/carriers'], ['/settings/appearance'], ['/settings/divisions'], ['/settings/scanner'], ['/onboarding'], ['/admin'],
+  ['/settings/carriers'], ['/settings/appearance'], ['/settings/goals'], ['/settings/fields'], ['/settings/integrations'], ['/settings/billing'], ['/settings/divisions'], ['/settings/scanner'], ['/onboarding'], ['/admin'],
   ...(po ? [[`/po/${po.id}`, 'purchase order']] : []),
 ];
 
@@ -55,6 +55,10 @@ const EXPECT = {
   '/settings/agreement': ['owner'],
   '/settings/statuses': ['owner'],
   '/settings/divisions': ['owner'],
+  '/settings/goals': ['owner'],
+  '/settings/fields': ['owner'],
+  '/settings/integrations': ['owner'],
+  '/settings/billing': ['owner'],
   // Crew use the separate crew app and are sent there.
   '/settings/appearance': ['owner', 'manager', 'sales', 'production', 'office'],
   '/admin': [],
