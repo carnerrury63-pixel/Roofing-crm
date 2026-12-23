@@ -193,6 +193,7 @@ export function RoofScanPanel({
           <p>
             <strong>Which house?</strong> <span className="muted small">Address: {scan.address}</span>
           </p>
+          {start("Start over", true)}
           {editable && (
             <RoofPinPicker
               key={scan.id}

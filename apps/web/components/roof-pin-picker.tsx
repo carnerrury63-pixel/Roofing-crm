@@ -52,6 +52,9 @@ export function RoofPinPicker({
     tries: 0,
   });
   const [sharp, setSharp] = useState<Record<string, { ok: boolean; tries: number }>>({});
+  /** Put the pin on the job's own house once the list has it, unless a person already picked. */
+  const placeOwn = useRef(start === null);
+  const [placed, setPlaced] = useState(found);
   const [sending, setSending] = useState(false);
   const [view, setView] = useState({ c0: 0, c1: 0, r0: 0, r1: 0 });
   const across = 2 * tiles + 1;
@@ -102,18 +105,27 @@ export function RoofPinPicker({
   useEffect(() => {
     let live = true;
     setNumbers({ state: "loading" });
-    fetch(`${base}/houses`)
+    // Never a kept copy: an older, empty answer must not hide the numbers.
+    fetch(`${base}/houses?v=2&try=${numbersTry}`, { cache: "no-store" })
       .then((r) => r.json())
-      .then((body: { houses?: House[]; problem?: string }) => {
+      .then((body: { houses?: House[]; own?: House | null; problem?: string }) => {
         if (!live) return;
         setHouses(body.houses ?? []);
         setNumbers(body.problem || !body.houses ? { state: "failed", problem: body.problem } : { state: "ok" });
+        if (body.own && placeOwn.current) {
+          const own = { x: body.own.x, y: body.own.y };
+          placeOwn.current = false;
+          setPin(own);
+          setPlaced(true);
+          middle.current = own;
+          go(own);
+        }
       })
       .catch(() => live && setNumbers({ state: "failed" }));
     return () => {
       live = false;
     };
-  }, [base, numbersTry]);
+  }, [base, numbersTry, go]);
 
   // A mouse drags the map; fingers already scroll it.
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
@@ -152,7 +164,7 @@ export function RoofPinPicker({
       <p className="muted small">
         {retry
           ? "Move the pin: drag the map and tap the middle of the roof."
-          : found
+          : placed
             ? "We put the pin on this address. Check it's on the right roof. If it isn't, drag the map and tap the house."
             : "We couldn't find this exact house, so the map starts on its street. Drag the map and tap the house."}
       </p>
@@ -187,6 +199,7 @@ export function RoofPinPicker({
                 e.detail === 0 ? [shown.left + shown.width / 2, shown.top + shown.height / 2] : [e.clientX, e.clientY];
               const x = ((cx - r.left) / r.width) * 2 * reach - reach;
               const y = reach - ((cy - r.top) / r.height) * 2 * reach;
+              placeOwn.current = false;
               setPin({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
             }}
           >
@@ -238,7 +251,7 @@ export function RoofPinPicker({
                   {h.number}
                 </span>
               ))}
-            {!found && !retry && <span className="pin-address" style={{ left: "50%", top: "50%" }} />}
+            {!placed && !retry && <span className="pin-address" style={{ left: "50%", top: "50%" }} />}
             {pin && (
               <span className="pin-mark" style={{ left: `${left(pin.x)}%`, top: `${top(pin.y)}%` }}>
                 <svg viewBox="0 0 24 32" width="30" height="40" aria-hidden="true">
@@ -277,7 +290,7 @@ export function RoofPinPicker({
           The rest of the map didn&apos;t load.{" "}
           <button
             type="button"
-            className="btn"
+            className="btn btn-sm btn-quiet"
             onClick={() => {
               setSharp((all) => Object.fromEntries(Object.entries(all).filter(([, s]) => s.ok)));
               setWide((w) => ({ state: "loading", tries: w.tries }));
@@ -294,7 +307,7 @@ export function RoofPinPicker({
       {numbers.state === "failed" && (
         <p className="small">
           House numbers didn&apos;t load. {numbers.problem}{" "}
-          <button type="button" className="btn" onClick={() => setNumbersTry((n) => n + 1)}>
+          <button type="button" className="btn btn-sm btn-quiet" onClick={() => setNumbersTry((n) => n + 1)}>
             Try the numbers again
           </button>
         </p>

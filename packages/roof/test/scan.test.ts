@@ -179,6 +179,7 @@ describe("from an address to measured roofs", () => {
     expect(sameHouse("1854 burland cres, Brentwood", h)).toBe(true);
     expect(sameHouse("1854 Burland Crescent", h)).toBe(true);
     expect(sameHouse("1850 Burland Cres", h)).toBe(false);
+    expect(sameHouse("1854 Burland Crescent, Brentwood, TN", { number: "1854", street: "BURLAND CRES" })).toBe(true);
     expect(sameHouse("1854 Main St", h)).toBe(false);
     expect(sameHouse("107 Pine Rd", { number: "107", street: "PINE HILL RD" })).toBe(false);
   });

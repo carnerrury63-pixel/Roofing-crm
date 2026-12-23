@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { getRoofScan } from "@reroof/db";
-import { nearbyHouses, RoofDataError } from "@reroof/roof";
+import { nearbyHouses, RoofDataError, sameHouse } from "@reroof/roof";
 import { roofScanOpenTo } from "@/lib/product";
 import { mayOpenJob, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision } from "@/lib/server";
@@ -24,7 +24,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!scan?.located) return new NextResponse("Not found", { status: 404 });
   try {
     const houses = await nearbyHouses(scan.located);
-    return NextResponse.json({ houses }, { headers: { "Cache-Control": "private, max-age=3600" } });
+    // The job's own house, for a map that was started without it.
+    const { address } = scan;
+    const [own] = houses
+      .filter((h) => sameHouse(address, h))
+      .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    return NextResponse.json({ houses, own: own ?? null }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     // eslint-disable-next-line no-console -- the only trace of why the numbers are missing
     console.error("roof map house numbers failed", scanId, e instanceof Error ? e.message : e);
