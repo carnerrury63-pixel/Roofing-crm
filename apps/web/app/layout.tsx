@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { isTheme, THEME_COOKIE } from "@/lib/theme-choice";
 import "@fontsource-variable/inter";
 import "./globals.css";
-import { PRODUCT_APPLE_ICON, PRODUCT_ICON, PRODUCT_NAME } from "@/lib/product";
+import "./site.css";
+import { PRODUCT_APPLE_ICON, PRODUCT_ICON, PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
 
 export const metadata: Metadata = {
   title: PRODUCT_NAME,
@@ -29,7 +30,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = (await cookies()).get(THEME_COOKIE)?.value;
   return (
-    <html lang="en" data-theme={isTheme(theme) ? theme : undefined}>
+    <html lang="en" data-theme={THEME_CHOICE && isTheme(theme) ? theme : undefined}>
       <body>{children}</body>
     </html>
   );

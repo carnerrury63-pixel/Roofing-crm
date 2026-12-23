@@ -2,7 +2,7 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
-import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME } from "@/lib/product";
+import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
 
 type Section =
   | "home"
@@ -252,9 +252,11 @@ export function Shell({
             </ul>
           </>
         )}
-        <a className="side-appearance" href="/settings/appearance">
-          Appearance
-        </a>
+        {THEME_CHOICE && (
+          <a className="side-appearance" href="/settings/appearance">
+            Appearance
+          </a>
+        )}
         {PRODUCT_LOGO && PRODUCT_ICON && (
           <p className="side-product" title={PRODUCT_NAME}>
             <img src={PRODUCT_ICON} alt="" width={16} height={16} />

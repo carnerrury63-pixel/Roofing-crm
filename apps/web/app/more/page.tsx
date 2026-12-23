@@ -1,6 +1,7 @@
 import { divisionEnabled } from "@reroof/db";
 import { can, ROLE_LABELS } from "@reroof/auth";
 import { Shell } from "@/components/shell";
+import { THEME_CHOICE } from "@/lib/product";
 import { requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +23,11 @@ export default async function MorePage() {
             <a href="/search">Search all divisions</a>
           </li>
         )}
-        <li>
-          <a href="/settings/appearance">Appearance (light or dark)</a>
-        </li>
+        {THEME_CHOICE && (
+          <li>
+            <a href="/settings/appearance">Appearance (light or dark)</a>
+          </li>
+        )}
         <li>
           <a href="/install">Put the app on your phone</a>
         </li>

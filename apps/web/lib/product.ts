@@ -18,3 +18,6 @@ export const PRODUCT_LOGO: { dark: string; light: string } | null = {
  * RooferPrime serves many companies, so its sign-in looks like RooferPrime unless opened from a company's own link.
  */
 export const SINGLE_COMPANY_SITE = false;
+
+/** Whether people can pick Light, Gray or Dark. A branded copy with one fixed look turns this off. */
+export const THEME_CHOICE = true;

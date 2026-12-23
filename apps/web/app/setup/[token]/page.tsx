@@ -1,5 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from "@reroof/auth";
-import { PRODUCT_NAME } from "@/lib/product";
+import { PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
 import { ThemePicker } from "@/components/theme-picker";
 import { BrandMark, brandStyle } from "@/lib/brand";
 
@@ -61,7 +61,9 @@ export default async function SetupPage({ params, searchParams }: Props) {
               maxLength={200}
             />
           </label>
-          <ThemePicker legend="How should the app look? You can change this later under More, Appearance." />
+          {THEME_CHOICE && (
+            <ThemePicker legend="How should the app look? You can change this later under More, Appearance." />
+          )}
           <button className="btn btn-primary" type="submit">
             Save password
           </button>

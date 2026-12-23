@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { THEME_CHOICE } from "@/lib/product";
 import { cookies } from "next/headers";
 import { Shell } from "@/components/shell";
 import { ThemePicker } from "@/components/theme-picker";
@@ -9,6 +11,7 @@ export const dynamic = "force-dynamic";
 /** Each person picks how the app looks on this phone or computer. */
 export default async function AppearancePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const user = await requireUser();
+  if (!THEME_CHOICE) redirect("/more");
   const branding = await tenantBranding(user.tenantId);
   const saved = (await cookies()).get(THEME_COOKIE)?.value;
   const current = isTheme(saved) ? saved : "auto";
