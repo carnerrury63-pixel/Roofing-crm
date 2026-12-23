@@ -1,5 +1,5 @@
 import type { Database, PlatformTx } from "@reroof/db";
-import { normalizeUsPhone } from "@reroof/db";
+import { hasEmailSignIn, identityBySubject, normalizeUsPhone, type MailProvider } from "@reroof/db";
 import type { Locale } from "@reroof/i18n";
 import { verifyPassword } from "./password.js";
 import { isRole, type Role } from "./permissions.js";
@@ -15,7 +15,7 @@ export type TenantChoice = { slug: string; companyName: string };
 
 export type SignInResult =
   | { ok: true; token: string; expiresAt: Date; tenantId: string; role: Role }
-  | { ok: false; reason: "invalid" | "locked" | "no_access" | "texts_off" | "too_many_codes" }
+  | { ok: false; reason: "invalid" | "locked" | "no_access" | "texts_off" | "too_many_codes" | "use_email" }
   | { ok: false; reason: "choose_tenant"; tenants: TenantChoice[] };
 
 type Membership = { tenant_id: string; slug: string; company_name: string; role: string; status: string };
@@ -94,12 +94,49 @@ export async function signInWithPassword(
     if (chosen === null) return { ok: false, reason: "no_access" };
     if ("choose" in chosen) return { ok: false, reason: "choose_tenant", tenants: chosen.choose };
     if (!isRole(chosen.role)) return { ok: false, reason: "no_access" };
+    // Once someone signs in with their Google or Microsoft email, that's their only way in, so shutting off
+    // their email shuts off the CRM too. Owners keep their password as a backup so no company locks itself out.
+    if (chosen.role !== "owner" && (await hasEmailSignIn(tx, user.id))) {
+      await clearFailures(tx, email);
+      return { ok: false, reason: "use_email" };
+    }
     await clearFailures(tx, email);
     const session = await createSession(tx, {
       userId: user.id,
       tenantId: chosen.tenant_id,
       role: chosen.role,
       method: "password",
+      ...(input.userAgent === undefined ? {} : { userAgent: input.userAgent }),
+      now,
+    });
+    return { ok: true, ...session, tenantId: chosen.tenant_id, role: chosen.role };
+  });
+}
+
+/**
+ * Google or Microsoft has just confirmed who this is (by the account's permanent id). Starts a session if that
+ * account is linked to a person with access. The caller has already saved the fresh sign-in on the link.
+ */
+export async function signInWithIdentity(
+  db: Database,
+  input: { provider: MailProvider; subject: string; tenantSlug?: string; userAgent?: string; now?: Date },
+): Promise<SignInResult> {
+  const now = input.now ?? new Date();
+  return db.platform(async (tx) => {
+    const identity = await identityBySubject(tx, input.provider, input.subject);
+    if (!identity) return { ok: false, reason: "invalid" };
+    const chosen = pick(
+      (await memberships(tx, identity.userId)).filter((m) => m.status === "active" && m.role !== "crew"),
+      input.tenantSlug,
+    );
+    if (chosen === null) return { ok: false, reason: "no_access" };
+    if ("choose" in chosen) return { ok: false, reason: "choose_tenant", tenants: chosen.choose };
+    if (!isRole(chosen.role)) return { ok: false, reason: "no_access" };
+    const session = await createSession(tx, {
+      userId: identity.userId,
+      tenantId: chosen.tenant_id,
+      role: chosen.role,
+      method: input.provider,
       ...(input.userAgent === undefined ? {} : { userAgent: input.userAgent }),
       now,
     });

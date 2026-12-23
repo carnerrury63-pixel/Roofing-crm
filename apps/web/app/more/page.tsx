@@ -23,6 +23,12 @@ export default async function MorePage() {
             <a href="/search">Search all divisions</a>
           </li>
         )}
+        <li>
+          <a href="/account">
+            Your sign-in
+            <span className="muted">Sign in with your work email</span>
+          </a>
+        </li>
         {THEME_CHOICE && (
           <li>
             <a href="/settings/appearance">Appearance (light or dark)</a>

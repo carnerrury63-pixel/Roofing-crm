@@ -11,12 +11,19 @@ export {
   SESSION_DAYS,
 } from "./sessions.js";
 export type { SessionUser, SignInMethod } from "./sessions.js";
-export { createPasswordSetupLink, usePasswordSetupLink, SETUP_LINK_HOURS } from "./setup.js";
+export {
+  createPasswordSetupLink,
+  usePasswordSetupLink,
+  peekSetupLink,
+  useSetupLinkForEmailSignIn,
+  SETUP_LINK_HOURS,
+} from "./setup.js";
 export type { SetupResult } from "./setup.js";
 export { textingNotSetUp } from "./phone-verifier.js";
 export type { PhoneVerifier } from "./phone-verifier.js";
 export {
   signInWithPassword,
+  signInWithIdentity,
   startPhoneSignIn,
   finishPhoneSignIn,
   platformSwitchTenant,

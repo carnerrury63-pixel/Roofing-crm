@@ -220,8 +220,8 @@ export async function queueHomeownerEmail(
   if (!subject || !body) return { problem: "The email needs a subject and a message." };
   const row = await tx.one<{ id: string }>(
     `INSERT INTO outbox (job_id, kind, channel, to_name, to_address, subject, body, status, reason, approved_by,
-                         approved_at, attachments)
-     VALUES ($1, $2, 'email', $3, $4, $5, $6, 'ready', 'Sending now.', $7, now(), $8) RETURNING id`,
+                         approved_at, attachments, created_by)
+     VALUES ($1, $2, 'email', $3, $4, $5, $6, 'ready', 'Sending now.', $7, now(), $8, $7) RETURNING id`,
     [input.jobId, input.kind, job.name, to, subject, body, input.userId, JSON.stringify(input.attachments.slice(0, 5))],
   );
   if (!row) return { problem: "The email couldn't be saved. Try again." };
@@ -300,6 +300,48 @@ export async function emailsToSend(
   }));
 }
 
+/** Ready email with who put it in the Outbox, so it can go from their own address. No time gate: the caller decides. */
+export async function readyEmails(
+  tx: TenantTx,
+  opts: { ids?: string[]; limit?: number } = {},
+): Promise<(SendableEmail & { createdBy: string | null; since: Date })[]> {
+  const ids = (opts.ids ?? []).slice(0, 50);
+  const rows = await tx.query<{
+    id: string;
+    job_id: string | null;
+    kind: string;
+    to_name: string;
+    to_address: string;
+    subject: string;
+    body: string;
+    attachments: Attachment[];
+    attempts: number;
+    created_by: string | null;
+    since: Date;
+  }>(
+    `SELECT id, job_id, kind, to_name, to_address, subject, body, attachments, attempts, created_by,
+            coalesce(approved_at, created_at) AS since FROM outbox
+      WHERE channel = 'email' AND status = 'ready' AND to_address IS NOT NULL AND attempts < $1
+        AND (last_try_at IS NULL OR last_try_at < now() - interval '2 minutes')
+        ${ids.length ? "AND id = ANY($3::uuid[])" : ""}
+      ORDER BY created_at LIMIT $2`,
+    ids.length ? [MAX_SEND_ATTEMPTS, opts.limit ?? 20, ids] : [MAX_SEND_ATTEMPTS, opts.limit ?? 20],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    jobId: r.job_id,
+    kind: r.kind,
+    toName: r.to_name,
+    toAddress: r.to_address,
+    subject: r.subject,
+    body: r.body,
+    attachments: Array.isArray(r.attachments) ? r.attachments : [],
+    attempts: r.attempts,
+    createdBy: r.created_by,
+    since: r.since,
+  }));
+}
+
 /**
  * Takes one email to send, so two senders (the regular run and a Send button) never both send it. The claim
  * lapses after two minutes in case a sender stops halfway.
@@ -333,11 +375,15 @@ export async function markEmailFailed(tx: TenantTx, id: string, why: string, per
 
 /** Which companies (and divisions) have email waiting and a mailbox to send it, for the regular send run. */
 export async function companiesWithEmailToSend(tx: PlatformTx): Promise<{ tenantId: string; division: string }[]> {
+  // A company mailbox, or the person who wrote the email linked their own (only email after they linked it).
   const rows = await tx.query<{ tenant_id: string; division: string }>(
     `SELECT DISTINCT o.tenant_id, o.division FROM outbox o
-       JOIN mail_connections m ON m.tenant_id = o.tenant_id AND m.disconnected_at IS NULL
       WHERE o.channel = 'email' AND o.status = 'ready' AND o.to_address IS NOT NULL AND o.attempts < $1
-        AND coalesce(o.approved_at, o.created_at) >= m.connected_at
+        AND (EXISTS (SELECT 1 FROM mail_connections m WHERE m.tenant_id = o.tenant_id AND m.disconnected_at IS NULL
+                       AND coalesce(o.approved_at, o.created_at) >= m.connected_at)
+          OR EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = o.created_by AND i.unlinked_at IS NULL
+                       AND i.blocked_at IS NULL AND i.can_send AND i.token_locked IS NOT NULL
+                       AND coalesce(o.approved_at, o.created_at) >= i.linked_at))
       LIMIT 200`,
     [MAX_SEND_ATTEMPTS],
   );

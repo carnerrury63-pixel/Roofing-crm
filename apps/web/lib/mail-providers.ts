@@ -149,6 +149,93 @@ export async function finishConnect(
   return { email: email.toLowerCase(), name, refreshToken: t.refresh_token };
 }
 
+/** Signing in to the CRM: the same send-only permission, plus who the account is. */
+export function signInUrl(
+  p: MailProvider,
+  cfg: ProviderConfig,
+  redirectUri: string,
+  state: string,
+  opts: { consent: boolean; hint?: string },
+): string {
+  const q = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: SCOPES[p],
+    state,
+    prompt: opts.consent ? "consent" : "select_account",
+  });
+  if (opts.hint) q.set("login_hint", opts.hint);
+  if (p === "google") {
+    q.set("access_type", "offline");
+    q.set("include_granted_scopes", "true");
+  }
+  return `${urls(p).authorize}?${q.toString()}`;
+}
+
+export type SignedIn = {
+  subject: string;
+  email: string;
+  name: string;
+  refreshToken: string | null;
+  canSend: boolean;
+};
+
+/** Turns Google's or Microsoft's answer into the account's permanent id, address and (maybe) a long-lived key. */
+export async function finishSignIn(
+  p: MailProvider,
+  cfg: ProviderConfig,
+  code: string,
+  redirectUri: string,
+  f: Fetch = fetch,
+): Promise<SignedIn | { problem: string }> {
+  const t = await tokenCall(
+    p,
+    cfg,
+    { grant_type: "authorization_code", code, redirect_uri: redirectUri, scope: SCOPES[p] },
+    f,
+  );
+  if (t.error || !t.access_token) return { problem: "Google or Microsoft didn't finish signing you in. Try again." };
+  const c = claims(t.id_token);
+  const scope = t.scope ?? "";
+  if (p === "google") {
+    const sub = typeof c.sub === "string" ? c.sub : "";
+    const email = typeof c.email === "string" ? c.email.toLowerCase() : "";
+    if (!sub || !email.includes("@")) return { problem: "Google didn't say who you are. Try again." };
+    if (c.email_verified !== true) return { problem: "That Google account's email isn't verified." };
+    return {
+      subject: sub,
+      email,
+      name: typeof c.name === "string" ? c.name : "",
+      refreshToken: t.refresh_token ?? null,
+      canSend: scope.includes("gmail.send"),
+    };
+  }
+  const res = await f(urls("microsoft").me ?? "", {
+    headers: { authorization: `Bearer ${t.access_token}` },
+    signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
+  const me = (await res?.json().catch(() => ({}))) as {
+    id?: string;
+    mail?: string;
+    userPrincipalName?: string;
+    displayName?: string;
+  };
+  const tid = typeof c.tid === "string" ? c.tid : "";
+  const oid = typeof c.oid === "string" ? c.oid : (me.id ?? "");
+  const email = (me.mail || me.userPrincipalName || "").toLowerCase();
+  if (!res?.ok || !tid || !oid || !email.includes("@")) {
+    return { problem: "Microsoft didn't say who you are. Try again." };
+  }
+  return {
+    subject: `${tid}:${oid}`,
+    email,
+    name: me.displayName ?? "",
+    refreshToken: t.refresh_token ?? null,
+    canSend: /(^|\s)(https:\/\/graph\.microsoft\.com\/)?Mail\.Send(\s|$)/i.test(scope),
+  };
+}
+
 /** A short-lived key to send with. "revoked" means the owner took the permission away. */
 export async function accessToken(
   p: MailProvider,

@@ -61,3 +61,45 @@ export async function usePasswordSetupLink(
   await revokeAllSessions(db, userId);
   return { ok: true, userId };
 }
+
+/** Who a setup link is for, without using it up. Null when it's expired or used. */
+export async function peekSetupLink(
+  db: Database,
+  token: string,
+  now: Date = new Date(),
+): Promise<{ userId: string; email: string; name: string } | null> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  return db.platform((tx) =>
+    tx.one<{ userId: string; email: string; name: string }>(
+      `SELECT u.id AS "userId", u.email, u.name FROM password_setup_tokens t JOIN users u ON u.id = t.user_id
+        WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > $2`,
+      [hashToken(token), now],
+    ),
+  );
+}
+
+/**
+ * Uses up a setup link because the person chose to sign in with their email instead of a password. Accepts
+ * their pending invites and signs them out everywhere else. False if the link was used in the meantime.
+ */
+export async function useSetupLinkForEmailSignIn(
+  db: Database,
+  input: { token: string; userId: string; now?: Date },
+): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const ok = await db.platform(async (tx) => {
+    const row = await tx.one<{ user_id: string }>(
+      `UPDATE password_setup_tokens SET used_at = $3
+        WHERE token_hash = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > $3 RETURNING user_id`,
+      [hashToken(input.token), input.userId, now],
+    );
+    if (!row) return false;
+    await tx.query(
+      "UPDATE memberships SET status = 'active' WHERE user_id = $1 AND status = 'invited' AND role <> 'crew'",
+      [input.userId],
+    );
+    return true;
+  });
+  if (ok) await revokeAllSessions(db, input.userId);
+  return ok;
+}

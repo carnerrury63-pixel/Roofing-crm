@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { companiesWithEmailToSend } from "@reroof/db";
+import { checkLinkedAccounts } from "@/lib/identity-check";
 import { sendCompanyEmail } from "@/lib/mail-send";
 import { db } from "@/lib/server";
 
@@ -9,7 +10,8 @@ export const maxDuration = 60;
 
 /**
  * Every few minutes (see vercel.json "crons"): sends email that's approved and waiting, for companies that
- * connected Gmail or Outlook. Only email approved after the mailbox was connected goes by itself.
+ * connected Gmail or Outlook. Only email approved after the mailbox was connected goes by itself. Also checks
+ * that the work email accounts people sign in with are still switched on.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -19,6 +21,8 @@ export async function GET(request: Request) {
   if (given.length !== want.length || !timingSafeEqual(given, want)) {
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
+  // People who sign in with their work email and are still signed in: is that account still on?
+  const accounts = await checkLinkedAccounts({ limit: 150 }).catch(() => ({ checked: 0, locked: 0, trouble: 0 }));
   const list = await db().platform((tx) => companiesWithEmailToSend(tx));
   let sent = 0;
   let failed = 0;
@@ -27,5 +31,5 @@ export async function GET(request: Request) {
     sent += r.sent;
     failed += r.failed;
   }
-  return NextResponse.json({ companies: list.length, sent, failed });
+  return NextResponse.json({ companies: list.length, sent, failed, accounts });
 }

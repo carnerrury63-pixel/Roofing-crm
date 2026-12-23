@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { divisionEnabled, isDivision, type Database, type Division, type PlatformTx } from "@reroof/db";
 import { isRole, type Role } from "./permissions.js";
 
-export type SignInMethod = "password" | "phone_code" | "platform_switch" | "crew_link";
+export type SignInMethod = "password" | "phone_code" | "platform_switch" | "crew_link" | "google" | "microsoft";
 
 /** How long a session lasts. Crew phones stay signed in longer so they rarely need a new text code. */
 export const SESSION_DAYS: Record<"office" | "crew", number> = { office: 14, crew: 30 };

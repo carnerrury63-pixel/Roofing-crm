@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cache } from "react";
 import "server-only";
 import { SINGLE_COMPANY_SITE } from "@/lib/product";
 import { cookies, headers } from "next/headers";
@@ -21,10 +22,16 @@ export function db(): Database {
   return database;
 }
 
-export async function currentUser(): Promise<SessionUser | null> {
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return readSession(db(), token);
-}
+  const user = await readSession(db(), token);
+  if (user === null || user.role === "crew") return user;
+  // People who sign in with their work email: every 15 minutes or so, ask Google or Microsoft whether that
+  // account still works. If the company shut it off, this is the click that signs them out.
+  const { checkLinkedAccounts } = await import("./identity-check");
+  const r = await checkLinkedAccounts({ userId: user.userId, limit: 2 }).catch(() => ({ locked: 0 }));
+  return r.locked > 0 ? readSession(db(), token) : user;
+});
 
 /** A signed-in person who is working inside one division. */
 export type WorkingUser = SessionUser & { division: Division };

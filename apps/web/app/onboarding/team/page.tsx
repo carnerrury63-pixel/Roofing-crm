@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can, ROLE_LABELS, type Role } from "@reroof/auth";
-import { getSubscription, listTeam, OFFICE_ROLES } from "@reroof/db";
+import { getSubscription, identitiesForUsers, listTeam, OFFICE_ROLES, PROVIDER_LABEL } from "@reroof/db";
 import { readErrors, SetupFrame } from "@/components/onboarding";
 import { db, inDivision, requireUser, tenantBranding } from "@/lib/server";
 
@@ -24,6 +24,12 @@ export default async function TeamStep({ searchParams }: Props) {
     inDivision(user, (tx) => listTeam(tx)),
     getSubscription(db(), user.tenantId),
   ]);
+  const linked = await db().platform((tx) =>
+    identitiesForUsers(
+      tx,
+      team.map((m) => m.userId),
+    ),
+  );
   const phone = (p: string | null) => (p ? p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") : "");
 
   return (
@@ -32,7 +38,7 @@ export default async function TeamStep({ searchParams }: Props) {
       branding={branding}
       step="team"
       title="Your team"
-      intro="Everyone in the office and in the field who uses the app (crews are set up separately). Each person picks their own password from a one-time link."
+      intro="Everyone in the office and in the field who uses the app (crews are set up separately). Each person gets a one-time link to sign in with their work email (or choose a password). Once someone signs in with their work email, shutting off that email account also shuts them out of the CRM."
       notice={query.m === "updated" ? "Saved." : null}
       errors={readErrors(query.e)}
     >
@@ -55,6 +61,13 @@ export default async function TeamStep({ searchParams }: Props) {
                   {m.status === "invited" ? " · hasn't signed in yet" : m.status === "disabled" ? " · access off" : ""}
                 </span>
                 <span className="muted small">{[m.email, phone(m.phone)].filter(Boolean).join(" · ")}</span>
+                {(linked.get(m.userId) ?? []).map((i) => (
+                  <span key={i.id} className={`small ${i.blockedAt ? "team-blocked" : "muted"}`}>
+                    {i.blockedAt
+                      ? `Locked out: their ${PROVIDER_LABEL[i.provider]} account (${i.email}) was shut off or stopped allowing the CRM`
+                      : `Signs in with ${PROVIDER_LABEL[i.provider]} (${i.email})${i.canSend ? " · sends from this address" : ""}`}
+                  </span>
+                ))}
               </div>
               <form className="team-title" method="post" action="/api/onboarding/team-update">
                 <input type="hidden" name="user" value={m.userId} />
@@ -78,6 +91,16 @@ export default async function TeamStep({ searchParams }: Props) {
                       <input type="hidden" name="relink" value="1" />
                       <button className="link-btn" type="submit">
                         New sign-up link
+                      </button>
+                    </form>
+                  )}
+                  {(linked.get(m.userId) ?? []).length > 0 && (
+                    <form method="post" action="/api/onboarding/team-update">
+                      <input type="hidden" name="user" value={m.userId} />
+                      <input type="hidden" name="who" value={m.name} />
+                      <input type="hidden" name="unlink" value="1" />
+                      <button className="link-btn" type="submit">
+                        Stop email sign-in
                       </button>
                     </form>
                   )}

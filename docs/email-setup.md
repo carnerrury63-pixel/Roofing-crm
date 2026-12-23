@@ -1,4 +1,13 @@
-# Email from Gmail or Outlook: one-time setup
+# Email from Gmail or Outlook, and signing in with it: one-time setup
+
+The same Google and Microsoft app keys do two jobs:
+
+- **Sign in with Google / Microsoft.** Each person accepts their invite by signing in with their work email and
+  tapping Allow. That's their CRM sign-in from then on (their password stops working; owners keep theirs as a
+  backup). The CRM checks about every 15 minutes that the account is still on. When a company shuts off a rep's
+  email account, the rep is signed out of the CRM within about 15 minutes: one lockout.
+- **Sending.** Estimates, agreements and updates a person sends go from their own address. Anything else goes from
+  the company mailbox connected in Settings → Email, if there is one.
 
 Each company clicks **Settings → Email → Connect Gmail** (or Outlook), signs in, and taps Allow. After that,
 quotes, agreements and every approved Outbox email go out from that company's own address. It's free. The CRM
@@ -30,7 +39,9 @@ Do this on **both** projects (roofing-crm and generations-crm), each with its ow
    - `https://roofing-crm-sigma.vercel.app/api/mail/callback/google`
    - `https://generations-crm.vercel.app/api/mail/callback/google`
 5. Copy the Client ID and Client secret into Vercel as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-6. Until Google reviews the app, people see a "Google hasn't verified this app" screen (tap Advanced, then
+6. On the consent screen page, set **Publishing status** to **In production** (not Testing). In Testing, Google
+   signs everyone out every 7 days.
+7. Until Google reviews the app, people see a "Google hasn't verified this app" screen (tap Advanced, then
    continue), and up to 100 people can connect. Submit for verification on the consent screen page; Google's
    review for send-only usually takes a few business days. It's free.
 
@@ -44,6 +55,9 @@ Do this on **both** projects (roofing-crm and generations-crm), each with its ow
 3. **API permissions → Add → Microsoft Graph → Delegated**: `Mail.Send`, `User.Read`, `offline_access`.
 4. **Certificates & secrets → New client secret.** Copy the value.
 5. In Vercel add `MICROSOFT_CLIENT_ID` (the Application ID) and `MICROSOFT_CLIENT_SECRET`.
+
+Some company Microsoft accounts only let an IT admin approve new apps. If a rep sees "Need admin approval", their
+IT admin approves RooferPrime once for the whole company.
 
 ## 4. Redeploy
 

@@ -7569,3 +7569,45 @@ button.job-check:hover {
 .ho .sig .btn-quiet {
   min-height: 44px;
 }
+/* Sign in with Google / Microsoft */
+.email-signin {
+  display: grid;
+  gap: 10px;
+}
+.email-signin-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #dadce0;
+  background: #ffffff;
+  color: #1f1f1f;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+.email-signin-btn:hover {
+  text-decoration: none;
+  background: #f8f9fa;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.team-blocked {
+  color: var(--danger, #c62828);
+  font-weight: 600;
+}
