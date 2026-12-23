@@ -10,7 +10,7 @@ import {
 } from "@reroof/db";
 import { linkPage } from "@/lib/link-page";
 import { UUID } from "@/lib/jobs";
-import { appUrl, currentWorkingUser, db, friendlyError, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, db, friendlyError, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "crew.manage")) return new NextResponse("Forbidden", { status: 403 });
   const f = await request.formData();
   const t = (k: string, max = 200) => String(f.get(k) ?? "").slice(0, max);

@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import {
   BILLING,
+  billingConfig,
+  currentTerms,
+  listAcceptances,
   describePromotion,
   divisionEnabled,
   listCompanies,
@@ -39,6 +42,7 @@ const TABS = [
   { key: "companies", label: "Companies" },
   { key: "plans", label: "Plans" },
   { key: "promos", label: "Promotions" },
+  { key: "agreement", label: "Agreement" },
   { key: "carriers", label: "Insurance carriers" },
   { key: "activity", label: "Activity" },
 ] as const;
@@ -67,6 +71,7 @@ const KIND_LABEL: Record<string, string> = {
 const DONE: Record<string, string> = {
   subscription: "Subscription saved.",
   plan: "Plan saved. Companies on it follow the new user number.",
+  terms: "New agreement version published. Companies sign it before their next plan change.",
   promo: "Promotion saved.",
   seats: "User number saved.",
   report: "Report reviewed.",
@@ -86,12 +91,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (!user.isPlatformAdmin) notFound();
   const query = await searchParams;
   const tab = TABS.find((t) => t.key === query.tab)?.key ?? "overview";
-  const [metrics, plans, promos, companies, branding] = await Promise.all([
+  const billing = billingConfig(process.env);
+  const [metrics, plans, promos, companies, branding, terms, signed] = await Promise.all([
     platformMetrics(db()),
     listPlans(db()),
     listPromotions(db()),
     listCompanies(db()),
     tenantBranding(user.tenantId),
+    currentTerms(db()),
+    listAcceptances(db()),
   ]);
   const errors = (() => {
     try {
@@ -166,10 +174,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <small className="muted">Photos and uploaded documents</small>
             </div>
           </div>
-          <p className="notice notice-warn">
-            Billing isn&apos;t connected yet, so no company is charged. Revenue here is what the subscriptions would
-            bring in at their set prices. Promotions aren&apos;t subtracted until billing is on.
-          </p>
+          {billing.enabled ? (
+            <p className={billing.mode === "test" ? "notice notice-warn" : "notice notice-ok"}>
+              Online billing is on{billing.mode === "test" ? " in test mode (no real money moves)" : ""}. Revenue here
+              is what subscriptions bring in at their set prices, before Stripe promotion codes.
+            </p>
+          ) : (
+            <p className="notice notice-warn">
+              {billing.reason} No company is charged. Revenue here is what the subscriptions would bring in at their set
+              prices.
+            </p>
+          )}
           <section className="panel">
             <h2 className="section-title">Usage by company</h2>
             <div className="books-table-wrap">
@@ -432,6 +447,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       Support and onboarding
                       <input name="support" defaultValue={p?.support ?? ""} maxLength={300} />
                     </label>
+                    <label className="span-2">
+                      Stripe monthly price id (from your Stripe account; empty = not sold online)
+                      <input
+                        name="stripe_price"
+                        defaultValue={p?.stripePriceMonthly ?? ""}
+                        placeholder="price_…"
+                        pattern="price_[A-Za-z0-9]{6,80}"
+                      />
+                    </label>
                     <label className="check-line">
                       <input type="checkbox" name="custom" defaultChecked={p?.customPrice ?? false} /> Custom price (set
                       per company)
@@ -571,6 +595,67 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {tab === "agreement" && (
+        <section className="panel">
+          <h2 className="section-title">Subscription agreement</h2>
+          <p className="small muted">
+            Companies sign the current version before their first subscription and again before a plan change after a
+            new version. Published versions are never edited; saving publishes a new version.
+          </p>
+          {terms && (
+            <details>
+              <summary>
+                Current: {terms.title} (version {terms.version}, {terms.publishedAt.slice(0, 10)})
+              </summary>
+              <pre className="terms-text">{terms.body}</pre>
+            </details>
+          )}
+          <form className="form-grid" method="post" action="/api/admin/terms">
+            <label className="span-2">
+              Title
+              <input name="title" defaultValue={terms?.title ?? ""} required maxLength={120} />
+            </label>
+            <label className="span-2">
+              Text
+              <textarea name="body" rows={16} defaultValue={terms?.body ?? ""} required />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-sm" type="submit">
+                Publish as a new version
+              </button>
+            </div>
+          </form>
+          <h3 className="section-title">Signed</h3>
+          {signed.length === 0 ? (
+            <p className="small muted">No company has signed yet.</p>
+          ) : (
+            <table className="lines">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Version</th>
+                  <th>Signed by</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {signed.map((a) => (
+                  <tr key={a.tenantId}>
+                    <td>{a.companyName}</td>
+                    <td className={terms && a.version < terms.version ? "warn-text" : undefined}>{a.version}</td>
+                    <td>
+                      {a.signerName}
+                      {a.signerTitle ? `, ${a.signerTitle}` : ""}
+                    </td>
+                    <td>{a.acceptedAt.slice(0, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       )}
 

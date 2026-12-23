@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { pricingSettings, savePricingSettings } from "@reroof/db";
 import type { PricingSettings } from "@reroof/pricing";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "settings.manage") || !can(user.role, "costs.view")) {
     return new NextResponse("Forbidden", { status: 403 });
   }

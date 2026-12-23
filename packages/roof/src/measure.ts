@@ -34,7 +34,11 @@ function runs(values: number[], gap: number): [number, number][] {
  * Measures one roof from the laser points on it (`ids`). Returns null when there is nothing
  * roof-like to measure. Never fills in a surface or a line the points don't show.
  */
-export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResult | null {
+export function measureRoof(
+  cloud: PointCloud,
+  ids: readonly number[],
+  spare: readonly number[] = [],
+): RoofResult | null {
   if (ids.length < 40) return null;
   const roughXY = ids.map((i): XY => [cloud.x[i]!, cloud.y[i]!]);
   const rough = findOutline(roughXY);
@@ -54,6 +58,7 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   const py: number[] = [];
   const pl: number[] = [];
   const pz: number[] = [];
+  const split: boolean[] = [];
   ids.forEach((i, n) => {
     if (found.label[n]! < 0) return;
     const [u, v] = turn(cloud.x[i]!, cloud.y[i]!);
@@ -61,8 +66,35 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
     py.push(v);
     pl.push(found.label[n]!);
     pz.push(cloud.z[i]!);
+    split.push(cloud.last[i] === 0);
   });
-  const outline = findOutline(px.map((u, i): XY => [u, py[i]!]));
+  const main = pl.length;
+  if (spare.length > 0) {
+    const near = new PointIndex(px.slice(), py.slice(), 1);
+    for (const i of spare) {
+      const [u, v] = turn(cloud.x[i]!, cloud.y[i]!);
+      let best = 0.14;
+      let on = -1;
+      for (const k of new Set(near.within(u, v, Math.max(1.3, 3.2 / Math.sqrt(rough.density))).map((q) => pl[q]!))) {
+        const p = planes[k]!;
+        const off = Math.abs(cloud.z[i]! - zAt(p, u, v)) / slopeFactor(p);
+        if (off < best) {
+          best = off;
+          on = k;
+        }
+      }
+      if (on < 0) continue;
+      px.push(u);
+      py.push(v);
+      pl.push(on);
+      pz.push(cloud.z[i]!);
+      split.push(cloud.last[i] === 0);
+    }
+  }
+  const outline = findOutline(
+    px.map((u, i): XY => [u, py[i]!]),
+    split,
+  );
   if (outline === null) return null;
   const poly = outline.polygon;
   const planM2 = polygonArea(poly);
@@ -174,6 +206,7 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   };
 
   const spacing = 1 / Math.sqrt(outline.density);
+  const sureOf = new Int16Array(pl.length).fill(-1);
   /** Laser points by surface, away from spots where two surfaces are too close in height to tell apart. */
   const sure = planes.map((_, k) => {
     const mine: number[] = [];
@@ -183,12 +216,30 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
         if (m === k || index.within(px[q]!, py[q]!, 2.2 * spacing).every((o) => pl[o] !== m)) return true;
         return Math.abs(zAt(p, px[q]!, py[q]!) - pz[q]!) > 0.12;
       });
-      if (clear) mine.push(q);
+      if (clear) {
+        mine.push(q);
+        sureOf[q] = k;
+      }
     });
     return new PointIndex(px, py, 1, mine);
   });
+  /** The surface of the closest unmistakable laser point, or -1. */
+  const surest = (c: number) => {
+    const [x, y] = [cx(c), cy(c)];
+    let best = Infinity;
+    let on = -1;
+    for (const q of index.within(x, y, 2.2 * spacing)) {
+      if (sureOf[q]! < 0) continue;
+      const d = (px[q]! - x) ** 2 + (py[q]! - y) ** 2;
+      if (d < best) {
+        best = d;
+        on = sureOf[q]!;
+      }
+    }
+    return on;
+  };
   /** Whether a surface was really seen this close to a cell. */
-  const seenNear = (c: number, k: number) => sure[k]!.within(cx(c), cy(c), 0.35 + 1.8 * spacing).length > 0;
+  const seenNear = (c: number, k: number) => sure[k]!.within(cx(c), cy(c), 0.35 + 2.6 * spacing).length > 0;
   /** Whether a laser point next to a cell could lie on surface k. */
   const fits = (c: number, k: number, steep: number, shift: number) => {
     for (let n = 0; n < 3; n++) {
@@ -207,9 +258,11 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
       if (!outward) continue;
       const [i, j] = [Math.floor(key / 1000), key % 1000];
       const m = i === k ? j : j === k ? i : -1;
+      if (m < 0 || m === except) continue;
+      const [x, y] = [cx(c), cy(c)];
+      if (zAt(planes[k]!, x, y) <= zAt(planes[m]!, x, y) + 0.02) continue;
       // Only a ridge right here says anything. Another wing's ridge can sit at a different height.
-      if (m < 0 || m === except || sure[m]!.within(cx(c), cy(c), 0.8 + 1.8 * spacing).length === 0) continue;
-      if (zAt(planes[k]!, cx(c), cy(c)) > zAt(planes[m]!, cx(c), cy(c)) + 0.02) return true;
+      if (surest(c) !== k && sure[m]!.within(x, y, 0.8 + 1.8 * spacing).length > 0) return true;
     }
     return false;
   };
@@ -312,6 +365,43 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
     trim();
     tidy();
   }
+
+  // Three surfaces that all meet share one exact spot: the peak of a hip, the top of a wing's gable.
+  // Right around it there are too few points to vote, but the planes themselves say which is which.
+  const bends = (i: number, j: number) => {
+    const key = Math.min(i, j) * 1000 + Math.max(i, j);
+    return beside.has(key) || apart.has(key) ? undefined : convex.get(key);
+  };
+  for (let p = 0; p < planes.length; p++) {
+    for (let q = p + 1; q < planes.length; q++) {
+      for (let r = q + 1; r < planes.length; r++) {
+        const turns = [bends(p, q), bends(p, r), bends(q, r)];
+        if (turns.includes(undefined)) continue;
+        const [P, Q, R] = [planes[p]!, planes[q]!, planes[r]!];
+        const det = (P.a - Q.a) * (P.b - R.b) - (P.b - Q.b) * (P.a - R.a);
+        if (Math.abs(det) < 0.02) continue;
+        const x = ((Q.c - P.c) * (P.b - R.b) - (R.c - P.c) * (P.b - Q.b)) / det;
+        const y = ((P.a - Q.a) * (R.c - P.c) - (P.a - R.a) * (Q.c - P.c)) / det;
+        const near = 0.8 + 1.8 * spacing;
+        const around = cells.filter((c) => (cx(c) - x) ** 2 + (cy(c) - y) ** 2 < near * near);
+        const share = (k: number) => around.filter((c) => label[c] === k).length / (around.length || 1);
+        if ([p, q, r].some((k) => share(k) < 0.04)) continue;
+        // One joint can bend the other way from the other two; that pair is settled first.
+        const up = turns.filter(Boolean).length;
+        const odd = up === 1 || up === 2 ? turns.indexOf(up === 1) : 0;
+        const [m, n, o] = odd === 0 ? [p, q, r] : odd === 1 ? [p, r, q] : [q, r, p];
+        const height = (k: number, c: number) => zAt(planes[k]!, cx(c), cy(c));
+        const pick = (outward: boolean, k: number, l: number, c: number) =>
+          height(k, c) < height(l, c) === outward ? k : l;
+        for (const c of around) {
+          if (label[c] !== p && label[c] !== q && label[c] !== r) continue;
+          const first = pick(turns[odd] === true, m, n, c);
+          label[c] = pick(turns[odd === 0 ? 1 : 0] === true, first, o, c);
+        }
+      }
+    }
+  }
+  tidy();
 
   // Where one roof stands over another, the upper one ends in a straight edge.
   for (const { i, j, border } of pairs()) {
@@ -538,7 +628,7 @@ export function measureRoof(cloud: PointCloud, ids: readonly number[]): RoofResu
   });
   const cross = (outline.maskArea + around * edgeGap * 0.5) * meanSlope;
 
-  const stray = 1 - pl.length / ids.length;
+  const stray = 1 - main / ids.length;
   if (outline.density < 4) flags.add("The laser points are thin here, so edges could be off by several inches.");
   if (!outline.squared) flags.add("The roof edge didn't come out as clean straight lines.");
   if (stray > 0.12)

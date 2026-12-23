@@ -67,10 +67,12 @@ if (photoB) { const res = await ownerA.get(`/api/photos/${photoB.id}`); check('w
 // 2. Not signed in: every route refuses.
 const anon = new Client('anon');
 for (const r of routes) {
-  if (['/api/auth/login', '/api/auth/setup', '/api/auth/crew-link', '/api/pick', '/api/logo/[tenant]', '/api/coc/[token]/sign', '/api/coc/[token]/signature', '/api/auth/logout'].includes(r.path)) continue;
+  if (['/api/auth/login', '/api/auth/setup', '/api/auth/crew-link', '/api/pick', '/api/logo/[tenant]', '/api/coc/[token]/sign', '/api/coc/[token]/signature', '/api/auth/logout', '/api/billing/webhook'].includes(r.path)) continue;
   const res = r.method === 'GET' ? await anon.get(fill(r.path, openJobB.id)) : await anon.post(fill(r.path, openJobB.id), { a: '1' });
   check(`signed out ${r.method} ${r.path}`, res.status === 303 || res.status === 401 || res.status === 403 || res.status === 404, { status: res.status, loc: res.location?.pathname });
 }
+// Stripe's messages come from outside, so the address is public; only correctly signed messages are accepted.
+{ const res = await anon.post('/api/billing/webhook', { a: '1' }); check('unsigned billing message refused', res.status === 400 || res.status === 503, res.status); }
 for (const page of ['/', '/jobs/new', '/books', '/settings/pricing', '/settings/commissions', '/dashboard', '/admin', '/crews', '/outbox', '/photos', `/jobs/${openJobB.id}`]) {
   const res = await anon.get(page);
   check(`signed out page ${page.replace(openJobB.id, ':id')}`, res.status === 307 || res.status === 303 || res.status === 302 || res.status === 404 || (res.status === 200 && res.text.includes('name="password"')), res.status);

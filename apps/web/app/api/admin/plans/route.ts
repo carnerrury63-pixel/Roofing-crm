@@ -29,6 +29,7 @@ export async function POST(request: Request) {
       support: t("support"),
       customPrice: f.get("custom") === "on",
       active: f.get("active") === "on",
+      stripePriceMonthly: t("stripe_price", 100) || null,
     },
     user.userId,
   );

@@ -7,6 +7,9 @@ const GAVE_UP_AFTER = "6 minutes";
 /** Runs per company per day. Keeps one stuck browser from flooding the free government services. */
 export const ROOF_SCANS_PER_DAY = 100;
 
+/** The farthest a pin can sit from where the address was found, meters (the map's edge). */
+const PIN_LIMIT = 770;
+
 export type RoofScan = {
   id: string;
   /** "pin" waits for a person to tap the house on the photo. */
@@ -55,15 +58,34 @@ export async function startRoofScan(tx: TenantTx, input: { jobId: string; actorU
   return { ok: true, id: row.id, address };
 }
 
-/** The address was found: show the photo and wait for the pin. */
+/** The address was found: show the photo and wait for the pin. An exact spot starts with the pin on it. */
 export async function askForPin(
   tx: TenantTx,
-  input: { id: string; lon: number; lat: number; matched: string; photo: Uint8Array; photoRadius: number },
+  input: {
+    id: string;
+    lon: number;
+    lat: number;
+    matched: string;
+    photo: Uint8Array;
+    mapPhoto: Uint8Array | null;
+    photoRadius: number;
+    exact: boolean;
+  },
 ): Promise<void> {
   await tx.query(
-    `UPDATE roof_scans SET status = 'pin', lon = $2, lat = $3, matched_address = $4, photo = $5, photo_radius = $6
+    `UPDATE roof_scans SET status = 'pin', lon = $2, lat = $3, matched_address = $4, photo = $5, photo_radius = $6,
+            pin_x = CASE WHEN $7 THEN 0 END, pin_y = CASE WHEN $7 THEN 0 END, map_photo = $8
       WHERE id = $1 AND status = 'working'`,
-    [input.id, input.lon, input.lat, input.matched.slice(0, 300), Buffer.from(input.photo), input.photoRadius],
+    [
+      input.id,
+      input.lon,
+      input.lat,
+      input.matched.slice(0, 300),
+      Buffer.from(input.photo),
+      input.photoRadius,
+      input.exact,
+      input.mapPhoto ? Buffer.from(input.mapPhoto) : null,
+    ],
   );
 }
 
@@ -74,15 +96,15 @@ export async function askForPin(
 export async function placeRoofPin(
   tx: TenantTx,
   input: { jobId: string; scanId: string; x: number; y: number; actorUserId: string },
-): Promise<{ lon: number; lat: number; matched: string } | null> {
-  const row = await tx.one<{ lon: number; lat: number; matched: string }>(
+): Promise<{ lon: number; lat: number; matched: string; address: string } | null> {
+  const row = await tx.one<{ lon: number; lat: number; matched: string; address: string }>(
     `UPDATE roof_scans SET status = 'working', pin_x = $3, pin_y = $4, pinned_by = $5, working_since = now(),
             problem = NULL, finished_at = NULL
       WHERE job_id = $1 AND id = $2 AND lon IS NOT NULL
-        AND abs($3::real) <= photo_radius AND abs($4::real) <= photo_radius
+        AND abs($3::real) <= $6 AND abs($4::real) <= $6
         AND (status IN ('pin', 'failed') OR (status = 'working' AND working_since <= now() - interval '${GAVE_UP_AFTER}'))
-      RETURNING lon, lat, coalesce(matched_address, address) AS matched`,
-    [input.jobId, input.scanId, input.x, input.y, input.actorUserId],
+      RETURNING lon, lat, coalesce(matched_address, address) AS matched, address`,
+    [input.jobId, input.scanId, input.x, input.y, input.actorUserId, PIN_LIMIT],
   );
   return row;
 }
@@ -92,7 +114,7 @@ export async function finishRoofScan(
   input: { id: string; report: ScanReport; photo: Uint8Array | null },
 ): Promise<void> {
   await tx.query(
-    `UPDATE roof_scans SET status = 'done', report = $2, photo = coalesce($3, photo), finished_at = now()
+    `UPDATE roof_scans SET status = 'done', report = $2, photo = coalesce($3, photo), map_photo = NULL, finished_at = now()
       WHERE id = $1 AND status = 'working'`,
     [input.id, JSON.stringify(input.report), input.photo ? Buffer.from(input.photo) : null],
   );
@@ -166,6 +188,15 @@ export async function roofScanPhoto(tx: TenantTx, jobId: string, scanId: string)
     scanId,
   ]);
   return r?.photo ?? null;
+}
+
+/** The wide photo behind the pin map, while a house is still being picked. */
+export async function roofScanMap(tx: TenantTx, jobId: string, scanId: string): Promise<Buffer | null> {
+  const r = await tx.one<{ map_photo: Buffer | null }>(
+    "SELECT map_photo FROM roof_scans WHERE job_id = $1 AND id = $2",
+    [jobId, scanId],
+  );
+  return r?.map_photo ?? null;
 }
 
 /** A person says which building is theirs. Kept with who and when. */

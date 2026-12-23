@@ -1,20 +1,26 @@
 import { findRoofs, groundUnder } from "./buildings.js";
+import { insidePolygon } from "./grid.js";
 import {
   aerialPhoto,
   findAddress,
   groundHeight,
+  houseNumbers,
+  photoSquare,
+  sameHouse,
   readScan,
   RoofDataError,
   surveysAt,
   type Fetch,
+  type HouseNumber,
   type Scan,
   type Survey,
 } from "./sources.js";
+import type { PhotoShift } from "./align.js";
 import { moved, type LonLat } from "./geo.js";
 import type { FoundBuilding, PointCloud } from "./types.js";
 
 /** Bump when the measuring changes, so old results can be told from new ones. */
-export const ENGINE_VERSION = "0.3";
+export const ENGINE_VERSION = "0.4";
 
 /** How far around the address to look, meters. Addresses are often placed at the street, not the house. */
 const LOOK = 75;
@@ -22,6 +28,9 @@ const LOOK = 75;
 const PIN_LOOK = 45;
 /** The photo a person drops the pin on reaches farther, in case the address landed well down the street. */
 export const PIN_PHOTO = 110;
+/** How many of those photo squares a person can move in each direction, and how far the pin can go. */
+export const PIN_TILES = 3;
+export const PIN_REACH = PIN_PHOTO * (2 * PIN_TILES + 1);
 
 export type ScanReport = {
   engine: string;
@@ -38,7 +47,11 @@ export type ScanReport = {
   seconds: number;
   /** Half the width of the photo square, meters. */
   photoRadius: number;
+  /** How far the photo sits from the laser scan, meters. Only moves the outline drawn on the photo. */
+  photoShift?: PhotoShift | null;
   buildings: FoundBuilding[];
+  /** The listed address on or nearest the measured roof, when there is one close by. */
+  closestAddress?: string | null;
 };
 
 /**
@@ -65,14 +78,52 @@ function density(cloud: PointCloud): number {
 type Options = { fetcher?: Fetch };
 const fetcherFrom = (o: Options): Fetch => o.fetcher ?? ((url, init) => fetch(url, init));
 
-/** Where the address lookup lands, with a photo to pick the house on. */
-export async function locateProperty(
-  address: string,
-  options: Options = {},
-): Promise<LonLat & { matched: string; photo: Uint8Array | null; photoRadius: number }> {
+export type Located = LonLat & {
+  matched: string;
+  photo: Uint8Array | null;
+  photoRadius: number;
+  /** One wide photo of everywhere the pin can go. */
+  mapPhoto: Uint8Array | null;
+  /** True when the spot is the house itself, from the address list, not a guess along the street. */
+  exact: boolean;
+};
+
+/** Finds the job's house, with a photo to check it on. */
+export async function locateProperty(address: string, options: Options = {}): Promise<Located> {
   const fetcher = fetcherFrom(options);
-  const at = await findAddress(fetcher, address);
-  return { ...at, photo: await aerialPhoto(fetcher, at, PIN_PHOTO, 1600), photoRadius: PIN_PHOTO };
+  let at = await findAddress(fetcher, address);
+  const number = Number.parseInt(address, 10);
+  let exact = false;
+  if (Number.isFinite(number)) {
+    // The street lookup guesses along the block and can be well off on long rural lots.
+    const listed = (await houseNumbers(fetcher, at, 3000, number).catch(() => [])).filter((h) => sameHouse(address, h));
+    const [nearest] = listed.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    if (nearest) {
+      at = { ...moved(at, nearest.x, nearest.y), matched: at.matched };
+      exact = true;
+    }
+  }
+  const [photo, wide] = await Promise.all([
+    aerialPhoto(fetcher, at, PIN_PHOTO, 1600),
+    mapPhoto(at, options).catch(() => null),
+  ]);
+  return { ...at, photo, mapPhoto: wide, photoRadius: PIN_PHOTO, exact };
+}
+
+/** One photo of everywhere the pin can go, sharp enough to tell houses apart. */
+export function mapPhoto(at: LonLat, options: Options = {}): Promise<Uint8Array> {
+  return photoSquare(fetcherFrom(options), at, PIN_REACH, 2048);
+}
+
+/** The sharper photo square `col` squares east and `row` squares north of the first one. */
+export function photoTile(at: LonLat, col: number, row: number, options: Options = {}): Promise<Uint8Array> {
+  const step = 2 * PIN_PHOTO;
+  return photoSquare(fetcherFrom(options), moved(at, col * step, row * step), PIN_PHOTO, 800);
+}
+
+/** House numbers to draw on the photo. */
+export function nearbyHouses(at: LonLat, options: Options = {}): Promise<HouseNumber[]> {
+  return houseNumbers(fetcherFrom(options), at, PIN_REACH);
 }
 
 type Measured = { report: ScanReport; photo: Uint8Array | null };
@@ -81,9 +132,26 @@ type Measured = { report: ScanReport; photo: Uint8Array | null };
 export async function measurePinned(
   at: LonLat & { matched: string },
   pin: { x: number; y: number },
-  options: Options = {},
+  options: Options & { address?: string } = {},
 ): Promise<Measured> {
-  return measureAround({ ...moved(at, pin.x, pin.y), matched: at.matched }, true, fetcherFrom(options));
+  const fetcher = fetcherFrom(options);
+  const spot = { ...moved(at, pin.x, pin.y), matched: at.matched };
+  const [found, houses] = await Promise.all([
+    measureAround(spot, true, fetcher),
+    houseNumbers(fetcher, spot, 60).catch(() => []),
+  ]);
+  const roof = found.report.buildings[0]?.roof;
+  const away = (h: HouseNumber) => (roof && insidePolygon(roof.outline, h.x, h.y) ? 0 : Math.hypot(h.x, h.y));
+  const [closest] = houses.filter((h) => away(h) < 45).sort((a, b) => away(a) - away(b));
+  found.report.closestAddress = closest ? `${closest.number} ${closest.street}`.trim() : null;
+  if (roof && closest && options.address && !houses.some((h) => away(h) === 0 && sameHouse(options.address ?? "", h))) {
+    if (!sameHouse(options.address, closest)) {
+      roof.flags.unshift(
+        `Check the house: the closest listed address to your pin is ${found.report.closestAddress}, not the one on this job.`,
+      );
+    }
+  }
+  return found;
 }
 
 /** Address in, every roof near it out. Throws RoofDataError with a plain-words reason when it can't. */

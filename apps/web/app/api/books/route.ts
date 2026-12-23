@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { payCommission, takeBackCommission } from "@reroof/db";
 import { todayIn, UUID } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, safeNext, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, readOnlyBlock, safeNext, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "books.edit")) return new NextResponse("Forbidden", { status: 403 });
   const f = await request.formData();
   const jobId = String(f.get("job") ?? "");

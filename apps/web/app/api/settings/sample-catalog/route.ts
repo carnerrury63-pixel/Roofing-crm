@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { loadSampleCatalog } from "@reroof/db";
 import { todayIn } from "@/lib/jobs";
 import { SAMPLE_PRICE_LIST_CSV } from "@/lib/sample-price-list";
-import { currentWorkingUser, friendlyError, inDivision, safeNext, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, friendlyError, inDivision, readOnlyBlock, safeNext, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "settings.manage")) return new NextResponse("Forbidden", { status: 403 });
   const next = safeNext((await request.formData()).get("next"));
   let query = "m=sample";

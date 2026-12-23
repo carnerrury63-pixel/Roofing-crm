@@ -26,6 +26,10 @@ Code: `packages/roof` (measuring), `packages/db/src/roof-scans.ts` (storage), `a
   the validation below.
 - **Photos are for picking the house, not measuring.** Nationwide aerial photos are too coarse to place an edge.
 - **Never guess.** Missing data gives a reason or a warning, not a filled-in number. Pipes are never counted.
+- **Beams half on the edge count.** They hit the roof first and the yard last. Leaving them out (engine 0.3 and older)
+  made roofs 3 to 4% small in realistic simulations; 0.4 keeps the ones that lie on a surface it found.
+- **The photo is slid to match the scan, never the other way.** Free photos can sit several feet off. The sunny and
+  shaded sides show by how much (`align.ts`). Measurements never use it.
 - **Outline correction.** Outermost laser points sit inside the true edge, by an amount that depends on point
   density. The engine adds the expected gap, then checks it by counting points in a strip along the edge.
 
@@ -45,7 +49,15 @@ These engines were ruled out on license and hosting. They were not benchmarked s
 
 ## Data sources
 
-Every address the engine may contact is in `SOURCES` (`packages/roof/src/sources.ts`). USGS states 3DEP products
+House numbers come from public state lists in `ADDRESS_LISTS`. Only Tennessee is connected: the Tennessee NG911 Address
+Points, kept by the state's Emergency Communications Board and the 911 districts, offered "as is" with no warranty. The
+federal National Address Database was used first, but its service now asks for a login. In other states the map works
+without numbers and says so. We only draw the numbers and compare them with the job's own address; they are never saved
+as a list.
+
+The wide photo behind the pin map is saved with the run when the address is found and cleared when it's measured.
+
+Every address the engine may contact is in `SOURCES` or `ADDRESS_LISTS` (`packages/roof/src/sources.ts`). USGS states 3DEP products
 are public domain. Before charging for reports, have someone confirm the current terms of each: Census geocoder,
 USGS elevation service, 3DEP on AWS Open Data, NAIP imagery, and the survey index from hobuinc/usgs-lidar.
 

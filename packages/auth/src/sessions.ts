@@ -25,6 +25,10 @@ export type SessionUser = {
   divisions: { division: Division; label: string }[];
   /** The unlocked search bar that finds customers in every division. */
   canSearchAllDivisions: boolean;
+  /** The company's subscription status (beta, trial, active, past_due, restricted, cancelled, complimentary). */
+  billingStatus: string | null;
+  /** True when the company can only look and export (unpaid past the grace period, or cancelled). */
+  readOnly: boolean;
 };
 
 export function hashToken(token: string): string {
@@ -88,9 +92,11 @@ export async function readSession(
       is_platform_admin: boolean;
       division: string | null;
       can_search_all_divisions: boolean | null;
+      billing_status: string | null;
     }>(
       `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin,
-              s.division, m.can_search_all_divisions
+              s.division, m.can_search_all_divisions,
+              (SELECT ts.status FROM tenant_subscriptions ts WHERE ts.tenant_id = s.tenant_id) AS billing_status
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN tenants t ON t.id = s.tenant_id AND t.status = 'active'
@@ -135,6 +141,10 @@ export async function readSession(
       division,
       divisions: allowed,
       canSearchAllDivisions: row.can_search_all_divisions === true || (row.role === null && row.is_platform_admin),
+      billingStatus: row.billing_status,
+      // Unpaid past the grace period, or cancelled: the company can look and export but not change anything.
+      // Platform staff helping a company are never locked out.
+      readOnly: (row.billing_status === "restricted" || row.billing_status === "cancelled") && !row.is_platform_admin,
     };
   });
 }

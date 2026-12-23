@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { logCommunication, queueClaimEmail, reportCarrier, saveClaimDetails, setClaimCarrier } from "@reroof/db";
 import { mayOpenJob, todayIn, UUID } from "@/lib/jobs";
-import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,6 +15,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   const { id } = await params;
   if (!UUID.test(id)) return new NextResponse("Not found", { status: 404 });
   const f = await request.formData();

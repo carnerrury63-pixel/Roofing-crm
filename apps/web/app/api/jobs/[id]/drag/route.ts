@@ -12,7 +12,7 @@ import {
 } from "@reroof/workflow";
 import { UUID } from "@/lib/jobs";
 import { moveJob } from "@/lib/move";
-import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "jobs.edit")) return NextResponse.json({ error: "You can't move jobs." }, { status: 403 });
   const { id } = await params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });

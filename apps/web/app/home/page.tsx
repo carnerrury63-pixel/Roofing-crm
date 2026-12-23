@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { dashboardSummary, homeOverview, type Leader } from "@reroof/db";
+import { dashboardSummary, getSalesGoals, goalProgress, homeOverview, type Leader } from "@reroof/db";
 import { MILESTONE_LABELS, milestoneOf, type Milestone, type Stage } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { todayIn } from "@/lib/jobs";
@@ -47,12 +47,13 @@ export default async function HomePage({ searchParams }: Props) {
     const today = todayIn(tz);
     const mine = company ? {} : { onlyRepId: user.userId };
     // The leaderboard always ranks the whole team; everything else is the person's own if they're in sales.
-    const [home, team, dash] = await Promise.all([
+    const [home, team, dash, goals] = await Promise.all([
       homeOverview(tx, { today, ...mine }),
       company ? Promise.resolve(null) : homeOverview(tx, { today }),
       dashboardSummary(tx, { from: `${today.slice(0, 7)}-01`, to: today }, { today, stuckDays: 30, ...mine }),
+      getSalesGoals(tx),
     ]);
-    return { today, tz, home, leaders: (team ?? home).leaders, dash };
+    return { today, tz, home, leaders: (team ?? home).leaders, dash, goals };
   });
   const branding = await tenantBranding(user.tenantId);
   const { home, dash, today } = data;
@@ -74,6 +75,9 @@ export default async function HomePage({ searchParams }: Props) {
   const first = user.name.split(" ")[0] ?? user.name;
   const margin = r.yearCents > 0 ? Math.round((r.yearProfitCents / r.yearCents) * 100) : null;
   const soon = dash.upcoming.filter((u) => u.date && u.date <= addDays(today, 7));
+  // The company's goal for owners and office; a salesperson sees only their own.
+  const goalCents = company ? data.goals.companyCents : (data.goals.reps[user.userId] ?? null);
+  const goal = goalCents ? goalProgress(r.monthCents, goalCents, today) : null;
 
   return (
     <Shell user={user} branding={branding} section="home" title={`${hello}, ${first}`}>
@@ -105,6 +109,39 @@ export default async function HomePage({ searchParams }: Props) {
           <span className="home-delta">{money(dash.receivables.totalCents)} still owed by homeowners</span>
         </div>
       </div>
+
+      {goal && goalCents && (
+        <section className="panel home-goal">
+          <div className="panel-head">
+            <h2 className="section-title">{company ? "This month's goal" : "My goal this month"}</h2>
+            <span className={goal.onPace ? "status-ok" : "status-wait"}>
+              {goal.percent >= 100 ? "Goal reached" : goal.onPace ? "On pace" : "Behind pace"}
+            </span>
+          </div>
+          <div
+            className="goal-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(100, goal.percent)}
+            aria-label="Share of the monthly goal sold"
+          >
+            <span style={{ width: `${Math.min(100, goal.percent)}%` }} />
+          </div>
+          <p className="small">
+            {money(r.monthCents)} of {money(goalCents)} ({goal.percent}%) ·{" "}
+            {goal.percent >= 100
+              ? `${money(r.monthCents - goalCents)} over`
+              : `${money(goal.leftCents)} to go with ${goal.daysLeft} ${goal.daysLeft === 1 ? "day" : "days"} left`}{" "}
+            · on pace for {money(goal.paceCents)}
+          </p>
+        </section>
+      )}
+      {!goal && can(user.role, "settings.manage") && (
+        <p className="small muted">
+          <a href="/settings/goals">Set a monthly sales goal</a> to see progress and pace here.
+        </p>
+      )}
 
       <div className="home-grid">
         <section className="panel home-chart-card">
@@ -184,6 +221,9 @@ export default async function HomePage({ searchParams }: Props) {
                       <strong>{show ? short(l.soldCents) : ""}</strong>
                       <small>
                         {l.jobs} job{l.jobs === 1 ? "" : "s"}
+                        {company && period === "month" && data.goals.reps[l.repId]
+                          ? ` · ${Math.round((l.soldCents / (data.goals.reps[l.repId] as number)) * 100)}% of goal`
+                          : ""}
                       </small>
                     </span>
                   </li>

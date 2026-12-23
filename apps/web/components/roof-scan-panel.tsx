@@ -1,5 +1,5 @@
 import type { RoofScan } from "@reroof/db";
-import type { FoundBuilding, ScanReport, XY } from "@reroof/roof";
+import { PIN_TILES, type FoundBuilding, type ScanReport, type XY } from "@reroof/roof";
 import { EDGE_STYLE, feetInches, fitRoof, pathOf, wholeNumber } from "@/lib/roof-drawing";
 import { RoofPinPicker } from "./roof-pin-picker";
 import { RoofScanRefresh } from "./roof-scan-refresh";
@@ -14,6 +14,32 @@ function Diagram({ building }: { building: FoundBuilding }) {
   const [W, H] = [640, 420];
   const at = fitRoof(roof, W, H, 34);
   const used = [...new Set(roof.edges.map((e) => e.kind))];
+  // Longest edges get their label first; one that would land on another is left to the report's tables.
+  const taken: [number, number, number, number][] = [];
+  const free = (x: number, y: number, w: number, h: number) => {
+    const b: [number, number, number, number] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+    if (taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) return false;
+    taken.push(b);
+    return true;
+  };
+  const labeled = new Set(
+    [...roof.edges]
+      .sort((a, b) => b.lengthFt - a.lengthFt)
+      .filter((e) => {
+        const [a, b] = [at(e.from), at(e.to)];
+        const [dx, dy] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
+        const upright = dy > dx;
+        return (
+          Math.hypot(dx, dy) > 38 && free((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, upright ? 18 : 42, upright ? 42 : 18)
+        );
+      }),
+  );
+  const named = new Set(
+    roof.facets.filter((f) => {
+      const [x, y] = at(f.label);
+      return free(x, y - 4, 56, 16);
+    }),
+  );
   return (
     <figure className="roof-figure">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Roof diagram, north up, with the length of each edge">
@@ -22,16 +48,17 @@ function Diagram({ building }: { building: FoundBuilding }) {
           return (
             <g key={f.id}>
               <path d={pathOf(f.outline.map(at))} className="roof-facet" />
-              <text x={x} y={y} className="roof-facet-label">
-                {f.id} · {Math.round(f.pitch)}/12
-              </text>
+              {named.has(f) && (
+                <text x={x} y={y} className="roof-facet-label">
+                  {f.id} · {Math.round(f.pitch)}/12
+                </text>
+              )}
             </g>
           );
         })}
         {roof.edges.map((e, i) => {
           const [a, b] = [at(e.from), at(e.to)];
           const style = EDGE_STYLE[e.kind];
-          const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
           let turn = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
           if (turn > 90 || turn < -90) turn += 180;
           const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -47,7 +74,7 @@ function Diagram({ building }: { building: FoundBuilding }) {
                 strokeLinecap="round"
                 strokeDasharray={style.dash?.join(" ")}
               />
-              {long > 38 && (
+              {labeled.has(e) && (
                 <text transform={`translate(${mx} ${my}) rotate(${turn})`} dy={-6} className="roof-edge-label">
                   {feetInches(e.lengthFt)}
                 </text>
@@ -71,7 +98,8 @@ function Diagram({ building }: { building: FoundBuilding }) {
 function Overview({ jobId, scan, report }: { jobId: string; scan: RoofScan; report: ScanReport }) {
   const R = report.photoRadius;
   const size = 900;
-  const at = ([x, y]: XY): XY => [((x + R) / (2 * R)) * size, ((R - y) / (2 * R)) * size];
+  const [sx, sy] = [report.photoShift?.x ?? 0, report.photoShift?.y ?? 0];
+  const at = ([x, y]: XY): XY => [((x + sx + R) / (2 * R)) * size, ((R - y - sy) / (2 * R)) * size];
   const all = report.buildings.flatMap((b) => b.roof.outline.map(at));
   const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
   const side = Math.min(size, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 90);
@@ -91,10 +119,14 @@ function Overview({ jobId, scan, report }: { jobId: string; scan: RoofScan; repo
         return (
           <g key={b.number}>
             <path d={pathOf(points)} className="roof-found" vectorEffect="non-scaling-stroke" />
-            <circle cx={cx} cy={cy} r={side / 26} className="roof-pin" />
-            <text x={cx} y={cy} fontSize={side / 20} className="roof-pin-text">
-              {b.number}
-            </text>
+            {report.buildings.length > 1 && (
+              <>
+                <circle cx={cx} cy={cy} r={side / 26} className="roof-pin" />
+                <text x={cx} y={cy} fontSize={side / 20} className="roof-pin-text">
+                  {b.number}
+                </text>
+              </>
+            )}
           </g>
         );
       })}
@@ -159,15 +191,17 @@ export function RoofScanPanel({
       {scan !== null && scan.located && (scan.status === "pin" || scan.status === "failed") && (
         <>
           <p>
-            <strong>Tap the house you want measured.</strong>{" "}
-            <span className="muted small">Address: {scan.address}</span>
+            <strong>Which house?</strong> <span className="muted small">Address: {scan.address}</span>
           </p>
+          {start("Start over", true)}
           {editable && (
             <RoofPinPicker
               key={scan.id}
-              src={`/api/jobs/${jobId}/roof-scan/${scan.id}/photo?of=address`}
+              base={`/api/jobs/${jobId}/roof-scan/${scan.id}`}
               radius={scan.located.photoRadius}
-              action={`/api/jobs/${jobId}/roof-scan/${scan.id}/pin`}
+              tiles={PIN_TILES}
+              found={scan.status === "pin" && scan.pin !== null}
+              retry={scan.status === "failed"}
               start={scan.pin}
             />
           )}
@@ -183,11 +217,20 @@ export function RoofScanPanel({
                 ? "One roof was found."
                 : `${report.buildings.length} roofs were found. Open the right one.`}{" "}
             <span className="muted">
-              Address matched: {report.matchedAddress}. Scan:{" "}
-              {report.flownOn ? `flown ${report.flownOn}` : (report.surveyYear ?? "date unknown")}.
+              {report.closestAddress
+                ? `Listed address there: ${report.closestAddress}.`
+                : `Address matched: ${report.matchedAddress}.`}{" "}
+              Scan: {report.flownOn ? `flown ${report.flownOn}` : (report.surveyYear ?? "date unknown")}.
             </span>
           </p>
           {scan.hasPhoto && <Overview jobId={jobId} scan={scan} report={report} />}
+          {scan.hasPhoto && (
+            <p className="muted small">
+              {report.photoShift
+                ? "The photo is only for looking. We slid the outline to match it; the numbers come from the laser scan."
+                : "The photo is only for looking and can sit a few feet off. The numbers come from the laser scan."}
+            </p>
+          )}
           {report.buildings.map((b) => (
             <details className="roof-building" key={b.number} open={(scan.picked ?? 1) === b.number}>
               <summary>

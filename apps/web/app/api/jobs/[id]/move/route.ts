@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { STAGE_LABELS, type Stage } from "@reroof/workflow";
 import { UUID } from "@/lib/jobs";
 import { moveJob } from "@/lib/move";
-import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
   if (!UUID.test(id)) return new NextResponse("Not found", { status: 404 });

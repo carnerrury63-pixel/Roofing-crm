@@ -1,6 +1,10 @@
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
+  jobCustomValues,
+  listCustomFields,
+  showFieldValue,
   colorChoices,
   currentMeasurement,
   getJob,
@@ -81,6 +85,7 @@ import {
   QuotePanel,
 } from "@/components/job-panels";
 import { FieldCamUpload } from "@/components/fieldcam";
+import { readErrors } from "@/components/onboarding";
 import { JobJump } from "@/components/job-jump";
 import { InsuranceBox } from "@/components/insurance-box";
 import { clock } from "@/lib/appointments";
@@ -178,7 +183,11 @@ export default async function JobPage({ params, searchParams }: Props) {
           }
         : null;
     const rooms = user.division === "restoration" ? await listRoomScans(tx, id) : [];
+    const customFields = await listCustomFields(tx);
+    const customValues = customFields.length ? await jobCustomValues(tx, id) : {};
     return {
+      customFields,
+      customValues,
       job,
       history,
       loaded,
@@ -312,6 +321,14 @@ export default async function JobPage({ params, searchParams }: Props) {
       {query.created === "1" && <p className="notice notice-ok">Lead saved.</p>}
       {query.m === "moved" && movedTo && query.to !== "sold" && <p className="notice notice-ok">Moved to {movedTo}.</p>}
       {query.m === "co_added" && <p className="notice notice-ok">Change order added. The contract price is updated.</p>}
+      {query.m === "details" && <p className="notice notice-ok">Details saved.</p>}
+      {readErrors(query.e).length > 0 && (
+        <div className="notice notice-error" role="alert">
+          {readErrors(query.e).map((e) => (
+            <p key={e}>{e}</p>
+          ))}
+        </div>
+      )}
       {query.m === "doc_voided" && (
         <p className="notice notice-ok">Document voided. It stays on the job as a record.</p>
       )}
@@ -655,6 +672,57 @@ export default async function JobPage({ params, searchParams }: Props) {
             <dd>{job.source}</dd>
           </dl>
         </section>
+
+        {data.customFields.length > 0 && (
+          <section className="panel" id="details" data-jump="Details">
+            <h2 className="section-title">More details</h2>
+            {can(user.role, "jobs.edit") ? (
+              <form className="form-grid" method="post" action={`/api/jobs/${job.id}/fields`}>
+                {data.customFields.map((f) => {
+                  const v = data.customValues[f.id] ?? "";
+                  const name = `f_${f.id}`;
+                  return (
+                    <label key={f.id}>
+                      {f.label}
+                      {f.kind === "yes_no" || f.kind === "choice" ? (
+                        <select name={name} defaultValue={v}>
+                          <option value="">—</option>
+                          {(f.kind === "yes_no" ? ["yes", "no"] : f.choices).map((c) => (
+                            <option key={c} value={c}>
+                              {f.kind === "yes_no" ? (c === "yes" ? "Yes" : "No") : c}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          name={name}
+                          type={f.kind === "date" ? "date" : "text"}
+                          inputMode={f.kind === "number" ? "decimal" : undefined}
+                          defaultValue={v}
+                          maxLength={500}
+                        />
+                      )}
+                    </label>
+                  );
+                })}
+                <div className="form-actions">
+                  <button className="btn btn-quiet btn-sm" type="submit">
+                    Save details
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <dl className="facts">
+                {data.customFields.map((f) => (
+                  <Fragment key={f.id}>
+                    <dt>{f.label}</dt>
+                    <dd>{showFieldValue(f, data.customValues[f.id]) || <span className="muted">—</span>}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            )}
+          </section>
+        )}
 
         <section className="panel" id="appointments" data-jump="Appointments">
           <div className="panel-head">

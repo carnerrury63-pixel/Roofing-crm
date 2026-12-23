@@ -2,7 +2,7 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
-import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, THEME_CHOICE } from "@/lib/product";
+import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
 
 type Section =
   | "home"
@@ -16,6 +16,10 @@ type Section =
   | "statuses"
   | "photos"
   | "carriers"
+  | "billing"
+  | "integrations"
+  | "goals"
+  | "fields"
   | "books"
   | "commissions"
   | "divisionsettings"
@@ -229,6 +233,26 @@ export function Shell({
             Company setup
           </a>
         )}
+        {canPrice && (
+          <a href="/settings/fields" aria-current={section === "fields" ? "page" : undefined}>
+            Job fields
+          </a>
+        )}
+        {canPrice && (
+          <a href="/settings/goals" aria-current={section === "goals" ? "page" : undefined}>
+            Sales goals
+          </a>
+        )}
+        {canPrice && (
+          <a href="/settings/integrations" aria-current={section === "integrations" ? "page" : undefined}>
+            Integrations
+          </a>
+        )}
+        {canPrice && !SINGLE_COMPANY_SITE && (
+          <a href="/settings/billing" aria-current={section === "billing" ? "page" : undefined}>
+            Billing
+          </a>
+        )}
         {canPrice && user.division === "restoration" && (
           <a href="/settings/scanner" aria-current={section === "scanner" ? "page" : undefined}>
             Scanner app
@@ -309,6 +333,7 @@ export function Shell({
           {actions}
         </header>
         <InstallHint />
+        {!SINGLE_COMPANY_SITE && <BillingNotice user={user} canFix={canPrice} />}
         {children}
       </main>
 
@@ -375,4 +400,25 @@ export function Shell({
       </nav>
     </div>
   );
+}
+
+/** Late payment or read-only account: a notice on every page, with the way to fix it. */
+function BillingNotice({ user, canFix }: { user: SessionUser; canFix: boolean }) {
+  if (user.readOnly) {
+    return (
+      <p className="notice notice-error" role="alert">
+        This account is read-only until billing is sorted out. You can still look at and export everything.{" "}
+        {canFix ? <a href="/settings/billing">Go to Billing</a> : "Ask your owner to update billing."}
+      </p>
+    );
+  }
+  if (user.billingStatus === "past_due") {
+    return (
+      <p className="notice notice-warn" role="status">
+        A subscription payment didn&apos;t go through. Everything still works for now.{" "}
+        {canFix ? <a href="/settings/billing">Update payment</a> : "Ask your owner to update billing."}
+      </p>
+    );
+  }
+  return null;
 }

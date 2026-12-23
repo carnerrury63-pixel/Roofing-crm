@@ -308,6 +308,50 @@ export type {
   Subscription,
   SubscriptionStatus,
 } from "./subscriptions.js";
+export {
+  acceptTerms,
+  applyStripeEvent,
+  billingEvents,
+  billingOverview,
+  changePlan,
+  currentTerms,
+  isReadOnly,
+  lastAcceptance,
+  listAcceptances,
+  openBillingPortal,
+  publishTerms,
+  READ_ONLY_STATUSES,
+  runBillingHousekeeping,
+  setCancellation,
+  startCheckout,
+} from "./billing.js";
+export type { BillingOverview, HousekeepingResult, SellablePlan, Terms, TermsAcceptance } from "./billing.js";
+export {
+  billingConfig,
+  formEncode,
+  signStripePayload,
+  stripeClient,
+  StripeError,
+  verifyStripeWebhook,
+} from "./stripe.js";
+export type { BillingConfig, Stripe, StripeFetch, StripeSubscription } from "./stripe.js";
+export { companyIntegrations, STATE_LABELS as INTEGRATION_STATE_LABELS } from "./integrations.js";
+export type { Integration, IntegrationEnv, IntegrationGroup, IntegrationState } from "./integrations.js";
+export { getSalesGoals, goalProgress, saveSalesGoals } from "./goals.js";
+export type { SalesGoals } from "./goals.js";
+export {
+  cleanFieldValue,
+  FIELD_KIND_LABELS,
+  FIELD_KINDS,
+  jobCustomValues,
+  listCustomFields,
+  MAX_FIELDS,
+  saveCustomField,
+  setCustomFieldActive,
+  setJobCustomValues,
+  showFieldValue,
+} from "./custom-fields.js";
+export type { CustomField, FieldKind } from "./custom-fields.js";
 export { suggestJobs } from "./pipeline.js";
 export type { JobSuggestion } from "./pipeline.js";
 export {
@@ -398,6 +442,7 @@ export {
   pickRoof,
   placeRoofPin,
   ROOF_SCANS_PER_DAY,
+  roofScanMap,
   roofScanPhoto,
   roofScanToForm,
   startRoofScan,

@@ -3,6 +3,7 @@ import type { ScanReport } from "@reroof/roof";
 import { freshDatabase, twoTenants } from "../../../test-support/db.js";
 import {
   askForPin,
+  roofScanMap,
   createLead,
   currentMeasurement,
   failRoofScan,
@@ -136,16 +137,21 @@ describe("automatic roof measurements", () => {
     const { jobId } = await newJob(a.tenantId);
     const s = await start(a, jobId);
     const spot = { lon: -86.9, lat: 36, matched: "1 TEST ST", photoRadius: 110 };
-    await db.withTenant(a.tenantId, (tx) => askForPin(tx, { id: s.id, ...spot, photo: new Uint8Array([1]) }));
+    await db.withTenant(a.tenantId, (tx) =>
+      askForPin(tx, { id: s.id, ...spot, photo: new Uint8Array([1]), mapPhoto: new Uint8Array([7, 8]), exact: false }),
+    );
     expect(await db.withTenant(a.tenantId, (tx) => latestRoofScan(tx, jobId))).toMatchObject({
       status: "pin",
       located: spot,
       pin: null,
     });
+    const map = (t: typeof a) => db.withTenant(t.tenantId, (tx) => roofScanMap(tx, jobId, s.id));
+    expect([...((await map(a)) ?? [])]).toEqual([7, 8]);
+    expect(await map(b)).toBeNull();
     const tap = (t: typeof a, x = 12.5) =>
       db.withTenant(t.tenantId, (tx) => placeRoofPin(tx, { jobId, scanId: s.id, x, y: -40, actorUserId: t.ownerId }));
     expect(await tap(b)).toBeNull();
-    expect(await tap(a, 500)).toBeNull();
+    expect(await tap(a, 900)).toBeNull();
     const taps = await Promise.all([tap(a), tap(a)]);
     expect(taps.filter((t) => t !== null)).toHaveLength(1);
     await db.withTenant(a.tenantId, (tx) => failRoofScan(tx, { id: s.id, problem: "No roof there." }));
@@ -158,6 +164,8 @@ describe("automatic roof measurements", () => {
       hasPhoto: true,
     });
     expect(await tap(a)).toBeNull();
+    // The map is only needed while picking.
+    expect(await map(a)).toBeNull();
   });
 
   it("never shows one company another's scans, photos or jobs", async () => {

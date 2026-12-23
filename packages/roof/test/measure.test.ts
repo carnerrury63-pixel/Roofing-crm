@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { measureRoof } from "../src/index.js";
-import { crossGable, flat, gable, hip, houseAndGarage, mixedHouse, twoRidges, scan, type Shape } from "./shapes.js";
+import { alignPhoto, findRoofs, measureRoof } from "../src/index.js";
+import {
+  crossGable,
+  flat,
+  gable,
+  hip,
+  houseAndGarage,
+  mixedHouse,
+  ranch,
+  twoRidges,
+  scan,
+  type Shape,
+} from "./shapes.js";
 
 /** These check the arithmetic on invented roofs. They are not evidence of accuracy on real houses. */
 const SHAPES: Shape[] = [
@@ -82,6 +93,63 @@ it("counts both ridges when they don't line up, instead of calling one an eave",
     }
   }
 });
+
+describe("with a laser spot as wide as a real one, so many edge hits are half roof, half yard", () => {
+  const shape = ranch({
+    apart: 1.2,
+    west: 9,
+    east: 14,
+    out: 5,
+    wings: [
+      [1.2, 7],
+      [11, 6.5],
+    ],
+  });
+  const found = (density: number, seed: number) => {
+    const cloud = scan(shape, { density, deg: seed * 31, seed, noise: 0.035, blur: 0.06, beam: 0.2 });
+    return findRoofs(cloud, { within: 12, most: 1 })[0]!.roof;
+  };
+  it("keeps every number close on a front-gabled ranch house", () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const r = found(8, seed);
+      expect(Math.abs(r.areaSqFt / shape.truth.area - 1)).toBeLessThan(0.015);
+      for (const k of ["ridge", "valley", "eave", "rake"] as const) {
+        expect(Math.abs(r.lengthsFt[k] / shape.truth[k] - 1), `${k} seed ${seed}`).toBeLessThan(0.08);
+      }
+    }
+  });
+  it("doesn't come out small on average, even from a thin scan", () => {
+    const off = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => found(3.5, seed).areaSqFt / shape.truth.area - 1);
+    expect(Math.abs(off.reduce((s, v) => s + v, 0) / off.length)).toBeLessThan(0.01);
+  });
+  it("finds how far a photo is off from its sunny and shaded sides, and says nothing when it can't tell", () => {
+    const r = found(8, 1);
+    const [size, radius] = [300, 45];
+    const draw = (dx: number, dy: number, sun: boolean) => {
+      const data = new Uint8Array(size * size);
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          const x = ((col + 0.5) / size) * 2 * radius - radius - dx;
+          const y = radius - ((row + 0.5) / size) * 2 * radius - dy;
+          const f = r.facets.find((g) => inside(g.outline, x, y));
+          const lit = f && sun ? 130 - 120 * f.plane.a + 160 * f.plane.b : 90;
+          data[row * size + col] = lit + ((row * 31 + col * 17) % 23);
+        }
+      }
+      return { data, size, radius };
+    };
+    const shift = alignPhoto(r, draw(2.1, -1.4, true))!;
+    expect(shift.x).toBeCloseTo(2.1, 0);
+    expect(shift.y).toBeCloseTo(-1.4, 0);
+    expect(alignPhoto(r, draw(0, 0, false))).toBeNull();
+  });
+});
+
+const inside = (p: readonly [number, number][], x: number, y: number) =>
+  p.reduce((odd, [xi, yi], i) => {
+    const [xj, yj] = p[(i + 1) % p.length]!;
+    return yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi ? !odd : odd;
+  }, false);
 
 describe("when the data is poor", () => {
   it("warns about thin points", () => {
