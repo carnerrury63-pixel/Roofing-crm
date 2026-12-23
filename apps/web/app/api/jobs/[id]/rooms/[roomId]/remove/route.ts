@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { removeRoomScan } from "@reroof/db";
-import { currentWorkingUser, friendlyError, inDivision, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, friendlyError, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id, roomId } = await params;
   if (!UUID.test(id) || !UUID.test(roomId)) return new NextResponse("Not found", { status: 404 });

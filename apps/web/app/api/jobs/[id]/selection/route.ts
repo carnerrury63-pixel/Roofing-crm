@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { COLOR_ROLES, getApprovalRules, saveSelection, type ColorRole } from "@reroof/db";
 import { loadSnapshot, mayOpenJob, todayIn } from "@/lib/jobs";
 import { advanceTo, catchUpStage, moveJob } from "@/lib/move";
-import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "jobs.edit")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
   const form = await request.formData();

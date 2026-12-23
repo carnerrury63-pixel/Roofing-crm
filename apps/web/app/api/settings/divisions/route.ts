@@ -10,7 +10,7 @@ import {
   setCrossDivisionSearch,
 } from "@reroof/db";
 import { UUID } from "@/lib/jobs";
-import { currentWorkingUser, db, friendlyError, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, db, friendlyError, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (user.role !== "owner") return new NextResponse("Forbidden", { status: 403 });
   const f = await request.formData();
   const action = String(f.get("action") ?? "");

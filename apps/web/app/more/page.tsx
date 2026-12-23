@@ -1,7 +1,7 @@
 import { divisionEnabled } from "@reroof/db";
 import { can, ROLE_LABELS } from "@reroof/auth";
 import { Shell } from "@/components/shell";
-import { THEME_CHOICE } from "@/lib/product";
+import { SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
 import { requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -105,6 +105,11 @@ export default async function MorePage() {
         {can(user.role, "settings.manage") && (
           <li>
             <a href="/settings/carriers">Insurance carriers</a>
+          </li>
+        )}
+        {can(user.role, "settings.manage") && !SINGLE_COMPANY_SITE && (
+          <li>
+            <a href="/settings/billing">Billing</a>
           </li>
         )}
         {can(user.role, "settings.manage") && user.division === "restoration" && (

@@ -28,6 +28,8 @@ export type Plan = {
   customPrice: boolean;
   active: boolean;
   sort: number;
+  /** Stripe price this plan is sold at online; null = not sold online yet. */
+  stripePriceMonthly: string | null;
 };
 
 export type Promotion = {
@@ -90,6 +92,7 @@ type PlanRow = {
   custom_price: boolean;
   active: boolean;
   sort: number;
+  stripe_price_monthly: string | null;
 };
 const toPlan = (r: PlanRow): Plan => ({
   key: r.key,
@@ -101,6 +104,7 @@ const toPlan = (r: PlanRow): Plan => ({
   customPrice: r.custom_price,
   active: r.active,
   sort: r.sort,
+  stripePriceMonthly: r.stripe_price_monthly,
 });
 
 export async function listPlans(db: Database): Promise<Plan[]> {
@@ -131,9 +135,12 @@ export async function savePlan(
     support: string;
     customPrice: boolean;
     active: boolean;
+    stripePriceMonthly?: string | null;
   },
   actorUserId: string,
 ): Promise<string | null> {
+  const price = input.stripePriceMonthly?.trim() || null;
+  if (price !== null && !/^price_[A-Za-z0-9]{6,80}$/.test(price)) return "Stripe price ids start with price_.";
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(input.key)) return "Plan key: lowercase letters and numbers only.";
   const name = input.name.trim().slice(0, 60);
   if (!name) return "Give the plan a name.";
@@ -155,10 +162,10 @@ export async function savePlan(
     if (over.length)
       return `${over.map((o) => `${o.company_name} (${o.used})`).join(", ")} already use more than ${input.userLimit} users. Give them their own user number first.`;
     await tx.query(
-      `INSERT INTO platform_plans (key, name, monthly_cents, annual_cents, user_limit, support, custom_price, active, sort)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT COALESCE(max(sort), 0) + 1 FROM platform_plans))
+      `INSERT INTO platform_plans (key, name, monthly_cents, annual_cents, user_limit, support, custom_price, active, sort, stripe_price_monthly)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT COALESCE(max(sort), 0) + 1 FROM platform_plans), $9)
        ON CONFLICT (key) DO UPDATE SET name = $2, monthly_cents = $3, annual_cents = $4, user_limit = $5, support = $6,
-         custom_price = $7, active = $8, updated_at = now()`,
+         custom_price = $7, active = $8, stripe_price_monthly = $9, updated_at = now()`,
       [
         input.key,
         name,
@@ -168,6 +175,7 @@ export async function savePlan(
         input.support.trim().slice(0, 300),
         input.customPrice,
         input.active,
+        price,
       ],
     );
     await tx.query(

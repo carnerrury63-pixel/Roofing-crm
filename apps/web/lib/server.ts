@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import "server-only";
 import { SINGLE_COMPANY_SITE } from "@/lib/product";
 import { cookies, headers } from "next/headers";
@@ -36,6 +37,24 @@ function isWorking(user: SessionUser | null): user is WorkingUser {
 export async function currentWorkingUser(): Promise<WorkingUser | null> {
   const user = await currentUser();
   return isWorking(user) && user.role !== "crew" ? user : null;
+}
+
+/** Shown when an unpaid or cancelled company tries to change something. */
+export const READ_ONLY_MESSAGE =
+  "Your account is read-only until billing is sorted out. You can still look at and export everything. The owner can fix it in Billing.";
+
+/**
+ * For office API routes that change things: refuses while the company is read-only (unpaid past the grace
+ * period, or cancelled). Forms go to the Billing page; scripts get an error message.
+ */
+export function readOnlyBlock(request: Request, user: { readOnly: boolean }): NextResponse | null {
+  if (!user.readOnly) return null;
+  const accept = request.headers.get("accept") ?? "";
+  const type = request.headers.get("content-type") ?? "";
+  if (accept.includes("application/json") || type.includes("application/json")) {
+    return NextResponse.json({ error: READ_ONLY_MESSAGE }, { status: 402 });
+  }
+  return NextResponse.redirect(new URL("/settings/billing?locked=1", request.url), 303);
 }
 
 /** For crew API routes: a signed-in crew member inside their crew's division. */

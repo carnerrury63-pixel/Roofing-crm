@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { can } from "@reroof/auth";
 import { addJobPhoto, isPhotoTag, PHOTO_MAX_BYTES } from "@reroof/db";
 import { mayOpenJob, UUID } from "@/lib/jobs";
-import { currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.json({ error: "signin" }, { status: 401 });
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "photos.add")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const { id } = await params;
   if (!UUID.test(id)) return NextResponse.json({ error: "missing" }, { status: 404 });

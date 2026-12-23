@@ -308,6 +308,33 @@ export type {
   Subscription,
   SubscriptionStatus,
 } from "./subscriptions.js";
+export {
+  acceptTerms,
+  applyStripeEvent,
+  billingEvents,
+  billingOverview,
+  changePlan,
+  currentTerms,
+  isReadOnly,
+  lastAcceptance,
+  listAcceptances,
+  openBillingPortal,
+  publishTerms,
+  READ_ONLY_STATUSES,
+  runBillingHousekeeping,
+  setCancellation,
+  startCheckout,
+} from "./billing.js";
+export type { BillingOverview, HousekeepingResult, SellablePlan, Terms, TermsAcceptance } from "./billing.js";
+export {
+  billingConfig,
+  formEncode,
+  signStripePayload,
+  stripeClient,
+  StripeError,
+  verifyStripeWebhook,
+} from "./stripe.js";
+export type { BillingConfig, Stripe, StripeFetch, StripeSubscription } from "./stripe.js";
 export { suggestJobs } from "./pipeline.js";
 export type { JobSuggestion } from "./pipeline.js";
 export {

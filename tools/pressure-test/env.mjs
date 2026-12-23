@@ -17,7 +17,8 @@ if (fresh) await pg.initialise();
 await pg.start();
 const OWNER_URL = `postgres://owner:pw2@localhost:${PORT_PG}/app`;
 const web = new URL('../../apps/web', import.meta.url).pathname;
-const env = { ...process.env, DATABASE_URL: OWNER_URL, APP_URL: `http://localhost:${PORT_WEB}`, NODE_ENV: 'production' };
+// Billing in test mode with made-up keys: Stripe itself is never reached (no internet); its messages are signed by billing-sim.mjs.
+const env = { ...process.env, DATABASE_URL: OWNER_URL, APP_URL: `http://localhost:${PORT_WEB}`, NODE_ENV: 'production', STRIPE_SECRET_KEY: 'sk_test_sim_only', STRIPE_WEBHOOK_SECRET: 'whsec_sim_only', CRON_SECRET: 'sim-cron-secret' };
 let adminLink = null;
 if (fresh) {
   const c = pg.getPgClient(); await c.connect();

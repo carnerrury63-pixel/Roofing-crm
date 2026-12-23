@@ -18,7 +18,7 @@ import {
   type CompanyFields,
 } from "@reroof/db";
 import { UUID } from "@/lib/jobs";
-import { appUrl, currentWorkingUser, db, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, db, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +34,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   const { step } = await params;
   const needed = step === "team" || step === "team-update" ? "users.manage" : "settings.manage";
   if (!can(user.role, needed)) return new NextResponse("Forbidden", { status: 403 });

@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { buildQuote } from "@reroof/db";
 import { mayOpenJob, todayIn } from "@/lib/jobs";
 import { advanceTo } from "@/lib/move";
-import { appUrl, currentWorkingUser, inDivision, sameOrigin } from "@/lib/server";
+import { appUrl, currentWorkingUser, inDivision, readOnlyBlock, sameOrigin } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!sameOrigin(request)) return new NextResponse("Forbidden", { status: 403 });
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/", request.url), 303);
+  const locked = readOnlyBlock(request, user);
+  if (locked) return locked;
   if (!can(user.role, "quotes.create")) return new NextResponse("Forbidden", { status: 403 });
   const { id } = await params;
   const result = await inDivision(user, async (tx) => {

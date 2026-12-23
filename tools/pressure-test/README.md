@@ -14,8 +14,9 @@ and the app built (`npm run build`).
    Any failure resets the count; `state/checkpoint.json` lets it resume.
 4. `node attack.mjs` — sign-in, roles, company walls on every route, forged requests, injection, headers.
 5. `node roles.mjs` — each of the six roles opens every page and tries restricted actions; checks against the permission list. Also disabled and invited people.
-6. `node perf.mjs --companies 1000` and `node heavy.mjs --jobs 3000` — speed with many companies, and with
+6. `node billing-sim.mjs` — billing end to end: agreement, signed Stripe messages, late payment, daily job, read-only, paying restores access.
+7. `node perf.mjs --companies 1000` and `node heavy.mjs --jobs 3000` — speed with many companies, and with
    one very busy company.
-7. `node screens.mjs` — main screens at phone, tablet and desktop sizes.
+8. `node screens.mjs` — main screens at phone, tablet and desktop sizes.
 
 To clean up, stop `env.mjs` and delete `/tmp/simpg` and `state/`.
