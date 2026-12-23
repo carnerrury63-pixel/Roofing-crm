@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { LiveCamera } from "@/components/live-camera";
 import { SuggestBox, type Suggestion } from "@/components/suggest-box";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 
@@ -49,6 +50,19 @@ export function FieldCamUpload({ jobId, defaultTag }: { jobId: string; defaultTa
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   const [tag, setTag] = useState<string>(defaultTag);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  // The in-app camera couldn't open (no permission or an older phone): use the phone's own camera instead.
+  const fallBack = useCallback(() => {
+    setCameraOpen(false);
+    camera.current?.click();
+  }, []);
+  const sendOne = useCallback(
+    async (full: Blob, thumb: Blob | null, t: string) => {
+      const r = await send(jobId, t, full, thumb);
+      return r === "ok" ? ("ok" as const) : r === "failed" ? ("retry" as const) : ("stop" as const);
+    },
+    [jobId],
+  );
   const [status, setStatus] = useState<{ kind: "busy" | "ok" | "error"; text: string } | null>(null);
   const busy = status?.kind === "busy";
 
@@ -95,9 +109,9 @@ export function FieldCamUpload({ jobId, defaultTag }: { jobId: string; defaultTa
           type="button"
           className="btn btn-primary fc-upload-btn"
           disabled={busy}
-          onClick={() => camera.current?.click()}
+          onClick={() => setCameraOpen(true)}
         >
-          Take photo
+          Take photos
         </button>
         <button
           type="button"
@@ -133,6 +147,22 @@ export function FieldCamUpload({ jobId, defaultTag }: { jobId: string; defaultTa
         <p className={`notice ${status.kind === "error" ? "notice-error" : "notice-ok"}`} role="status">
           {status.text}
         </p>
+      )}
+      {cameraOpen && (
+        <LiveCamera
+          title="FieldCam"
+          tags={Object.entries(TAGS).map(([value, label]) => ({ value, label }))}
+          initialTag={tag}
+          upload={sendOne}
+          onUnavailable={fallBack}
+          onClose={(n) => {
+            setCameraOpen(false);
+            if (n > 0) {
+              setStatus({ kind: "ok", text: n === 1 ? "Photo saved." : `${n} photos saved.` });
+              router.refresh();
+            }
+          }}
+        />
       )}
     </div>
   );

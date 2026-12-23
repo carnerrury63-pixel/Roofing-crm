@@ -156,6 +156,7 @@ export default async function CrewJobPage({ params, searchParams }: Props) {
               failed: t(locale, "photos.failed"),
             }}
             steps={job.checklist.map((s) => ({ value: s.id, label: stepLabel(locale, s) }))}
+            locale={locale}
           />
         )}
         {job.photos.length === 0 ? (
