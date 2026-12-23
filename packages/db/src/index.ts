@@ -499,3 +499,18 @@ export type {
   WorkDay,
   WorkTrade,
 } from "./restoration.js";
+export {
+  cleanMarkup,
+  clearMarkup,
+  createReportLink,
+  listReportLinks,
+  MARKUP_COLORS,
+  MARKUP_KINDS,
+  openReportLink,
+  photoMarkup,
+  REPORT_LINK_DAYS,
+  reportPhotos,
+  revokeReportLink,
+  saveMarkup,
+} from "./photo-reports.js";
+export type { Markup, MarkupKind, MarkupShape, ReportLink, ReportPhoto } from "./photo-reports.js";

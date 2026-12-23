@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import { dashboardSummary, type JobLine } from "@reroof/db";
-import { STAGE_LABELS, type Stage } from "@reroof/workflow";
+import { STAGE_LABELS, stageLabelsFor, type Stage } from "@reroof/workflow";
 import { Shell } from "@/components/shell";
 import { todayIn, UUID } from "@/lib/jobs";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
@@ -31,6 +31,7 @@ const dayName = (iso: string) =>
 /** The owner's view of the business; a salesperson sees the same page with only their own jobs. */
 export default async function DashboardPage({ searchParams }: Props) {
   const user = await requireUser();
+  const STAGE_LABELS = stageLabelsFor(user.division);
   const company = can(user.role, "books.view");
   if (!company && user.role !== "sales") redirect("/");
   const query = await searchParams;

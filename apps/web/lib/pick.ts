@@ -1,5 +1,5 @@
 import "server-only";
-import { isDivision, type TenantTx } from "@reroof/db";
+import { isDivision, openReportLink, type TenantTx } from "@reroof/db";
 import { db } from "./server";
 
 const TOKEN = /^[A-Za-z0-9_-]{40,60}$/;
@@ -55,4 +55,26 @@ export async function withCertificate<T>(
   );
   if (owner === null || !isDivision(owner.division)) return null;
   return db().withTenant(owner.tenant_id, (tx) => fn(tx, owner.tenant_id), { division: owner.division });
+}
+
+/** A shared photo report link: which company, division and job it opens, if it's still live. */
+export async function withReportLink<T>(
+  token: string,
+  fn: (tx: TenantTx, link: { jobId: string; photoIds: string[]; title: string; tenantId: string }) => Promise<T>,
+  opts: { count?: boolean } = {},
+): Promise<T | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const link = await db().platform(async (tx) => {
+    if (opts.count) return openReportLink(tx, token);
+    const r = await tx.one<{ tenant_id: string; division: string; job_id: string; photo_ids: string[]; title: string }>(
+      `SELECT tenant_id, division, job_id, photo_ids, title FROM photo_report_links
+        WHERE token_sha256 = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND revoked_at IS NULL AND expires_at > now()`,
+      [token],
+    );
+    return r
+      ? { tenantId: r.tenant_id, division: r.division, jobId: r.job_id, photoIds: r.photo_ids, title: r.title }
+      : null;
+  });
+  if (link === null || !isDivision(link.division)) return null;
+  return db().withTenant(link.tenantId, (tx) => fn(tx, link), { division: link.division });
 }
