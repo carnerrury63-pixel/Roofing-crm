@@ -33,7 +33,7 @@ async function phone(email, size = { width: 390, height: 844, isMobile: true, ha
   await ctx.overridePermissions(BASE, ['geolocation']);
   const page = await ctx.newPage(); await page.setViewport(size);
   await page.setGeolocation({ latitude: CENTER.lat, longitude: CENTER.lon, accuracy: 8 });
-  page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|502/.test(m.text())) page.errors.push(m.text()); });
+  page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|502|basemap\.nationalmap\.gov|ERR_FAILED|ERR_TUNNEL/.test(m.text())) page.errors.push(m.text()); });
   await page.goto(BASE + '/login'); await page.type('input[name=email]', email); await page.type('input[name=password]', PW);
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
   if (!firstTime) await page.evaluate((k, v) => localStorage.setItem(k, v), `canvass:view:${co.tenantId}`, JSON.stringify({ ...CENTER, zoom: 18 }));

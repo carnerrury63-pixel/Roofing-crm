@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { MAP_LAYERS, mapSquare, realTile, SHARP_FROM, type MapLayer } from "@reroof/roof";
-import { mapFetch } from "@/lib/canvass";
-import { canvassOpenTo } from "@/lib/product";
-import { currentWorkingUser } from "@/lib/server";
+import { mapFetch, mayUseMap } from "@/lib/canvass";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,8 +9,7 @@ type Params = { layer: string; z: string; x: string; y: string };
 
 /** One square of the government aerial photo or street map. Public pictures, so the hosting network keeps copies. */
 export async function GET(_request: Request, { params }: { params: Promise<Params> }) {
-  const user = await currentWorkingUser();
-  if (user === null || !canvassOpenTo(user)) return new NextResponse("Not found", { status: 404 });
+  if (!(await mayUseMap())) return new NextResponse("Not found", { status: 404 });
   const { layer, z, x, y } = await params;
   const tile = { z: Number(z), x: Number(x), y: Number(y) };
   if (

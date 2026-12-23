@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GeoJSONSource, Map as MapView, MapMouseEvent } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapView, MapMouseEvent, RasterTileSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { CanvassSession, DoorVisit, KnownJob, MapDoor, Territory } from "@reroof/db";
 import {
@@ -26,6 +26,9 @@ type Panel =
   | { step: "confirm_dnk" }
   | { step: "clear_dnk" };
 type Filter = "all" | "untouched" | "not_home" | "follow_up" | "interested";
+
+// Start on the map itself right away, while the rest of the page wakes up.
+if (typeof window !== "undefined") void import("maplibre-gl").catch(() => undefined);
 
 const HOMES_ZOOM = 16;
 /** Closer than this, every listed home shows; farther out, only doors that were visited. */
@@ -80,6 +83,30 @@ async function call<T>(url: string, body: unknown): Promise<T> {
 }
 const say = (e: unknown) => (e instanceof Error ? e.message : "That didn't work. Try again.");
 
+/** Ready-made squares, read by the phone itself. Quicker than going through our server, and costs us nothing. */
+const STRAIGHT = {
+  photo: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+  street: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
+};
+let throughUs = false;
+const VIA_US = "canvass:squares-via-us";
+/** Whether reading them directly failed on this phone in the last day. */
+function viaUs(): boolean {
+  try {
+    return throughUs || Date.now() - Number(localStorage.getItem(VIA_US) ?? 0) < 86_400_000;
+  } catch {
+    return throughUs;
+  }
+}
+function goViaUs() {
+  throughUs = true;
+  try {
+    localStorage.setItem(VIA_US, String(Date.now()));
+  } catch {
+    // Remembered until the page closes.
+  }
+}
+
 /** Where this phone's map was last time. */
 function lastView(tenantId: string): { lon: number; lat: number; zoom: number } | null {
   try {
@@ -122,6 +149,7 @@ export function CanvassMap({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapView | null>(null);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [ready, setReady] = useState(false);
   const [mapFailed, setMapFailed] = useState<string | null>(null);
   const [picturesDown, setPicturesDown] = useState(false);
@@ -243,7 +271,7 @@ export function CanvassMap({
       try {
         const gl = await import("maplibre-gl");
         if (!live || !box.current) return;
-        gl.setWorkerUrl("/map-worker.js");
+        gl.setWorkerUrl(`/map-worker.js?v=${gl.getVersion()}`);
         const last = lastView(me.tenantId);
         const view = go
           ? { ...go, zoom: 18 }
@@ -254,9 +282,10 @@ export function CanvassMap({
               : { lon: -96, lat: 38, zoom: 3.4 };
         // Nowhere to go back to: find the person. If they say no, they can search.
         if (!go && !last && !start) setLocate(true);
+        const ours = (l: Layer | "photo") => `${location.origin}/api/canvass/map/${l}/{z}/{x}/{y}`;
         const squares = (l: Layer | "photo", size: number, deepest: number, from = 0) => ({
           type: "raster" as const,
-          tiles: [`${location.origin}/api/canvass/map/${l}/{z}/{x}/{y}`],
+          tiles: [l !== "satellite" && !viaUs() ? STRAIGHT[l] : ours(l)],
           tileSize: size,
           minzoom: from,
           maxzoom: deepest,
@@ -273,13 +302,13 @@ export function CanvassMap({
             version: 8,
             sources: {
               photo: squares("photo", 256, 16),
-              satellite: squares("satellite", 512, 17, 14),
+              satellite: squares("satellite", 512, 17, 16),
               street: squares("street", 256, 16),
             },
             layers: [
               { id: "back", type: "background", paint: { "background-color": "#1f2d45" } },
               { id: "photo", type: "raster", source: "photo" },
-              { id: "satellite", type: "raster", source: "satellite", minzoom: 14 },
+              { id: "satellite", type: "raster", source: "satellite", minzoom: 16 },
               { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
             ],
           },
@@ -292,7 +321,8 @@ export function CanvassMap({
           const image = drawPin(id);
           if (image) m.addImage(id, image, { pixelRatio: 2 });
         });
-        m.on("load", () => {
+        // As soon as the map can hold layers. "load" would wait for every picture first, and house numbers matter more.
+        m.once("style.load", () => {
           m.addSource("areas", { type: "geojson", data: EMPTY });
           m.addSource("draft", { type: "geojson", data: EMPTY });
           m.addSource("picked", { type: "geojson", data: EMPTY });
@@ -388,8 +418,21 @@ export function CanvassMap({
         m.on("error", (e) => {
           const from = (e as { sourceId?: string }).sourceId;
           if (from !== "photo" && from !== "street") return;
+          if (!viaUs()) {
+            // This phone or network can't read the squares directly: get them through our server from now on.
+            goViaUs();
+            for (const l of ["photo", "street"] as const) (m.getSource(l) as RasterTileSource).setTiles([ours(l)]);
+            return;
+          }
           missed[from] += 1;
-          if (missed[from] === 4) setPicturesDown(true);
+          if (missed[from] === 2) setPicturesDown(true);
+        });
+        // One that arrives means they're back.
+        m.on("sourcedata", (e) => {
+          const from = e.sourceId;
+          if ((from !== "photo" && from !== "street") || !e.tile || e.tile.state !== "loaded") return;
+          missed[from] = 0;
+          setPicturesDown(false);
         });
         m.on("click", (e) => onTap.current(e));
         m.on("moveend", () => {
@@ -402,8 +445,11 @@ export function CanvassMap({
           } catch {
             // Only a convenience.
           }
-          void loadDoors();
-          void loadHomes();
+          clearTimeout(settle.current);
+          settle.current = setTimeout(() => {
+            void loadDoors();
+            void loadHomes();
+          }, 200);
           redraw();
         });
       } catch (e) {
@@ -412,6 +458,7 @@ export function CanvassMap({
     })();
     return () => {
       live = false;
+      clearTimeout(settle.current);
       made?.remove();
       map.current = null;
     };

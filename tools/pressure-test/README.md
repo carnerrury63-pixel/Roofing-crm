@@ -21,5 +21,6 @@ and the app built (`npm run build`).
 
 9. `node canvass-sim.mjs` — PrimeCanvas in a phone-size browser, with a made-up neighborhood (`map-standin.mjs`).
    Start step 1 with `CANVASS_MAP_STANDIN=http://127.0.0.1:3198`.
+   `node canvass-speed.mjs` (add `DIRECT=1`) times the map on a slow phone.
 
 To clean up, stop `env.mjs` and delete `/tmp/simpg` and `state/`.

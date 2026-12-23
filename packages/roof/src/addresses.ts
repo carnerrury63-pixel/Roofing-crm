@@ -119,7 +119,7 @@ export function addressesBetween(fetcher: Fetch, w: number, s: number, e: number
  */
 export const MAP_LAYERS = { photo: 16, satellite: 17, street: 16 } as const;
 /** Farther out than this, "satellite" isn't asked for. */
-export const SHARP_FROM = 14;
+export const SHARP_FROM = 16;
 export type MapLayer = keyof typeof MAP_LAYERS;
 
 /** One square of the government aerial photo or street map. */

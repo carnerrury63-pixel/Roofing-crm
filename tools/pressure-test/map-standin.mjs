@@ -23,11 +23,13 @@ async function picture(url) {
   tiles.set(url, jpg);
   return jpg;
 }
-export const state = { listDown: false, sharpDown: false, allDown: false };
+export const state = { listDown: false, sharpDown: false, allDown: false, slow: false };
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x').searchParams.get('u') ?? '';
   const q = url ? new URL(url) : null;
   const json = (v) => res.setHeader('Content-Type', 'application/json').end(JSON.stringify(v));
+  // About how long the real services take: ready-made squares are quick, cut-to-order photos and address lists aren't.
+  if (state.slow) await new Promise((r) => setTimeout(r, url.includes('exportImage') ? 1500 : url.includes('Address_Points') ? 700 : 120));
   if (state.allDown || (state.sharpDown && url.includes('exportImage'))) { res.statusCode = 500; return res.end(); }
   if (url.includes('USGSImageryOnly')) return res.setHeader('Content-Type', 'image/jpeg').end(await sharp({ create: { width: 256, height: 256, channels: 3, background: '#4f6f8f' } }).jpeg().toBuffer());
   if (url.includes('exportImage')) return res.setHeader('Content-Type', 'image/jpeg').end(await picture(url));

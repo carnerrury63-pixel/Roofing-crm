@@ -4,7 +4,9 @@ import { can, type SessionUser } from "@reroof/auth";
 import type { Fetch } from "@reroof/roof";
 import { redirect } from "next/navigation";
 import { canvassOpenTo } from "@/lib/product";
-import { requireUser, type WorkingUser } from "@/lib/server";
+import { currentWorkingUser, requireUser, SESSION_COOKIE, type WorkingUser } from "@/lib/server";
+import { createHash } from "node:crypto";
+import { cookies } from "next/headers";
 
 /** For canvassing screens: signed in, allowed to knock, and the company has it turned on. */
 export async function requireCanvasser(): Promise<WorkingUser> {
@@ -37,3 +39,22 @@ export const mapFetch: Fetch = (url, init) => {
     ? fetch(`${stand}/?u=${encodeURIComponent(url)}`, init)
     : fetch(url, init);
 };
+
+const trusted = new Map<string, number>();
+const TRUST_MS = 5 * 60_000;
+
+/**
+ * Only for public map pictures and the public address list, which a screen asks for many times at once: a good
+ * sign-in is remembered for five minutes, so each square skips the database. Never for a company's own records.
+ */
+export async function mayUseMap(): Promise<boolean> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return false;
+  const key = createHash("sha256").update(token).digest("hex");
+  if ((trusted.get(key) ?? 0) > Date.now()) return true;
+  const user = await currentWorkingUser();
+  if (user === null || !canvassOpenTo(user)) return false;
+  if (trusted.size > 2000) trusted.clear();
+  trusted.set(key, Date.now() + TRUST_MS);
+  return true;
+}

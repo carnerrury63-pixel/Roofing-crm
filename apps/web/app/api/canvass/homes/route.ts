@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import { addressesIn, HOMES_ZOOM, realTile, RoofDataError, tileEdges } from "@reroof/roof";
-import { badRequest, mapFetch, notFound } from "@/lib/canvass";
-import { canvassOpenTo } from "@/lib/product";
-import { currentWorkingUser } from "@/lib/server";
+import { badRequest, mapFetch, mayUseMap, notFound } from "@/lib/canvass";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /** Listed homes in one map square, from the state's public 911 address list. Addresses only, never who lives there. */
 export async function GET(request: Request) {
-  const user = await currentWorkingUser();
-  if (user === null || !canvassOpenTo(user)) return notFound();
+  if (!(await mayUseMap())) return notFound();
   const q = new URL(request.url).searchParams;
   const tile = { z: HOMES_ZOOM, x: Number(q.get("x") ?? NaN), y: Number(q.get("y") ?? NaN) };
   if (!realTile(tile, HOMES_ZOOM)) return badRequest("Bad request");

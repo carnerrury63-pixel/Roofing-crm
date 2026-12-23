@@ -41,6 +41,17 @@ const config: NextConfig = {
     return [
       // Kept files set their own, stricter policy (and none on PDFs, whose viewer needs to be left alone).
       { source: "/((?!api/files/).*)", headers: securityHeaders },
+      // The PrimeCanvas map page also reads USGS map squares directly.
+      {
+        source: "/canvass",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy"
+            ? { ...h, value: `${h.value}; connect-src 'self' https://basemap.nationalmap.gov` }
+            : h,
+        ),
+      },
+      // Asked for by version, so a phone can keep it.
+      { source: "/map-worker.js", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/api/files/:path*", headers: securityHeaders.filter((h) => h.key !== "Content-Security-Policy") },
     ];
   },

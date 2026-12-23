@@ -7,7 +7,7 @@ import { DOOR_STATUS, type DoorStatus } from "@reroof/workflow";
 export function drawPin(name: string): ImageData | null {
   const [kind, a = "", b = ""] = name.split(":");
   const canvas = document.createElement("canvas");
-  const c = canvas.getContext("2d");
+  const c = canvas.getContext("2d", { willReadFrequently: true });
   if (!c) return null;
   const font = (size: number) => `700 ${size}px Inter, system-ui, sans-serif`;
   const label = (kind === "pin" ? b : name.slice(name.indexOf(":") + 1)).slice(0, 40);
