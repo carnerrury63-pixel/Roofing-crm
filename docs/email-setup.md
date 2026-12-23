@@ -1,0 +1,58 @@
+# Email from Gmail or Outlook: one-time setup
+
+Each company clicks **Settings → Email → Connect Gmail** (or Outlook), signs in, and taps Allow. After that,
+quotes, agreements and every approved Outbox email go out from that company's own address. It's free. The CRM
+asks for **send-only** permission: it can't read anyone's email.
+
+Before anyone can connect, RooferPrime needs its own free "app keys" from Google and Microsoft. This is done
+once, by the RooferPrime owner, not by each customer.
+
+## 1. The locking key (2 minutes)
+
+The CRM stores each company's Gmail/Outlook permission locked. The key to unlock it lives only in Vercel.
+
+1. Make 32 random bytes: on a Mac, open Terminal and run `openssl rand -base64 32`. Copy what it prints.
+2. In Vercel, open the project, then **Settings → Environment Variables**, and add `MAIL_TOKEN_KEY` with that value.
+3. Never change it later, or every company will have to connect again.
+
+Do this on **both** projects (roofing-crm and generations-crm), each with its own value.
+
+## 2. Google (Gmail) — free
+
+1. Go to console.cloud.google.com and create a project named RooferPrime.
+2. **APIs & Services → Library**: turn on the **Gmail API**.
+3. **APIs & Services → OAuth consent screen**: choose External; app name RooferPrime; your support email.
+   Add the scope `https://www.googleapis.com/auth/gmail.send` (plus openid, email, profile).
+4. **Credentials → Create credentials → OAuth client ID → Web application.** Add these redirect URLs:
+   - `https://roofing-crm-sigma.vercel.app/api/mail/callback/google`
+   - `https://generations-crm.vercel.app/api/mail/callback/google`
+5. Copy the Client ID and Client secret into Vercel as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+6. Until Google reviews the app, people see a "Google hasn't verified this app" screen (tap Advanced, then
+   continue), and up to 100 people can connect. Submit for verification on the consent screen page; Google's
+   review for send-only usually takes a few business days. It's free.
+
+## 3. Microsoft (Outlook / Microsoft 365) — free
+
+1. Go to entra.microsoft.com → **App registrations → New registration**. Name RooferPrime. Who can use it:
+   "Accounts in any organizational directory and personal Microsoft accounts".
+2. Redirect URI (Web):
+   - `https://roofing-crm-sigma.vercel.app/api/mail/callback/microsoft`
+   - `https://generations-crm.vercel.app/api/mail/callback/microsoft`
+3. **API permissions → Add → Microsoft Graph → Delegated**: `Mail.Send`, `User.Read`, `offline_access`.
+4. **Certificates & secrets → New client secret.** Copy the value.
+5. In Vercel add `MICROSOFT_CLIENT_ID` (the Application ID) and `MICROSOFT_CLIENT_SECRET`.
+
+## 4. Redeploy
+
+After adding the variables, redeploy each project. Then Settings → Email shows working Connect buttons.
+
+## How sending works
+
+- Email waits in the Outbox until approved (or the company's send rule says it goes by itself).
+- Approving sends it right away. A regular run every 10 minutes sends anything else that's approved.
+- Only email approved **after** the mailbox was connected goes by itself, so connecting never sends an old
+  backlog. Older messages go when someone presses **Send now**.
+- Failed sends retry up to 3 times, then stop with the reason shown. A turned-down address stops at once.
+- If the owner removes the permission in their Google or Microsoft account, Settings → Email says so.
+
+Tests run against a stand-in for Google and Microsoft (`tools/pressure-test/mail-sim.mjs`); nothing real is sent.

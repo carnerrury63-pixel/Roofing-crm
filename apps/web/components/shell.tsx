@@ -5,6 +5,7 @@ import { BrandMark, brandStyle } from "@/lib/brand";
 import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
 
 type Section =
+  | "email"
   | "files"
   | "home"
   | "appointments"
@@ -238,6 +239,11 @@ export function Shell({
         {canPrice && (
           <a href="/onboarding" aria-current={section === "setup" ? "page" : undefined}>
             Company setup
+          </a>
+        )}
+        {canPrice && (
+          <a href="/settings/email" aria-current={section === "email" ? "page" : undefined}>
+            Email
           </a>
         )}
         {canPrice && (

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { getSendRules, listOutbox, outboxSummary } from "@reroof/db";
+import { getSendRules, listOutbox, outboxSummary, currentMailbox } from "@reroof/db";
 import { OutboxList } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 type Props = { searchParams: Promise<Record<string, string | undefined>> };
 
 const DONE: Record<string, string> = {
-  approve: "Approved. It goes out as soon as sending is connected.",
+  approve: "Approved.",
+  sent: "Sent.",
   cancel: "Cancelled. It won't be sent.",
   unchanged: "That message already changed. Here's where it is now.",
   rules: "Saved. New messages follow these settings.",
@@ -40,11 +41,12 @@ export default async function OutboxPage({ searchParams }: Props) {
   if (!can(user.role, "outbox.approve")) redirect("/");
   const query = await searchParams;
   const filter = FILTERS.find((f) => f.key === query.show) ?? FILTERS[0];
-  const [branding, shown, rules, summary] = await Promise.all([
+  const [branding, shown, rules, summary, mailbox] = await Promise.all([
     tenantBranding(user.tenantId),
     inDivision(user, (tx) => listOutbox(tx, { statuses: filter.statuses })),
     inDivision(user, (tx) => getSendRules(tx)),
     inDivision(user, (tx) => outboxSummary(tx)),
+    inDivision(user, (tx) => currentMailbox(tx)),
   ]);
   const canSet = can(user.role, "settings.manage");
   const count: Record<string, number> = {
@@ -59,10 +61,27 @@ export default async function OutboxPage({ searchParams }: Props) {
   return (
     <Shell user={user} branding={branding} section="outbox" title="Outbox">
       {query.m && DONE[query.m] && <p className="notice notice-ok">{DONE[query.m]}</p>}
-      <p className="notice notice-warn">
-        Nothing is being sent yet. Email and texting aren&apos;t connected, so every message waits here. Connecting them
-        has a monthly cost, and I&apos;ll ask before turning them on.
-      </p>
+      {query.m === "unsent" && (
+        <p className="notice notice-error" role="alert">
+          Not sent. {query.why ?? "Try again in a minute."}
+        </p>
+      )}
+      {mailbox ? (
+        <p className="notice notice-ok">
+          Email goes out from <strong>{mailbox.email}</strong> once it&apos;s approved. Texting isn&apos;t connected
+          yet, so texts wait here.
+        </p>
+      ) : (
+        <p className="notice notice-warn">
+          Email isn&apos;t connected, so every message waits here.{" "}
+          {canSet ? (
+            <a href="/settings/email">Connect Gmail or Outlook</a>
+          ) : (
+            "Ask the owner to connect Gmail or Outlook"
+          )}{" "}
+          to send email for free from your own address. Texting isn&apos;t connected yet.
+        </p>
+      )}
       {query.m === "recheck" && (
         <p className="notice notice-ok">
           {query.n && query.n !== "0"
@@ -143,7 +162,13 @@ export default async function OutboxPage({ searchParams }: Props) {
           {shown.length === 0 ? (
             <p className="muted">Nothing here.</p>
           ) : (
-            <OutboxList items={shown} canDecide back={`/outbox?show=${filter.key}`} showJob />
+            <OutboxList
+              items={shown}
+              canDecide
+              back={`/outbox?show=${filter.key}`}
+              showJob
+              canSendEmail={mailbox !== null}
+            />
           )}
           {shown.length >= 200 && <p className="small muted">Showing the newest 200.</p>}
         </section>

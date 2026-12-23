@@ -7129,3 +7129,43 @@ button.job-check:hover {
   padding: 0;
   flex: none;
 }
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.row-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.email-home {
+  margin-top: 12px;
+}
+.email-home > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+}
+.email-home > summary::-webkit-details-marker {
+  display: none;
+}
+.email-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  max-width: 560px;
+}
+.email-form textarea {
+  width: 100%;
+  font: inherit;
+}
+.email-hint {
+  margin-top: 10px;
+}

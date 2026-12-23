@@ -514,3 +514,25 @@ export {
   saveMarkup,
 } from "./photo-reports.js";
 export type { Markup, MarkupKind, MarkupShape, ReportLink, ReportPhoto } from "./photo-reports.js";
+export {
+  claimEmail,
+  companiesWithEmailToSend,
+  currentMailbox,
+  disconnectMailbox,
+  emailsToSend,
+  isEmail,
+  lockToken,
+  MAIL_PROVIDER_NAMES,
+  mailboxForSending,
+  mailKey,
+  markEmailFailed,
+  markEmailSent,
+  MAX_SEND_ATTEMPTS,
+  noteMailboxResult,
+  queueHomeownerEmail,
+  queueTestEmail,
+  replaceMailboxToken,
+  saveMailbox,
+  unlockToken,
+} from "./mail.js";
+export type { Attachment, Mailbox, MailProvider, SendableEmail } from "./mail.js";

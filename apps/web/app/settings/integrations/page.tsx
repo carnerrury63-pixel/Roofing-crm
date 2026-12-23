@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
-import { companyIntegrations, INTEGRATION_STATE_LABELS, type IntegrationState } from "@reroof/db";
+import { companyIntegrations, currentMailbox, INTEGRATION_STATE_LABELS, type IntegrationState } from "@reroof/db";
 import { Shell } from "@/components/shell";
 import { roofScanOpenTo } from "@/lib/product";
 import { inDivision, requireUser, tenantBranding } from "@/lib/server";
@@ -31,8 +31,12 @@ export default async function IntegrationsPage() {
   if (!can(user.role, "settings.manage")) redirect("/");
   const [branding, groups] = await Promise.all([
     tenantBranding(user.tenantId),
-    inDivision(user, (tx) =>
-      companyIntegrations(tx, { emailConnected: false, smsConnected: false, roofScanOpen: roofScanOpenTo(user) }),
+    inDivision(user, async (tx) =>
+      companyIntegrations(tx, {
+        emailConnected: (await currentMailbox(tx)) !== null,
+        smsConnected: false,
+        roofScanOpen: roofScanOpenTo(user),
+      }),
     ),
   ]);
   return (
