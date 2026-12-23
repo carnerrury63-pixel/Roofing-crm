@@ -49,11 +49,15 @@ These engines were ruled out on license and hosting. They were not benchmarked s
 
 ## Data sources
 
-House numbers come from the US DOT National Address Database. Its page says it is a federal work free to reuse, must
-not be used as a mailing list, and isn't complete in every state. We only draw the numbers on the map and compare them
-with the job's own address; they are never saved as a list.
+House numbers come from public state lists in `ADDRESS_LISTS`. Only Tennessee is connected: the Tennessee NG911 Address
+Points, kept by the state's Emergency Communications Board and the 911 districts, offered "as is" with no warranty. The
+federal National Address Database was used first, but its service now asks for a login. In other states the map works
+without numbers and says so. We only draw the numbers and compare them with the job's own address; they are never saved
+as a list.
 
-Every address the engine may contact is in `SOURCES` (`packages/roof/src/sources.ts`). USGS states 3DEP products
+The wide photo behind the pin map is saved with the run when the address is found and cleared when it's measured.
+
+Every address the engine may contact is in `SOURCES` or `ADDRESS_LISTS` (`packages/roof/src/sources.ts`). USGS states 3DEP products
 are public domain. Before charging for reports, have someone confirm the current terms of each: Census geocoder,
 USGS elevation service, 3DEP on AWS Open Data, NAIP imagery, and the survey index from hobuinc/usgs-lidar.
 

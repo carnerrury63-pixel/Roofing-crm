@@ -7,6 +7,7 @@ import { mayOpenJob, UUID } from "@/lib/jobs";
 import { currentWorkingUser, inDivision } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** One square of aerial photo beside the first one, so a person can move around the neighborhood. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; scanId: string }> }) {
@@ -26,8 +27,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       : null,
   );
   if (!scan?.located) return new NextResponse("Not found", { status: 404 });
-  const photo = await photoTile(scan.located, col, row);
-  if (photo === null) return new NextResponse("Not found", { status: 404 });
+  let photo: Uint8Array;
+  try {
+    photo = await photoTile(scan.located, col, row);
+  } catch (e) {
+    // eslint-disable-next-line no-console -- the only trace of why a square is missing
+    console.error("roof map square failed", scanId, e instanceof Error ? e.message : e);
+    return new NextResponse("Photo unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
   return new NextResponse(new Uint8Array(photo), {
     headers: {
       "Content-Type": "image/jpeg",

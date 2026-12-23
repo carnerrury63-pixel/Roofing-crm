@@ -7,10 +7,14 @@ type House = Spot & { number: string; street: string };
 
 /** How wide one photo square is, as a share of the window. */
 const ZOOMS = [0.5, 1, 2, 3.5];
+/** Sharper squares asked for at once, and tries for each photo. */
+const AT_ONCE = 3;
+const TRIES = 3;
 
 /**
  * An aerial map the salesperson moves around and taps to say which house to measure. North is up.
- * It is a grid of photo squares, loaded only as they come into view, with house numbers on top.
+ * One wide photo covers the whole map; sharper squares fill in on top as they come into view, a few at
+ * a time, and a missed one is tried again. House numbers go on top.
  */
 export function RoofPinPicker({
   base,
@@ -36,6 +40,18 @@ export function RoofPinPicker({
   const [zoom, setZoom] = useState(2);
   const [pin, setPin] = useState(start);
   const [houses, setHouses] = useState<House[]>([]);
+  const [numbers, setNumbers] = useState<{ state: "loading" | "ok" | "failed"; problem?: string }>({
+    state: "loading",
+  });
+  const [numbersTry, setNumbersTry] = useState(0);
+  // Photos start after the page is live, so a load or a miss is never overlooked.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const [wide, setWide] = useState<{ state: "loading" | "ok" | "failed"; tries: number }>({
+    state: "loading",
+    tries: 0,
+  });
+  const [sharp, setSharp] = useState<Record<string, { ok: boolean; tries: number }>>({});
   const [sending, setSending] = useState(false);
   const [view, setView] = useState({ c0: 0, c1: 0, r0: 0, r1: 0 });
   const across = 2 * tiles + 1;
@@ -85,14 +101,19 @@ export function RoofPinPicker({
 
   useEffect(() => {
     let live = true;
+    setNumbers({ state: "loading" });
     fetch(`${base}/houses`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list: House[]) => live && setHouses(list))
-      .catch(() => undefined);
+      .then((r) => r.json())
+      .then((body: { houses?: House[]; problem?: string }) => {
+        if (!live) return;
+        setHouses(body.houses ?? []);
+        setNumbers(body.problem || !body.houses ? { state: "failed", problem: body.problem } : { state: "ok" });
+      })
+      .catch(() => live && setNumbers({ state: "failed" }));
     return () => {
       live = false;
     };
-  }, [base]);
+  }, [base, numbersTry]);
 
   // A mouse drags the map; fingers already scroll it.
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
@@ -108,6 +129,23 @@ export function RoofPinPicker({
   for (let c = view.c0; c <= view.c1; c++) {
     for (let r = view.r0; r <= view.r1; r++) squares.push({ col: c - tiles, row: tiles - r });
   }
+  const [midC, midR] = [(view.c0 + view.c1) / 2 - tiles, tiles - (view.r0 + view.r1) / 2];
+  squares.sort((a, b) => Math.hypot(a.col - midC, a.row - midR) - Math.hypot(b.col - midC, b.row - midR));
+  const inView = houses.filter((h) => {
+    const [c, r] = [Math.floor((h.x + reach) / (2 * radius)), Math.floor((reach - h.y) / (2 * radius))];
+    return c >= view.c0 && c <= view.c1 && r >= view.r0 && r <= view.r1;
+  });
+  let waiting = 0;
+  // Zoomed all the way out, the wide photo is already as sharp as the screen can show.
+  const shown = squares.filter(({ col, row }) => {
+    if (!ready) return false;
+    const s = sharp[`${col},${row}`];
+    if (s?.ok) return true;
+    if (zoom === 0 && (col !== 0 || row !== 0)) return false;
+    return (s?.tries ?? 0) < TRIES && waiting++ < AT_ONCE;
+  });
+  const missed = (key: string) =>
+    setSharp((all) => ({ ...all, [key]: { ok: false, tries: (all[key]?.tries ?? 0) + 1 } }));
 
   return (
     <form method="post" action={`${base}/pin`} onSubmit={() => setSending(true)}>
@@ -116,7 +154,7 @@ export function RoofPinPicker({
           ? "Move the pin: drag the map and tap the middle of the roof."
           : found
             ? "We put the pin on this address. Check it's on the right roof. If it isn't, drag the map and tap the house."
-            : "This address isn't on the house list, so the map starts on the street. Drag the map and tap the house."}
+            : "We couldn't find this exact house, so the map starts on its street. Drag the map and tap the house."}
       </p>
       <div className="pin-frame">
         <div className="pin-scroll" ref={box} onScroll={look}>
@@ -152,11 +190,35 @@ export function RoofPinPicker({
               setPin({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
             }}
           >
-            {squares.map(({ col, row }) => (
+            {ready && wide.state !== "failed" && (
               <img
-                key={`${col},${row}`}
-                src={col === 0 && row === 0 ? `${base}/photo?of=address` : `${base}/tile?col=${col}&row=${row}`}
+                key={`wide${wide.tries}`}
+                src={`${base}/map?try=${wide.tries}`}
                 alt=""
+                draggable={false}
+                style={{ left: 0, top: 0, width: "100%", height: "100%" }}
+                onLoad={() => setWide((w) => ({ ...w, state: "ok" }))}
+                onError={() =>
+                  setWide((w) => ({ state: (w.tries + 1) % TRIES === 0 ? "failed" : "loading", tries: w.tries + 1 }))
+                }
+              />
+            )}
+            {shown.map(({ col, row }) => (
+              <img
+                key={`${col},${row},${sharp[`${col},${row}`]?.tries ?? 0}`}
+                src={
+                  col === 0 && row === 0
+                    ? `${base}/photo?of=address`
+                    : `${base}/tile?col=${col}&row=${row}&try=${sharp[`${col},${row}`]?.tries ?? 0}`
+                }
+                alt=""
+                onLoad={() =>
+                  setSharp((all) => ({
+                    ...all,
+                    [`${col},${row}`]: { ok: true, tries: all[`${col},${row}`]?.tries ?? 0 },
+                  }))
+                }
+                onError={() => missed(`${col},${row}`)}
                 draggable={false}
                 style={{
                   left: `${((col + tiles) / across) * 100}%`,
@@ -167,7 +229,7 @@ export function RoofPinPicker({
               />
             ))}
             {zoom > 0 &&
-              houses.map((h) => (
+              inView.map((h) => (
                 <span
                   key={`${h.number}|${h.street}|${h.x}|${h.y}`}
                   className={h === closest ? "pin-house pin-house-on" : "pin-house"}
@@ -209,6 +271,34 @@ export function RoofPinPicker({
           </button>
         </div>
       </div>
+      {wide.state === "loading" && <p className="muted small">Loading the rest of the map…</p>}
+      {wide.state === "failed" && (
+        <p className="small">
+          The rest of the map didn&apos;t load.{" "}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setSharp((all) => Object.fromEntries(Object.entries(all).filter(([, s]) => s.ok)));
+              setWide((w) => ({ state: "loading", tries: w.tries }));
+            }}
+          >
+            Load the map again
+          </button>
+        </p>
+      )}
+      {numbers.state === "loading" && <p className="muted small">Loading house numbers…</p>}
+      {numbers.state === "ok" && houses.length === 0 && (
+        <p className="muted small">No house numbers are listed around here.</p>
+      )}
+      {numbers.state === "failed" && (
+        <p className="small">
+          House numbers didn&apos;t load. {numbers.problem}{" "}
+          <button type="button" className="btn" onClick={() => setNumbersTry((n) => n + 1)}>
+            Try the numbers again
+          </button>
+        </p>
+      )}
       <p className="small" role="status">
         {pin === null ? (
           <span className="muted">No house picked yet.</span>

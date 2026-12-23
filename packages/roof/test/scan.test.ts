@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  ADDRESS_LISTS,
   findRoofs,
   flightDate,
   forgetSurveys,
@@ -9,6 +10,7 @@ import {
   locateProperty,
   measurePinned,
   mercatorScale,
+  nearbyHouses,
   sameHouse,
   toMercator,
   scanProperty,
@@ -23,7 +25,7 @@ const [LON, LAT] = [-86.7844, 36.1659];
 const BASE = `${SOURCES.scans}TN_Test_2018/`;
 
 type Options = {
-  houses?: { n: number; street: string; x: number; y: number }[] | "down";
+  houses?: { n: number; street: string; x: number; y: number }[] | "down" | "login";
   elevation?: number;
   match?: boolean;
   covered?: boolean;
@@ -53,8 +55,9 @@ function services(o: Options = {}): { fetcher: Fetch; asked: string[] } {
         },
       });
     }
-    if (url.startsWith(SOURCES.addresses)) {
+    if (url.startsWith(ADDRESS_LISTS[0]!.url)) {
       if (o.houses === "down") return new Response("no", { status: 500 });
+      if (o.houses === "login") return json({ error: { code: 499, message: "Token Required" } });
       const q = new URL(url).searchParams;
       const [x0, y0, x1, y1] = q.get("geometry")!.split(",").map(Number) as [number, number, number, number];
       const only = /Add_Number=(\d+)/.exec(q.get("where")!)?.[1];
@@ -122,6 +125,7 @@ describe("from an address to measured roofs", () => {
     const { fetcher } = services();
     const spot = await locateProperty("1 Test St", { fetcher });
     expect(spot.photo).not.toBeNull();
+    expect(spot.mapPhoto).not.toBeNull();
     // The second roof is 32 m west and 20 m north of where the address landed.
     const { report } = await measurePinned(spot, { x: -32, y: 20 }, { fetcher });
     expect(report.buildings).toHaveLength(1);
@@ -154,14 +158,22 @@ describe("from an address to measured roofs", () => {
     expect(report.buildings[0]!.roof.flags[0]).toContain("1850 BURLAND CRESCENT, not the one on this job");
   });
   it("still works when the address list is down or doesn't have the house", async () => {
-    for (const h of ["down", []] as const) {
-      const { fetcher } = services({ houses: h === "down" ? h : [...h] });
+    for (const h of ["down", "login", []] as const) {
+      const { fetcher } = services({ houses: typeof h === "string" ? h : [...h] });
       const spot = await locateProperty("1854 Burland Cres", { fetcher });
       expect(spot.exact).toBe(false);
       const { report } = await measurePinned(spot, { x: 6, y: -4 }, { fetcher, address: "1854 Burland Cres" });
       expect(report.closestAddress).toBeNull();
     }
   }, 20_000);
+  it("says why house numbers are missing instead of showing none", async () => {
+    const at = { lon: LON, lat: LAT };
+    expect(await nearbyHouses(at, services({ houses }))).toHaveLength(3);
+    expect(await nearbyHouses(at, services({ houses: [] }))).toEqual([]);
+    await expect(nearbyHouses(at, services({ houses: "login" }))).rejects.toThrow("refused the request (499)");
+    await expect(nearbyHouses(at, services({ houses: "down" }))).rejects.toThrow("didn't answer");
+    await expect(nearbyHouses({ lon: -97.7, lat: 30.3 }, services({ houses }))).rejects.toThrow("for this state yet");
+  });
   it("matches a house however its street is written", () => {
     const h = { number: "1854", street: "BURLAND CRESCENT" };
     expect(sameHouse("1854 burland cres, Brentwood", h)).toBe(true);

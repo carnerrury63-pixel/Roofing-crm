@@ -3,15 +3,12 @@ import { mercatorScale, toMercator, type LonLat } from "./geo.js";
 import type { PointCloud } from "./types.js";
 
 /**
- * Free, public-domain US government data only. Every address the engine talks to is listed here;
+ * Free US government data only, none of it behind a login. Every address the engine talks to is listed here;
  * nothing a user types can point it anywhere else. Terms for each are in docs/roof-engine.md.
  */
 export const SOURCES = {
   /** US Census Bureau address lookup. */
   geocoder: "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
-  /** US DOT National Address Database: a map point for most houses, from 911 and county records. */
-  addresses:
-    "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0/query",
   /** USGS ground height at a point, used to tell whether a scan's heights are in meters or feet. */
   elevation: "https://epqs.nationalmap.gov/v1/json",
   /** Which laser surveys cover which places. */
@@ -21,6 +18,19 @@ export const SOURCES = {
   /** USGS / USDA aerial photos. */
   photo: "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage",
 } as const;
+
+/**
+ * Public lists of house numbers, by state. There is no open nationwide one: the federal list now asks for
+ * a login. `box` is west, south, east, north; it only decides which list to ask.
+ */
+export const ADDRESS_LISTS: readonly { name: string; box: readonly [number, number, number, number]; url: string }[] = [
+  {
+    // Tennessee Emergency Communications Board, from the local 911 districts.
+    name: "Tennessee",
+    box: [-90.32, 34.98, -81.64, 36.69],
+    url: "https://services1.arcgis.com/YuVBSS7Y1of2Qud1/arcgis/rest/services/Tennessee_NG911_Address_Points/FeatureServer/0/query",
+  },
+];
 
 /** A problem worth telling the user about, in plain words. */
 export class RoofDataError extends Error {
@@ -68,8 +78,13 @@ type AddressRow = {
   geometry?: { x?: number; y?: number };
 };
 
-/** House numbers within a square around a spot. Empty when the list is down or has nothing there: it's a help, not a must. */
+/** The most the list gives in one answer. */
+const PAGE = 2000;
+
+/** House numbers within a square around a spot. Throws RoofDataError when there's no list for the place or it's down. */
 export async function houseNumbers(fetcher: Fetch, at: LonLat, radius: number, only?: number): Promise<HouseNumber[]> {
+  const list = ADDRESS_LISTS.find(({ box: [w, s, e, n] }) => at.lon >= w && at.lon <= e && at.lat >= s && at.lat <= n);
+  if (!list) throw new RoofDataError("We don't have a house number list for this state yet.");
   const [mx, my] = toMercator(at);
   const { east, north } = mercatorScale(at.lat);
   const q = new URLSearchParams({
@@ -81,30 +96,37 @@ export async function houseNumbers(fetcher: Fetch, at: LonLat, radius: number, o
     spatialRel: "esriSpatialRelIntersects",
     outFields: "Add_Number,AddNo_Full,StNam_Full",
     returnGeometry: "true",
-    resultRecordCount: "2000",
+    orderByFields: "OBJECTID",
+    resultRecordCount: String(PAGE),
     f: "json",
   });
-  try {
-    const res = await get(fetcher, `${SOURCES.addresses}?${q}`, "The address list", 2);
-    const rows = ((await res.json()) as { features?: AddressRow[] }).features ?? [];
-    const seen = new Set<string>();
-    return rows.flatMap((r) => {
-      const number = String(r.attributes?.AddNo_Full?.trim() || (r.attributes?.Add_Number ?? "")).slice(0, 12);
-      const street = String(r.attributes?.StNam_Full ?? "")
-        .trim()
-        .slice(0, 80);
-      const [gx, gy] = [Number(r.geometry?.x), Number(r.geometry?.y)];
-      if (number === "" || !Number.isFinite(gx) || !Number.isFinite(gy)) return [];
-      const [x, y] = [Math.round((gx - mx) * east * 10) / 10, Math.round((gy - my) * north * 10) / 10];
-      // Apartments repeat one number many times at one spot.
-      const key = `${number}|${street}|${Math.round(x / 5)}|${Math.round(y / 5)}`;
-      if (seen.has(key)) return [];
-      seen.add(key);
-      return [{ number, street, x, y }];
-    });
-  } catch {
-    return [];
+  const rows: AddressRow[] = [];
+  for (let page = 0; page < 4; page++) {
+    q.set("resultOffset", String(page * PAGE));
+    const res = await get(fetcher, `${list.url}?${q}`, "The house number list", 2);
+    // A refusal can come back with a success status.
+    const body = (await res.json().catch(() => ({}))) as { features?: AddressRow[]; error?: { code?: number } };
+    if (!Array.isArray(body.features)) {
+      throw new RoofDataError(`The house number list refused the request (${body.error?.code ?? "no reason given"}).`);
+    }
+    rows.push(...body.features);
+    if (body.features.length < PAGE) break;
   }
+  const seen = new Set<string>();
+  return rows.flatMap((r) => {
+    const number = String(r.attributes?.AddNo_Full?.trim() || (r.attributes?.Add_Number ?? "")).slice(0, 12);
+    const street = String(r.attributes?.StNam_Full ?? "")
+      .trim()
+      .slice(0, 80);
+    const [gx, gy] = [Number(r.geometry?.x), Number(r.geometry?.y)];
+    if (number === "" || !Number.isFinite(gx) || !Number.isFinite(gy)) return [];
+    const [x, y] = [Math.round((gx - mx) * east * 10) / 10, Math.round((gy - my) * north * 10) / 10];
+    // Apartments repeat one number many times at one spot.
+    const key = `${number}|${street}|${Math.round(x / 5)}|${Math.round(y / 5)}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ number, street, x, y }];
+  });
 }
 
 const words = (s: string) =>
@@ -345,13 +367,8 @@ export function flightDate(times: readonly number[]): Date | null {
   return date.getUTCFullYear() >= 2000 && date.getTime() < Date.now() ? date : null;
 }
 
-/** An aerial photo square around a spot, `radius` meters each way. Null if the photo service is down. */
-export async function aerialPhoto(
-  fetcher: Fetch,
-  at: LonLat,
-  radius: number,
-  pixels = 900,
-): Promise<Uint8Array | null> {
+/** An aerial photo square around a spot, `radius` meters each way. Throws RoofDataError if the service is down. */
+export async function photoSquare(fetcher: Fetch, at: LonLat, radius: number, pixels: number): Promise<Uint8Array> {
   const [mx, my] = toMercator(at);
   const { east, north } = mercatorScale(at.lat);
   const q = new URLSearchParams({
@@ -362,13 +379,15 @@ export async function aerialPhoto(
     format: "jpg",
     f: "image",
   });
-  try {
-    const bytes = new Uint8Array(
-      await (await get(fetcher, `${SOURCES.photo}?${q}`, "The aerial photo service", 2)).arrayBuffer(),
-    );
-    // An error can come back as a page with a success status; only keep a real JPEG.
-    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length < 3_000_000 ? bytes : null;
-  } catch {
-    return null;
-  }
+  const res = await get(fetcher, `${SOURCES.photo}?${q}`, "The aerial photo service", 2);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  // An error can come back as a page with a success status; only keep a real JPEG.
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new RoofDataError("The aerial photo service sent no photo.");
+  if (bytes.length >= 4_000_000) throw new RoofDataError("The aerial photo was too large.");
+  return bytes;
+}
+
+/** The same, or null: for photos a run can do without. */
+export function aerialPhoto(fetcher: Fetch, at: LonLat, radius: number, pixels = 900): Promise<Uint8Array | null> {
+  return photoSquare(fetcher, at, radius, pixels).catch(() => null);
 }

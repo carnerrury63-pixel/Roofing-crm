@@ -67,13 +67,14 @@ export async function askForPin(
     lat: number;
     matched: string;
     photo: Uint8Array;
+    mapPhoto: Uint8Array | null;
     photoRadius: number;
     exact: boolean;
   },
 ): Promise<void> {
   await tx.query(
     `UPDATE roof_scans SET status = 'pin', lon = $2, lat = $3, matched_address = $4, photo = $5, photo_radius = $6,
-            pin_x = CASE WHEN $7 THEN 0 END, pin_y = CASE WHEN $7 THEN 0 END
+            pin_x = CASE WHEN $7 THEN 0 END, pin_y = CASE WHEN $7 THEN 0 END, map_photo = $8
       WHERE id = $1 AND status = 'working'`,
     [
       input.id,
@@ -83,6 +84,7 @@ export async function askForPin(
       Buffer.from(input.photo),
       input.photoRadius,
       input.exact,
+      input.mapPhoto ? Buffer.from(input.mapPhoto) : null,
     ],
   );
 }
@@ -112,7 +114,7 @@ export async function finishRoofScan(
   input: { id: string; report: ScanReport; photo: Uint8Array | null },
 ): Promise<void> {
   await tx.query(
-    `UPDATE roof_scans SET status = 'done', report = $2, photo = coalesce($3, photo), finished_at = now()
+    `UPDATE roof_scans SET status = 'done', report = $2, photo = coalesce($3, photo), map_photo = NULL, finished_at = now()
       WHERE id = $1 AND status = 'working'`,
     [input.id, JSON.stringify(input.report), input.photo ? Buffer.from(input.photo) : null],
   );
@@ -186,6 +188,15 @@ export async function roofScanPhoto(tx: TenantTx, jobId: string, scanId: string)
     scanId,
   ]);
   return r?.photo ?? null;
+}
+
+/** The wide photo behind the pin map, while a house is still being picked. */
+export async function roofScanMap(tx: TenantTx, jobId: string, scanId: string): Promise<Buffer | null> {
+  const r = await tx.one<{ map_photo: Buffer | null }>(
+    "SELECT map_photo FROM roof_scans WHERE job_id = $1 AND id = $2",
+    [jobId, scanId],
+  );
+  return r?.map_photo ?? null;
 }
 
 /** A person says which building is theirs. Kept with who and when. */
