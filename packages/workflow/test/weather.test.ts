@@ -55,6 +55,7 @@ describe("install-day forecast", () => {
     date: "2026-12-24",
     name: "Thursday",
     high: 55,
+    low: 38,
     rain: 10,
     wind: "5 to 10 mph",
     windMph: 10,

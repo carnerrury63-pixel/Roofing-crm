@@ -89,12 +89,14 @@ export async function forecastAt(lat: number, lon: number, f: Fetch = fetch): Pr
         date,
         name: (p.name ?? "").slice(0, 30),
         high: p.isDaytime && typeof p.temperature === "number" ? p.temperature : null,
+        low: !p.isDaytime && typeof p.temperature === "number" ? p.temperature : null,
         rain,
         wind: (p.windSpeed ?? "").slice(0, 30),
         windMph: mph,
         short: (p.shortForecast ?? "").slice(0, 80),
       });
     } else {
+      if (!p.isDaytime && typeof p.temperature === "number") had.low = p.temperature;
       // Keep the worst of day and night for rain and wind.
       had.rain = Math.max(had.rain ?? 0, rain ?? 0) || had.rain;
       had.windMph = Math.max(had.windMph ?? 0, mph ?? 0) || had.windMph;

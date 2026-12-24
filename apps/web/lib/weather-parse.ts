@@ -60,6 +60,8 @@ export type DayForecast = {
   date: string;
   name: string;
   high: number | null;
+  /** Overnight low (and the only temperature when the forecast starts tonight). */
+  low: number | null;
   rain: number | null;
   wind: string;
   windMph: number | null;
