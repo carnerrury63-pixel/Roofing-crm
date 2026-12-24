@@ -1,5 +1,12 @@
+import { copyFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+
+// The PrimeCanvas map draws in a background worker, which has to come from this site.
+copyFileSync(
+  path.join(import.meta.dirname, "../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs"),
+  path.join(import.meta.dirname, "public/map-worker.js"),
+);
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -34,6 +41,17 @@ const config: NextConfig = {
     return [
       // Kept files set their own, stricter policy (and none on PDFs, whose viewer needs to be left alone).
       { source: "/((?!api/files/).*)", headers: securityHeaders },
+      // The PrimeCanvas map page also reads USGS and Tennessee map squares directly.
+      {
+        source: "/canvass",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy"
+            ? { ...h, value: `${h.value}; connect-src 'self' https://basemap.nationalmap.gov https://tnmap.tn.gov` }
+            : h,
+        ),
+      },
+      // Asked for by version, so a phone can keep it.
+      { source: "/map-worker.js", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/api/files/:path*", headers: securityHeaders.filter((h) => h.key !== "Content-Security-Policy") },
     ];
   },

@@ -5,6 +5,7 @@ export default tseslint.config(
   {
     ignores: [
       "tools/pressure-test/**",
+      "apps/web/public/map-worker.js",
       "**/dist/**",
       "**/node_modules/**",
       "**/*.tsbuildinfo",

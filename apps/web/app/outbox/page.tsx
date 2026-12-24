@@ -3,7 +3,7 @@ import { can } from "@reroof/auth";
 import { getSendRules, listOutbox, outboxSummary, currentMailbox } from "@reroof/db";
 import { OutboxList } from "@/components/job-panels";
 import { Shell } from "@/components/shell";
-import { inDivision, requireUser, tenantBranding } from "@/lib/server";
+import { db, inDivision, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,14 @@ export default async function OutboxPage({ searchParams }: Props) {
     inDivision(user, (tx) => outboxSummary(tx)),
     inDivision(user, (tx) => currentMailbox(tx)),
   ]);
+  // Anyone on the team who signs in with their work email sends their own emails from that address.
+  const teamSends = await db().platform((tx) =>
+    tx.one(
+      `SELECT 1 FROM user_identities i JOIN memberships m ON m.user_id = i.user_id AND m.tenant_id = $1 AND m.status = 'active'
+        WHERE i.unlinked_at IS NULL AND i.blocked_at IS NULL AND i.can_send LIMIT 1`,
+      [user.tenantId],
+    ),
+  );
   const canSet = can(user.role, "settings.manage");
   const count: Record<string, number> = {
     open: summary.waiting + summary.ready + summary.needsSetup,
@@ -68,8 +76,9 @@ export default async function OutboxPage({ searchParams }: Props) {
       )}
       {mailbox ? (
         <p className="notice notice-ok">
-          Email goes out from <strong>{mailbox.email}</strong> once it&apos;s approved. Texting isn&apos;t connected
-          yet, so texts wait here.
+          Email goes out from <strong>{mailbox.email}</strong> once it&apos;s approved
+          {teamSends ? ", or from the address of the person who wrote it when they sign in with their work email" : ""}.
+          Texting isn&apos;t connected yet, so texts wait here.
         </p>
       ) : (
         <p className="notice notice-warn">
@@ -167,7 +176,7 @@ export default async function OutboxPage({ searchParams }: Props) {
               canDecide
               back={`/outbox?show=${filter.key}`}
               showJob
-              canSendEmail={mailbox !== null}
+              canSendEmail={mailbox !== null || teamSends !== null}
             />
           )}
           {shown.length >= 200 && <p className="small muted">Showing the newest 200.</p>}

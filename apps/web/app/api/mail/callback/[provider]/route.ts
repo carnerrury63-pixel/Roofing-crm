@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { can } from "@reroof/auth";
 import { lockToken, mailKey, saveMailbox } from "@reroof/db";
+import { finishEmailSignIn, isEmailSignInAnswer } from "@/lib/email-signin";
 import { finishConnect, providerConfig } from "@/lib/mail-providers";
 import { currentWorkingUser, inDivision, pageOrigin } from "@/lib/server";
 
@@ -25,6 +26,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
     return res;
   };
   if (provider !== "google" && provider !== "microsoft") return new NextResponse("Not found", { status: 404 });
+  // Signing in to the CRM with email comes back to this same address.
+  if (await isEmailSignInAnswer(request, provider)) return finishEmailSignIn(request, provider);
   const user = await currentWorkingUser();
   if (user === null) return NextResponse.redirect(new URL("/login", request.url), 303);
   if (!can(user.role, "settings.manage") || user.readOnly) return fail("owner");

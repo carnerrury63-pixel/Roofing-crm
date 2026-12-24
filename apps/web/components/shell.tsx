@@ -2,7 +2,14 @@ import { can, ROLE_LABELS, type SessionUser } from "@reroof/auth";
 import type { Branding } from "@reroof/theme";
 import { InstallHint } from "@/components/install-hint";
 import { BrandMark, brandStyle } from "@/lib/brand";
-import { PRODUCT_ICON, PRODUCT_LOGO, PRODUCT_NAME, SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
+import {
+  PRODUCT_ICON,
+  PRODUCT_LOGO,
+  PRODUCT_NAME,
+  SINGLE_COMPANY_SITE,
+  THEME_CHOICE,
+  canvassOpenTo,
+} from "@/lib/product";
 
 type Section =
   | "email"
@@ -39,6 +46,12 @@ const SOON: string[] = [];
 const icon = {
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  door: (
+    <>
+      <path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </>
+  ),
   home: <path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" />,
   search: (
     <>
@@ -165,6 +178,7 @@ export function Shell({
             New lead
           </a>
         )}
+        {canvassOpenTo(user) && <a href="/canvass">PrimeCanvas</a>}
         <a href="/appointments" aria-current={section === "appointments" ? "page" : undefined}>
           {can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}
         </a>
@@ -371,6 +385,12 @@ export function Shell({
           <a href="/jobs/new" aria-current={section === "new" ? "page" : undefined}>
             <Icon name="plus" />
             New lead
+          </a>
+        )}
+        {canvassOpenTo(user) && (
+          <a href="/canvass">
+            <Icon name="door" />
+            Canvas
           </a>
         )}
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>

@@ -5,3 +5,4 @@ package-lock.json
 *.tsbuildinfo
 lib/sample-price-list.ts
 tools/pressure-test/
+apps/web/public/map-worker.js

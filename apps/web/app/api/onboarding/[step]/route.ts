@@ -15,6 +15,8 @@ import {
   shingleOptions,
   STORY_QUESTIONS,
   updateTeamMember,
+  identitiesForUser,
+  unlinkIdentity,
   type CompanyFields,
 } from "@reroof/db";
 import { UUID } from "@/lib/jobs";
@@ -241,6 +243,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ ste
         actorUserId: user.userId,
       });
       if (problem) return back({ e: JSON.stringify([problem]) });
+      if (form.get("unlink") === "1") {
+        // Their email sign-in ends (and they're signed out). They get a fresh link to sign in again.
+        const elsewhere = await db().platform((tx) =>
+          tx.one("SELECT 1 FROM memberships WHERE user_id = $1 AND tenant_id <> $2", [target, user.tenantId]),
+        );
+        if (elsewhere) {
+          return back({
+            e: JSON.stringify(["This person also works for another company. Use Turn off access instead."]),
+          });
+        }
+        const member = await db().platform((tx) =>
+          tx.one("SELECT 1 FROM memberships WHERE user_id = $1 AND tenant_id = $2", [target, user.tenantId]),
+        );
+        if (!member) return back({ e: JSON.stringify(["That person wasn't found."]) });
+        const ids = await db().platform((tx) => identitiesForUser(tx, target));
+        for (const i of ids) {
+          await db().platform((tx) => unlinkIdentity(tx, { userId: target, identityId: i.id, actor: user.userId }));
+        }
+        const link = await createPasswordSetupLink(db(), { userId: target, baseUrl: appUrl(request) });
+        return teamLinkPage(text(form, "who", 80), link.url, "relinked");
+      }
       if (form.get("relink") === "1") {
         // A new password link resets the password everywhere, so only for people who belong to this company alone.
         const elsewhere = await db().platform((tx) =>
@@ -264,7 +287,7 @@ function teamLinkPage(name: string, url: string, kind: "added" | "relinked") {
   const who = name.trim() || "Your new team member";
   return linkPage({
     title: kind === "added" ? `${who} is on your team` : `New sign-up link for ${who}`,
-    body: "Send them this link by text or email. It works once, for 24 hours, and lets them choose their own password.",
+    body: "Send them this link by text or email. It works once, for 24 hours. They sign in with their work email (or choose a password).",
     url,
     back: { href: "/onboarding/team", label: "Back to your team" },
   });

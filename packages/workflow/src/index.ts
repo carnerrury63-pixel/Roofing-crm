@@ -724,3 +724,4 @@ export function commissionFor(
       : input.priceCents;
   return { rate: r, basis: plan.basis, commissionCents: Math.round(base * r), why };
 }
+export * from "./canvass.js";

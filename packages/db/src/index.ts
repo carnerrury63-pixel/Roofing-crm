@@ -520,6 +520,7 @@ export {
   currentMailbox,
   disconnectMailbox,
   emailsToSend,
+  readyEmails,
   isEmail,
   lockToken,
   MAIL_PROVIDER_NAMES,
@@ -547,6 +548,42 @@ export {
 } from "./signature-records.js";
 export type { SignatureEvidence, SignatureRecord, SignatureSubject, SignerRole } from "./signature-records.js";
 export {
+  archiveTerritory,
+  CANVASS_LOCATION_DAYS,
+  canvassNumbers,
+  changeSession,
+  clearDoNotKnock,
+  currentSession,
+  doorHistory,
+  doorLeads,
+  doorsInView,
+  FEATURES,
+  featuresByCompany,
+  followUps,
+  jobsInZips,
+  leadFromDoor,
+  listTerritories,
+  parseRing,
+  recordVisits,
+  saveTerritory,
+  setFeature,
+  sweepCanvassLocations,
+  territoryNumbers,
+} from "./canvass.js";
+export type {
+  CanvassSession,
+  DoorLead,
+  DoorLeadInput,
+  DoorVisit,
+  FollowUp,
+  KnownJob,
+  MapDoor,
+  RepNumbers,
+  Territory,
+  VisitInput,
+  VisitResult,
+} from "./canvass.js";
+export {
   createPortalLink,
   findPortalLink,
   isPortalToken,
@@ -556,3 +593,5 @@ export {
   revokePortalLink,
 } from "./portal.js";
 export type { PortalLink } from "./portal.js";
+
+export * from "./identities.js";

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { can } from "@reroof/auth";
 import {
   currentMailbox,
+  sendersFor,
   listPortalLinks,
   listReportLinks,
   PHOTO_TAGS,
@@ -117,7 +118,7 @@ import { AccessPanel, AuthorizationPanel, MitigationPanel, WorkSchedulePanel } f
 import { Shell } from "@/components/shell";
 import { loadSnapshot, todayIn } from "@/lib/jobs";
 import { roofScanOpenTo } from "@/lib/product";
-import { inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
+import { db, inDivision, pageOrigin, requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +151,10 @@ export default async function JobPage({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const query = await searchParams;
+  // People who sign in with their work email can email homeowners from their own address.
+  const ownSender = can(user.role, "prices.view")
+    ? ((await db().platform((tx) => sendersFor(tx, user.tenantId, [user.userId]))).get(user.userId) ?? null)
+    : null;
 
   const data = await inDivision(user, async (tx) => {
     const job = await getJob(tx, id);
@@ -197,9 +202,10 @@ export default async function JobPage({ params, searchParams }: Props) {
     const photos = await listJobPhotos(tx, id);
     const reportLinks = can(user.role, "photos.add") ? await listReportLinks(tx, id) : [];
     const mailbox = can(user.role, "prices.view") ? await currentMailbox(tx) : null;
-    const quoteDraft = mailbox && quote ? await draftQuoteEmail(tx, id) : null;
+    const canMail = mailbox !== null || ownSender !== null;
+    const quoteDraft = canMail && quote ? await draftQuoteEmail(tx, id) : null;
     const contractDraft =
-      mailbox && agreement && !agreement.voidedAt
+      canMail && agreement && !agreement.voidedAt
         ? await draftContractEmail(tx, id, agreement.signedAt !== null)
         : null;
     const portalLinks = can(user.role, "prices.view") ? await listPortalLinks(tx, id) : [];
@@ -908,7 +914,7 @@ export default async function JobPage({ params, searchParams }: Props) {
                     to={job.customerEmail ?? ""}
                     subject={quoteDraft && "subject" in quoteDraft ? quoteDraft.subject : ""}
                     body={quoteDraft && "body" in quoteDraft ? quoteDraft.body : ""}
-                    connected={mailbox !== null}
+                    connected={mailbox !== null || ownSender !== null}
                     canConnect={can(user.role, "settings.manage")}
                     attachmentName="Roof quote (PDF)"
                   />
@@ -987,7 +993,7 @@ export default async function JobPage({ params, searchParams }: Props) {
                   to={job.customerEmail ?? ""}
                   subject={contractDraft && "subject" in contractDraft ? contractDraft.subject : ""}
                   body={contractDraft && "body" in contractDraft ? contractDraft.body : ""}
-                  connected={mailbox !== null}
+                  connected={mailbox !== null || ownSender !== null}
                   canConnect={can(user.role, "settings.manage")}
                   attachmentName={agreement.signedAt ? "Signed agreement (PDF)" : "Agreement (PDF)"}
                 />
@@ -999,7 +1005,7 @@ export default async function JobPage({ params, searchParams }: Props) {
           <PortalPanel
             jobId={job.id}
             homeownerEmail={job.customerEmail ?? ""}
-            canEmail={mailbox !== null}
+            canEmail={mailbox !== null || ownSender !== null}
             canEdit={can(user.role, "jobs.edit")}
             message={query.pm && query.pm.length < 250 ? query.pm : null}
             problem={query.pe && query.pe.length < 250 ? query.pe : null}

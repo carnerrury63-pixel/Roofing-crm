@@ -1,7 +1,7 @@
 import { divisionEnabled } from "@reroof/db";
 import { can, ROLE_LABELS } from "@reroof/auth";
 import { Shell } from "@/components/shell";
-import { SINGLE_COMPANY_SITE, THEME_CHOICE } from "@/lib/product";
+import { SINGLE_COMPANY_SITE, THEME_CHOICE, canvassOpenTo } from "@/lib/product";
 import { requireUser, tenantBranding } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,14 @@ export default async function MorePage() {
   return (
     <Shell user={user} branding={branding} section="more" title="More">
       <ul className="more-list">
+        {canvassOpenTo(user) && (
+          <li>
+            <a href="/canvass">
+              PrimeCanvas
+              <span className="muted">Door knocking map</span>
+            </a>
+          </li>
+        )}
         <li>
           <a href="/appointments">{can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}</a>
         </li>
@@ -23,6 +31,12 @@ export default async function MorePage() {
             <a href="/search">Search all divisions</a>
           </li>
         )}
+        <li>
+          <a href="/account">
+            Your sign-in
+            <span className="muted">Sign in with your work email</span>
+          </a>
+        </li>
         {THEME_CHOICE && (
           <li>
             <a href="/settings/appearance">Appearance (light or dark)</a>

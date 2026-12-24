@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { divisionEnabled, isDivision, type Database, type Division, type PlatformTx } from "@reroof/db";
 import { isRole, type Role } from "./permissions.js";
 
-export type SignInMethod = "password" | "phone_code" | "platform_switch" | "crew_link";
+export type SignInMethod = "password" | "phone_code" | "platform_switch" | "crew_link" | "google" | "microsoft";
 
 /** How long a session lasts. Crew phones stay signed in longer so they rarely need a new text code. */
 export const SESSION_DAYS: Record<"office" | "crew", number> = { office: 14, crew: 30 };
@@ -29,6 +29,8 @@ export type SessionUser = {
   billingStatus: string | null;
   /** True when the company can only look and export (unpaid past the grace period, or cancelled). */
   readOnly: boolean;
+  /** Features still in testing that platform staff turned on for this company. */
+  features: string[];
 };
 
 export function hashToken(token: string): string {
@@ -93,10 +95,12 @@ export async function readSession(
       division: string | null;
       can_search_all_divisions: boolean | null;
       billing_status: string | null;
+      features: string[];
     }>(
       `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin,
               s.division, m.can_search_all_divisions,
-              (SELECT ts.status FROM tenant_subscriptions ts WHERE ts.tenant_id = s.tenant_id) AS billing_status
+              (SELECT ts.status FROM tenant_subscriptions ts WHERE ts.tenant_id = s.tenant_id) AS billing_status,
+              ARRAY(SELECT f.feature FROM tenant_features f WHERE f.tenant_id = s.tenant_id) AS features
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN tenants t ON t.id = s.tenant_id AND t.status = 'active'
@@ -145,6 +149,7 @@ export async function readSession(
       // Unpaid past the grace period, or cancelled: the company can look and export but not change anything.
       // Platform staff helping a company are never locked out.
       readOnly: (row.billing_status === "restricted" || row.billing_status === "cancelled") && !row.is_platform_admin,
+      features: row.features,
     };
   });
 }

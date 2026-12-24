@@ -32,6 +32,8 @@ export type Permission =
   | "users.manage" // invite, change roles, disable
   | "crew.manage" // invite crew members, set up crews
   | "tracking.view" // live map, routes and time on site
+  | "canvass.use" // knock doors, see the map and leaderboard
+  | "canvass.manage" // territories, everyone's follow-ups, clear a do-not-knock
   | "visits.check_in"; // clock in, check in and out at jobs (project managers)
 
 const ALL: readonly Permission[] = [
@@ -54,13 +56,23 @@ const ALL: readonly Permission[] = [
   "users.manage",
   "crew.manage",
   "tracking.view",
+  "canvass.use",
+  "canvass.manage",
   "visits.check_in",
 ];
 
 const MATRIX: Record<Role, readonly Permission[]> = {
   owner: ALL,
   manager: ALL.filter((p) => p !== "settings.manage" && p !== "users.manage"),
-  sales: ["jobs.view_own", "jobs.edit", "photos.add", "prices.view", "quotes.create", "commissions.view_own"],
+  sales: [
+    "jobs.view_own",
+    "jobs.edit",
+    "photos.add",
+    "prices.view",
+    "quotes.create",
+    "commissions.view_own",
+    "canvass.use",
+  ],
   production: [
     "jobs.view_all",
     "jobs.edit",

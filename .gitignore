@@ -11,3 +11,6 @@ coverage/
 
 tools/pressure-test/state/
 tools/pressure-test/node_modules/
+
+# Copied from the map library on every build
+apps/web/public/map-worker.js
