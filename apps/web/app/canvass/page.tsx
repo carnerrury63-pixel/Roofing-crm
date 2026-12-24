@@ -9,9 +9,19 @@ import { inDivision, salesPeople, tenantBranding } from "@/lib/server";
 export const dynamic = "force-dynamic";
 
 /** The door-knocking map. */
-export default async function CanvassPage({ searchParams }: { searchParams: Promise<{ door?: string }> }) {
+export default async function CanvassPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ door?: string; at?: string; label?: string }>;
+}) {
   const user = await requireCanvasser();
-  const { door } = await searchParams;
+  const { door, at, label } = await searchParams;
+  // Opened from Weather: start where the hail hit.
+  const spot = /^-?\d{1,2}\.\d+,-?\d{1,3}\.\d+$/.test(at ?? "") ? (at ?? "").split(",").map(Number) : null;
+  const atSpot =
+    spot && spot[0] !== undefined && spot[1] !== undefined && Math.abs(spot[0]) <= 90 && Math.abs(spot[1]) <= 180
+      ? { lat: spot[0], lon: spot[1], address: (label ?? "Storm report").slice(0, 80) }
+      : null;
   const canManage = can(user.role, "canvass.manage");
   const [branding, people, data] = await Promise.all([
     tenantBranding(user.tenantId),
@@ -20,8 +30,9 @@ export default async function CanvassPage({ searchParams }: { searchParams: Prom
       session: await currentSession(tx, user.userId),
       territories: await listTerritories(tx),
       tz: (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone,
-      go:
-        door && /^[0-9a-f-]{36}$/.test(door)
+      go: atSpot
+        ? atSpot
+        : door && /^[0-9a-f-]{36}$/.test(door)
           ? await tx.one<{ lon: number; lat: number; address: string }>(
               "SELECT longitude AS lon, latitude AS lat, address FROM canvass_doors WHERE id::text = $1",
               [door],

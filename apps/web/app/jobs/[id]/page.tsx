@@ -573,764 +573,773 @@ export default async function JobPage({ params, searchParams }: Props) {
         )}
       </ol>
 
-      <JobJump />
+      <div className="job-wrap">
+        <JobJump />
 
-      <div className="job-grid">
-        <section className="panel span-all next-card" id="next" data-jump="Next step">
-          {moves.length === 0 ? (
-            <>
-              <h2 className="section-title">All done</h2>
-              <p className="muted">This job is {stage === "lost" ? "lost" : "closed"}. Nothing left to do.</p>
-            </>
-          ) : (
-            <>
-              <p className="next-eyebrow">Next step</p>
-              <h2 className="next-title">
-                {(user.division === "restoration" ? RESTORATION_NEXT_ACTION[stage] : undefined) ??
-                  NEXT_ACTION[stage] ??
-                  `Move to ${STAGE_LABELS[primary?.stage ?? stage]}`}
-              </h2>
-              {primary && (
-                <>
-                  {checklist.length > 0 && (
-                    <ul className="next-list">
-                      {checklist.map((c) => (
-                        <li key={c.label} className={c.done ? "done" : c.warnOnly ? "warn" : "todo"}>
-                          <span className="next-mark" aria-hidden="true">
-                            {c.done ? "✓" : c.warnOnly ? "!" : "○"}
-                          </span>
-                          <span className="next-label">{c.label}</span>
-                          {!c.done && c.fix && editable && (
-                            <a className="next-fix" href={c.fix.href}>
-                              {c.fix.label}
-                            </a>
+        <div className="job-grid">
+          <section className="panel span-all next-card" id="next" data-jump="Next step">
+            {moves.length === 0 ? (
+              <>
+                <h2 className="section-title">All done</h2>
+                <p className="muted">This job is {stage === "lost" ? "lost" : "closed"}. Nothing left to do.</p>
+              </>
+            ) : (
+              <>
+                <p className="next-eyebrow">Next step</p>
+                <h2 className="next-title">
+                  {(user.division === "restoration" ? RESTORATION_NEXT_ACTION[stage] : undefined) ??
+                    NEXT_ACTION[stage] ??
+                    `Move to ${STAGE_LABELS[primary?.stage ?? stage]}`}
+                </h2>
+                {primary && (
+                  <>
+                    {checklist.length > 0 && (
+                      <ul className="next-list">
+                        {checklist.map((c) => (
+                          <li key={c.label} className={c.done ? "done" : c.warnOnly ? "warn" : "todo"}>
+                            <span className="next-mark" aria-hidden="true">
+                              {c.done ? "✓" : c.warnOnly ? "!" : "○"}
+                            </span>
+                            <span className="next-label">{c.label}</span>
+                            {!c.done && c.fix && editable && (
+                              <a className="next-fix" href={c.fix.href}>
+                                {c.fix.label}
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {editable &&
+                      (primary.check.ok ? (
+                        <form method="post" action={`/api/jobs/${job.id}/move`} className="next-go">
+                          <input type="hidden" name="from" value={stage} />
+                          <input type="hidden" name="to" value={primary.stage} />
+                          <button className="btn btn-primary next-btn" type="submit">
+                            {(user.division === "restoration" ? RESTORATION_MOVE_LABEL[primary.stage] : undefined) ??
+                              MOVE_LABEL[primary.stage] ??
+                              `Move to ${STAGE_LABELS[primary.stage]}`}
+                          </button>
+                          {primary.check.warnings.length > 0 && (
+                            <span className="small muted">Allowed. The items marked ! are worth a look first.</span>
                           )}
+                        </form>
+                      ) : stage === "measured" && !loaded.snapshot.hasQuote && can(user.role, "quotes.create") ? (
+                        <form method="post" action={`/api/jobs/${job.id}/quote`} className="next-go">
+                          <button className="btn btn-primary next-btn" type="submit">
+                            Build the quote
+                          </button>
+                        </form>
+                      ) : firstFix ? (
+                        <a className="btn btn-primary next-btn" href={firstFix.href}>
+                          {GO_LABEL[firstFix.href] ?? firstFix.label}
+                        </a>
+                      ) : null)}
+                    {(user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]) && (
+                      <p className="small muted next-note">
+                        {user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]}
+                      </p>
+                    )}
+                  </>
+                )}
+                {editable && (others.length > 0 || canLose || primaryOverridable) && (
+                  <details className="next-more">
+                    <summary>Other options</summary>
+                    <ul className="steps">
+                      {others.map(({ stage: to, check }) => (
+                        <li key={to} className="step">
+                          <div className="step-text">
+                            <strong>
+                              {isBack(stage, to) ? "Back to" : "Move to"} {STAGE_LABELS[to]}
+                            </strong>
+                            {!check.ok && (
+                              <ul className="tight muted small">
+                                {check.problems.map((p) => (
+                                  <li key={p}>{p}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                          <form method="post" action={`/api/jobs/${job.id}/move`}>
+                            <input type="hidden" name="from" value={stage} />
+                            <input type="hidden" name="to" value={to} />
+                            <button className="btn btn-sm btn-quiet" type="submit" disabled={!check.ok}>
+                              {isBack(stage, to) ? "Go back" : "Move"}
+                            </button>
+                          </form>
                         </li>
                       ))}
                     </ul>
-                  )}
-                  {editable &&
-                    (primary.check.ok ? (
-                      <form method="post" action={`/api/jobs/${job.id}/move`} className="next-go">
-                        <input type="hidden" name="from" value={stage} />
-                        <input type="hidden" name="to" value={primary.stage} />
-                        <button className="btn btn-primary next-btn" type="submit">
-                          {(user.division === "restoration" ? RESTORATION_MOVE_LABEL[primary.stage] : undefined) ??
-                            MOVE_LABEL[primary.stage] ??
-                            `Move to ${STAGE_LABELS[primary.stage]}`}
-                        </button>
-                        {primary.check.warnings.length > 0 && (
-                          <span className="small muted">Allowed. The items marked ! are worth a look first.</span>
-                        )}
-                      </form>
-                    ) : stage === "measured" && !loaded.snapshot.hasQuote && can(user.role, "quotes.create") ? (
-                      <form method="post" action={`/api/jobs/${job.id}/quote`} className="next-go">
-                        <button className="btn btn-primary next-btn" type="submit">
-                          Build the quote
-                        </button>
-                      </form>
-                    ) : firstFix ? (
-                      <a className="btn btn-primary next-btn" href={firstFix.href}>
-                        {GO_LABEL[firstFix.href] ?? firstFix.label}
-                      </a>
-                    ) : null)}
-                  {(user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]) && (
-                    <p className="small muted next-note">
-                      {user.division === "restoration" ? RESTORATION_AUTO_NOTE[stage] : AUTO_NOTE[stage]}
-                    </p>
-                  )}
-                </>
-              )}
-              {editable && (others.length > 0 || canLose || primaryOverridable) && (
-                <details className="next-more">
-                  <summary>Other options</summary>
-                  <ul className="steps">
-                    {others.map(({ stage: to, check }) => (
-                      <li key={to} className="step">
-                        <div className="step-text">
-                          <strong>
-                            {isBack(stage, to) ? "Back to" : "Move to"} {STAGE_LABELS[to]}
-                          </strong>
-                          {!check.ok && (
-                            <ul className="tight muted small">
-                              {check.problems.map((p) => (
-                                <li key={p}>{p}</li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                        <form method="post" action={`/api/jobs/${job.id}/move`}>
+                    {primaryOverridable && primary && (
+                      <div className="override">
+                        <p className="small">
+                          <strong>Skip ahead to {STAGE_LABELS[primary.stage]} anyway</strong> (
+                          {rules.overrideRoles.join(", ")} only, with a reason on record)
+                        </p>
+                        <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
                           <input type="hidden" name="from" value={stage} />
-                          <input type="hidden" name="to" value={to} />
-                          <button className="btn btn-sm btn-quiet" type="submit" disabled={!check.ok}>
-                            {isBack(stage, to) ? "Go back" : "Move"}
+                          <input type="hidden" name="to" value={primary.stage} />
+                          <label>
+                            Why is it OK to skip this?
+                            <textarea
+                              name="override"
+                              required
+                              minLength={OVERRIDE_REASON_MIN}
+                              maxLength={300}
+                              rows={2}
+                              placeholder={
+                                primary.stage === "closed"
+                                  ? "Example: Homeowner disputed $250; owner agreed to write it off."
+                                  : "Example: Financing approved; deposit comes with the first draw."
+                              }
+                            />
+                          </label>
+                          <button className="btn btn-sm" type="submit">
+                            Move to {STAGE_LABELS[primary.stage]} anyway
                           </button>
                         </form>
-                      </li>
-                    ))}
-                  </ul>
-                  {primaryOverridable && primary && (
-                    <div className="override">
-                      <p className="small">
-                        <strong>Skip ahead to {STAGE_LABELS[primary.stage]} anyway</strong> (
-                        {rules.overrideRoles.join(", ")} only, with a reason on record)
-                      </p>
-                      <form method="post" action={`/api/jobs/${job.id}/move`} className="override-form">
-                        <input type="hidden" name="from" value={stage} />
-                        <input type="hidden" name="to" value={primary.stage} />
-                        <label>
-                          Why is it OK to skip this?
-                          <textarea
-                            name="override"
-                            required
-                            minLength={OVERRIDE_REASON_MIN}
-                            maxLength={300}
-                            rows={2}
-                            placeholder={
-                              primary.stage === "closed"
-                                ? "Example: Homeowner disputed $250; owner agreed to write it off."
-                                : "Example: Financing approved; deposit comes with the first draw."
-                            }
-                          />
-                        </label>
-                        <button className="btn btn-sm" type="submit">
-                          Move to {STAGE_LABELS[primary.stage]} anyway
-                        </button>
-                      </form>
-                    </div>
-                  )}
-                  {canLose && (
-                    <div className="lose">
-                      <form method="post" action={`/api/jobs/${job.id}/move`} className="lose-form">
-                        <input type="hidden" name="from" value={stage} />
-                        <input type="hidden" name="to" value="lost" />
-                        <span className="muted small">Homeowner said no? A lost job can&apos;t be reopened.</span>
-                        <button className="btn btn-sm btn-danger" type="submit">
-                          Mark as lost
-                        </button>
-                      </form>
-                    </div>
-                  )}
-                </details>
-              )}
-            </>
-          )}
-        </section>
-
-        {insurance?.desk && (
-          <InsuranceBox
-            jobId={job.id}
-            customerName={job.customerName}
-            canEdit={editable}
-            desk={insurance.desk}
-            team={insurance.team}
-            statuses={CLAIM_STATUSES}
-            causes={CAUSES_OF_LOSS}
-            kinds={COMMUNICATION_KINDS}
-            outcomes={CALL_OUTCOMES}
-            problems={parse<string[]>(query.ins_e, [])}
-            saved={
-              query.m === "ins_carrier"
-                ? "Carrier saved."
-                : query.m === "ins_details"
-                  ? "Claim details saved."
-                  : query.m === "ins_log"
-                    ? "Added to the log."
-                    : query.m === "ins_email"
-                      ? "Claim email is in the Outbox, waiting for approval."
-                      : query.m === "ins_report"
-                        ? "Thanks. RooferPrime will check those details."
-                        : null
-            }
-            today={today}
-            docs={CLAIM_DOCS}
-            hasCertificate={insurance.certificate !== null}
-            hasInvoice={invoice !== null}
-          />
-        )}
-
-        <section className="panel" id="homeowner" data-jump="Homeowner">
-          <h2 className="section-title">Homeowner</h2>
-          <dl className="facts">
-            <dt>Name</dt>
-            <dd>{job.customerName}</dd>
-            <dt>Phone</dt>
-            <dd>
-              {job.customerPhone ? (
-                <a href={`tel:${job.customerPhone}`}>{formatPhone(job.customerPhone)}</a>
-              ) : (
-                <span className="muted">None</span>
-              )}
-            </dd>
-            <dt>Email</dt>
-            <dd>
-              {job.customerEmail ? (
-                <a href={`mailto:${job.customerEmail}`}>{job.customerEmail}</a>
-              ) : (
-                <span className="muted">None</span>
-              )}
-            </dd>
-            <dt>Language</dt>
-            <dd>{job.customerLocale === "es" ? "Spanish" : "English"}</dd>
-            <dt>Salesperson</dt>
-            <dd>{job.salesRepName ?? <span className="muted">Nobody yet</span>}</dd>
-            <dt>Source</dt>
-            <dd>{job.source}</dd>
-          </dl>
-        </section>
-
-        {data.customFields.length > 0 && (
-          <section className="panel" id="details" data-jump="Details">
-            <h2 className="section-title">More details</h2>
-            {can(user.role, "jobs.edit") ? (
-              <form className="form-grid" method="post" action={`/api/jobs/${job.id}/fields`}>
-                {data.customFields.map((f) => {
-                  const v = data.customValues[f.id] ?? "";
-                  const name = `f_${f.id}`;
-                  return (
-                    <label key={f.id}>
-                      {f.label}
-                      {f.kind === "yes_no" || f.kind === "choice" ? (
-                        <select name={name} defaultValue={v}>
-                          <option value="">—</option>
-                          {(f.kind === "yes_no" ? ["yes", "no"] : f.choices).map((c) => (
-                            <option key={c} value={c}>
-                              {f.kind === "yes_no" ? (c === "yes" ? "Yes" : "No") : c}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          name={name}
-                          type={f.kind === "date" ? "date" : "text"}
-                          inputMode={f.kind === "number" ? "decimal" : undefined}
-                          defaultValue={v}
-                          maxLength={500}
-                        />
-                      )}
-                    </label>
-                  );
-                })}
-                <div className="form-actions">
-                  <button className="btn btn-quiet btn-sm" type="submit">
-                    Save details
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <dl className="facts">
-                {data.customFields.map((f) => (
-                  <Fragment key={f.id}>
-                    <dt>{f.label}</dt>
-                    <dd>{showFieldValue(f, data.customValues[f.id]) || <span className="muted">—</span>}</dd>
-                  </Fragment>
-                ))}
-              </dl>
+                      </div>
+                    )}
+                    {canLose && (
+                      <div className="lose">
+                        <form method="post" action={`/api/jobs/${job.id}/move`} className="lose-form">
+                          <input type="hidden" name="from" value={stage} />
+                          <input type="hidden" name="to" value="lost" />
+                          <span className="muted small">Homeowner said no? A lost job can&apos;t be reopened.</span>
+                          <button className="btn btn-sm btn-danger" type="submit">
+                            Mark as lost
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </details>
+                )}
+              </>
             )}
           </section>
-        )}
 
-        <section className="panel" id="appointments" data-jump="Appointments">
-          <div className="panel-head">
-            <h2 className="section-title">Appointments</h2>
-            <a className="btn btn-quiet btn-sm" href={`/appointments/new?job=${job.id}`}>
-              Book
-            </a>
-          </div>
-          {appointments.length === 0 ? (
-            <p className="muted small">None yet. Book the inspection, estimate or adjuster meeting here.</p>
-          ) : (
-            <ul className="appt-job-list">
-              {appointments.map((a) => (
-                <li key={a.id} className={`s-${a.status}`}>
-                  <a href={`/appointments/${a.id}`}>
-                    <strong>{APPOINTMENT_KINDS[a.kind]}</strong>
-                    <span>
-                      {new Intl.DateTimeFormat("en-US", {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                        timeZone: "UTC",
-                      }).format(new Date(`${a.date}T12:00:00Z`))}{" "}
-                      · {clock(a.start)} · {a.repName}
-                    </span>
-                  </a>
-                  <span className={`appt-status s-${a.status}`}>{APPOINTMENT_STATUSES[a.status]}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {status !== null && (status.choices.length > 0 || status.status !== null) && (
-          <StatusPanel
-            jobId={job.id}
-            view={status}
-            canEdit={can(user.role, "jobs.progress")}
-            problem={query.sp ?? null}
-            timeZone={loaded.timeZone}
-          />
-        )}
-
-        {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
-        {user.division === "roofing" ? (
-          <>
-            {roofScanOpenTo(user) && (
-              <RoofScanPanel
-                jobId={job.id}
-                scan={roofScan}
-                editable={editable && stage !== "lost" && stage !== "closed"}
-                startProblem={query.rs ?? null}
-              />
-            )}
-
-            <MeasurementPanel
+          {insurance?.desk && (
+            <InsuranceBox
               jobId={job.id}
-              measurement={measurement}
-              editable={editable && stage !== "lost" && stage !== "closed"}
-              canCheck={editable && can(user.role, "jobs.view_all")}
-              errors={measureErrors}
-              typed={measureTyped}
-              timeZone={loaded.timeZone}
-            />
-
-            <QuotePanel
-              jobId={job.id}
-              quote={quote}
-              stale={quote !== null && measurement !== null && quote.measurementId !== measurement.id}
-              canQuote={can(user.role, "quotes.create") && measurement?.checkedAt != null && stage !== "lost"}
-              showPrices={can(user.role, "prices.view")}
-              showCosts={can(user.role, "costs.view")}
-              problems={quoteProblems}
-              timeZone={loaded.timeZone}
-              goodThrough={quote ? quoteGoodThrough(quote.madeOn, rules.quoteValidDays) : null}
-              today={todayIn(loaded.timeZone)}
-              locked={!beforeSale}
-              email={
-                quote && can(user.role, "prices.view") && stage !== "lost" ? (
-                  <EmailHomeowner
-                    jobId={job.id}
-                    what="quote"
-                    to={job.customerEmail ?? ""}
-                    subject={quoteDraft && "subject" in quoteDraft ? quoteDraft.subject : ""}
-                    body={quoteDraft && "body" in quoteDraft ? quoteDraft.body : ""}
-                    connected={mailbox !== null || ownSender !== null}
-                    canConnect={can(user.role, "settings.manage")}
-                    attachmentName="Roof quote (PDF)"
-                  />
-                ) : null
-              }
-            />
-          </>
-        ) : (
-          <RoomPanel
-            jobId={job.id}
-            rooms={rooms}
-            editable={editable && stage !== "lost" && stage !== "closed"}
-            showPrices={can(user.role, "prices.view")}
-            canSetUp={can(user.role, "settings.manage")}
-            book={restoration?.book ?? PLACEHOLDER_PRICE_BOOK}
-            settings={restoration?.estimateSettings ?? { overheadPct: 0, profitPct: 0, taxPct: 0 }}
-          />
-        )}
-        {restoration !== null && can(user.role, "prices.view") && stage !== "lost" && (
-          <AuthorizationPanel
-            jobId={job.id}
-            signedOn={loaded.snapshot.signedOn}
-            priceCents={job.basePriceCents ?? null}
-            suggestedCents={(() => {
-              const parsed = parseRooms({
-                rooms: rooms.map((r) => ({
-                  id: r.clientId,
-                  name: r.name,
-                  type: r.type,
-                  measurements: r.measurements,
-                  scopes: r.scopes,
-                })),
-              });
-              if (!parsed.ok || parsed.rooms.length === 0) return null;
-              return insuranceTotals(estimateRooms(parsed.rooms, restoration.book), restoration.estimateSettings)
-                .totalCents;
-            })()}
-            canEdit={can(user.role, "quotes.create") && !["invoiced", "depreciation_release", "closed"].includes(stage)}
-            saved={query.m === "authorization_saved"}
-            problems={parse<string[]>(query.rp_authorization, [])}
-            today={today}
-          />
-        )}
-
-        {quote !== null && beforeSale && editable && can(user.role, "prices.view") && (
-          <ChoicePanel
-            jobId={job.id}
-            quote={quote}
-            colors={colors}
-            selectedKey={choice?.selected_option_key ?? null}
-            selections={choice?.selections ?? {}}
-            signedOn={choice?.contract_signed_on ?? null}
-            today={today}
-            problems={selectionProblems}
-            soldPriceCents={job.priceCents}
-            canApproveBelowFloor={rules.belowFloorRoles.includes(user.role)}
-            repDiscount={{ mode: rules.repDiscount, maxPct: rules.repDiscountMaxPct }}
-          />
-        )}
-
-        {can(user.role, "prices.view") && quote !== null && (beforeSale || agreement !== null) && stage !== "lost" && (
-          <AgreementPanel
-            jobId={job.id}
-            agreement={agreement}
-            canPrepare={beforeSale && editable && can(user.role, "quotes.create")}
-            canVoid={beforeSale && rules.creditRoles.includes(user.role)}
-            ready={choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)}
-            required={rules.requireAgreement}
-            problems={parse<string[]>(query.agp, [])}
-            timeZone={loaded.timeZone}
-            email={
-              agreement && !agreement.voidedAt ? (
-                <EmailHomeowner
-                  jobId={job.id}
-                  what="contract"
-                  to={job.customerEmail ?? ""}
-                  subject={contractDraft && "subject" in contractDraft ? contractDraft.subject : ""}
-                  body={contractDraft && "body" in contractDraft ? contractDraft.body : ""}
-                  connected={mailbox !== null || ownSender !== null}
-                  canConnect={can(user.role, "settings.manage")}
-                  attachmentName={agreement.signedAt ? "Signed agreement (PDF)" : "Agreement (PDF)"}
-                />
-              ) : null
-            }
-          />
-        )}
-        {can(user.role, "prices.view") && quote !== null && stage !== "lost" && (
-          <PortalPanel
-            jobId={job.id}
-            homeownerEmail={job.customerEmail ?? ""}
-            canEmail={mailbox !== null || ownSender !== null}
-            canEdit={can(user.role, "jobs.edit")}
-            message={query.pm && query.pm.length < 250 ? query.pm : null}
-            problem={query.pe && query.pe.length < 250 ? query.pe : null}
-            links={portalLinks.map((l) => {
-              const live = l.revokedAt === null && l.expiresAt > new Date();
-              const made = l.createdAt.toLocaleDateString("en-US", {
-                timeZone: loaded.timeZone,
-                month: "short",
-                day: "numeric",
-              });
-              return {
-                id: l.id,
-                live,
-                label: `Made ${made}${l.createdBy ? ` by ${l.createdBy}` : ""}`,
-                opened: !live
-                  ? l.revokedAt
-                    ? "turned off"
-                    : "expired"
-                  : l.openedCount === 0
-                    ? "not opened yet"
-                    : `opened ${l.openedCount} time${l.openedCount === 1 ? "" : "s"}`,
-              };
-            })}
-          />
-        )}
-        <ChecklistPanel
-          jobId={job.id}
-          kind="inspection"
-          title="Inspection checklist"
-          lines={inspection}
-          canTick={editable && can(user.role, "jobs.edit")}
-          problem={query.ckp && query.ckp.length < 200 ? query.ckp : null}
-          timeZone={loaded.timeZone}
-        />
-        {!beforeSale && stage !== "lost" && (
-          <ChecklistPanel
-            jobId={job.id}
-            kind="install"
-            title="Install checklist"
-            lines={install}
-            canTick={editable && can(user.role, "jobs.edit")}
-            problem={null}
-            timeZone={loaded.timeZone}
-          />
-        )}
-        {can(user.role, "jobs.edit") && (
-          <JobFilesPanel
-            jobId={job.id}
-            files={jobFiles.filter((f) => !f.removedAt).map(fileRow)}
-            removed={jobFiles.filter((f) => f.removedAt).map(fileRow)}
-            categories={FILE_CATEGORIES.map((k) => [k, FILE_CATEGORY_LABELS[k]])}
-            canAdd={editable && !user.readOnly}
-            message={
-              query.fm === "update"
-                ? "File saved."
-                : query.fm === "remove"
-                  ? "File removed. It's kept under Removed files."
-                  : query.fm === "restore"
-                    ? "File put back."
-                    : null
-            }
-            problem={query.fe ? String(query.fe).slice(0, 200) : null}
-          />
-        )}
-        {(jobDocs.length > 0 || docTemplates.length > 0 || can(user.role, "settings.manage")) && (
-          <DocumentsPanel
-            jobId={job.id}
-            docs={jobDocs}
-            templates={docTemplates}
-            canPrepare={editable && can(user.role, "jobs.edit")}
-            canVoid={can(user.role, "settings.manage") || user.role === "manager"}
-            problems={parse<string[]>(query.dcp, [])}
-            timeZone={loaded.timeZone}
-          />
-        )}
-        {restoration !== null && stage !== "lost" && (
-          <WorkSchedulePanel
-            jobId={job.id}
-            days={restoration.workDays}
-            crews={crews.map((c) => ({ id: c.id, name: c.name }))}
-            canEdit={can(user.role, "schedule.manage") && stage !== "closed"}
-            problems={parse<string[]>(query.rp_schedule, [])}
-            saved={
-              query.m === "days_added"
-                ? "Added to the schedule."
-                : query.m === "day_done"
-                  ? "Marked done."
-                  : query.m === "day_removed"
-                    ? "Taken off the schedule."
-                    : null
-            }
-            today={today}
-          />
-        )}
-        {restoration === null && !beforeSale && stage !== "lost" && (
-          <InstallPanel
-            jobId={job.id}
-            installDate={job.installDate}
-            offer={offer}
-            link={offer ? `${origin}/pick/${offer.token}` : null}
-            canOffer={can(user.role, "schedule.manage") && stage !== "closed"}
-            problem={query.dp ?? null}
-          >
-            {can(user.role, "schedule.manage") ? (
-              <CrewPicker
-                jobId={job.id}
-                crews={crews.map((c) => ({ id: c.id, name: c.name, coi: c.coi }))}
-                crewId={crewRow?.crew_id ?? null}
-                problem={query.cp ?? null}
-              />
-            ) : (
-              <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
-            )}
-          </InstallPanel>
-        )}
-
-        {restoration !== null && (
-          <>
-            <MitigationPanel
-              jobId={job.id}
-              mitigation={restoration.mitigation}
+              customerName={job.customerName}
               canEdit={editable}
-              problems={parse<string[]>(query.rp_mitigation, [])}
-              saved={query.m === "mitigation_saved"}
+              desk={insurance.desk}
+              team={insurance.team}
+              statuses={CLAIM_STATUSES}
+              causes={CAUSES_OF_LOSS}
+              kinds={COMMUNICATION_KINDS}
+              outcomes={CALL_OUTCOMES}
+              problems={parse<string[]>(query.ins_e, [])}
+              saved={
+                query.m === "ins_carrier"
+                  ? "Carrier saved."
+                  : query.m === "ins_details"
+                    ? "Claim details saved."
+                    : query.m === "ins_log"
+                      ? "Added to the log."
+                      : query.m === "ins_email"
+                        ? "Claim email is in the Outbox, waiting for approval."
+                        : query.m === "ins_report"
+                          ? "Thanks. RooferPrime will check those details."
+                          : null
+              }
+              today={today}
+              docs={CLAIM_DOCS}
+              hasCertificate={insurance.certificate !== null}
+              hasInvoice={invoice !== null}
+            />
+          )}
+
+          <section className="panel" id="homeowner" data-jump="Homeowner">
+            <h2 className="section-title">Homeowner</h2>
+            <dl className="facts">
+              <dt>Name</dt>
+              <dd>{job.customerName}</dd>
+              <dt>Phone</dt>
+              <dd>
+                {job.customerPhone ? (
+                  <a href={`tel:${job.customerPhone}`}>{formatPhone(job.customerPhone)}</a>
+                ) : (
+                  <span className="muted">None</span>
+                )}
+              </dd>
+              <dt>Email</dt>
+              <dd>
+                {job.customerEmail ? (
+                  <a href={`mailto:${job.customerEmail}`}>{job.customerEmail}</a>
+                ) : (
+                  <span className="muted">None</span>
+                )}
+              </dd>
+              <dt>Language</dt>
+              <dd>{job.customerLocale === "es" ? "Spanish" : "English"}</dd>
+              <dt>Salesperson</dt>
+              <dd>{job.salesRepName ?? <span className="muted">Nobody yet</span>}</dd>
+              <dt>Source</dt>
+              <dd>{job.source}</dd>
+            </dl>
+          </section>
+
+          {data.customFields.length > 0 && (
+            <section className="panel" id="details" data-jump="Details">
+              <h2 className="section-title">More details</h2>
+              {can(user.role, "jobs.edit") ? (
+                <form className="form-grid" method="post" action={`/api/jobs/${job.id}/fields`}>
+                  {data.customFields.map((f) => {
+                    const v = data.customValues[f.id] ?? "";
+                    const name = `f_${f.id}`;
+                    return (
+                      <label key={f.id}>
+                        {f.label}
+                        {f.kind === "yes_no" || f.kind === "choice" ? (
+                          <select name={name} defaultValue={v}>
+                            <option value="">—</option>
+                            {(f.kind === "yes_no" ? ["yes", "no"] : f.choices).map((c) => (
+                              <option key={c} value={c}>
+                                {f.kind === "yes_no" ? (c === "yes" ? "Yes" : "No") : c}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            name={name}
+                            type={f.kind === "date" ? "date" : "text"}
+                            inputMode={f.kind === "number" ? "decimal" : undefined}
+                            defaultValue={v}
+                            maxLength={500}
+                          />
+                        )}
+                      </label>
+                    );
+                  })}
+                  <div className="form-actions">
+                    <button className="btn btn-quiet btn-sm" type="submit">
+                      Save details
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <dl className="facts">
+                  {data.customFields.map((f) => (
+                    <Fragment key={f.id}>
+                      <dt>{f.label}</dt>
+                      <dd>{showFieldValue(f, data.customValues[f.id]) || <span className="muted">—</span>}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+            </section>
+          )}
+
+          <section className="panel" id="appointments" data-jump="Appointments">
+            <div className="panel-head">
+              <h2 className="section-title">Appointments</h2>
+              <a className="btn btn-quiet btn-sm" href={`/appointments/new?job=${job.id}`}>
+                Book
+              </a>
+            </div>
+            {appointments.length === 0 ? (
+              <p className="muted small">None yet. Book the inspection, estimate or adjuster meeting here.</p>
+            ) : (
+              <ul className="appt-job-list">
+                {appointments.map((a) => (
+                  <li key={a.id} className={`s-${a.status}`}>
+                    <a href={`/appointments/${a.id}`}>
+                      <strong>{APPOINTMENT_KINDS[a.kind]}</strong>
+                      <span>
+                        {new Intl.DateTimeFormat("en-US", {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          timeZone: "UTC",
+                        }).format(new Date(`${a.date}T12:00:00Z`))}{" "}
+                        · {clock(a.start)} · {a.repName}
+                      </span>
+                    </a>
+                    <span className={`appt-status s-${a.status}`}>{APPOINTMENT_STATUSES[a.status]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {status !== null && (status.choices.length > 0 || status.status !== null) && (
+            <StatusPanel
+              jobId={job.id}
+              view={status}
+              canEdit={can(user.role, "jobs.progress")}
+              problem={query.sp ?? null}
+              timeZone={loaded.timeZone}
+            />
+          )}
+
+          {/* Roof measurements and shingle quotes are Roofing tools. Restoration gets room scans instead. */}
+          {user.division === "roofing" ? (
+            <>
+              {roofScanOpenTo(user) && (
+                <RoofScanPanel
+                  jobId={job.id}
+                  scan={roofScan}
+                  editable={editable && stage !== "lost" && stage !== "closed"}
+                  startProblem={query.rs ?? null}
+                />
+              )}
+
+              <MeasurementPanel
+                jobId={job.id}
+                measurement={measurement}
+                editable={editable && stage !== "lost" && stage !== "closed"}
+                canCheck={editable && can(user.role, "jobs.view_all")}
+                errors={measureErrors}
+                typed={measureTyped}
+                timeZone={loaded.timeZone}
+              />
+
+              <QuotePanel
+                jobId={job.id}
+                quote={quote}
+                stale={quote !== null && measurement !== null && quote.measurementId !== measurement.id}
+                canQuote={can(user.role, "quotes.create") && measurement?.checkedAt != null && stage !== "lost"}
+                showPrices={can(user.role, "prices.view")}
+                showCosts={can(user.role, "costs.view")}
+                problems={quoteProblems}
+                timeZone={loaded.timeZone}
+                goodThrough={quote ? quoteGoodThrough(quote.madeOn, rules.quoteValidDays) : null}
+                today={todayIn(loaded.timeZone)}
+                locked={!beforeSale}
+                email={
+                  quote && can(user.role, "prices.view") && stage !== "lost" ? (
+                    <EmailHomeowner
+                      jobId={job.id}
+                      what="quote"
+                      to={job.customerEmail ?? ""}
+                      subject={quoteDraft && "subject" in quoteDraft ? quoteDraft.subject : ""}
+                      body={quoteDraft && "body" in quoteDraft ? quoteDraft.body : ""}
+                      connected={mailbox !== null || ownSender !== null}
+                      canConnect={can(user.role, "settings.manage")}
+                      attachmentName="Roof quote (PDF)"
+                    />
+                  ) : null
+                }
+              />
+            </>
+          ) : (
+            <RoomPanel
+              jobId={job.id}
+              rooms={rooms}
+              editable={editable && stage !== "lost" && stage !== "closed"}
+              showPrices={can(user.role, "prices.view")}
+              canSetUp={can(user.role, "settings.manage")}
+              book={restoration?.book ?? PLACEHOLDER_PRICE_BOOK}
+              settings={restoration?.estimateSettings ?? { overheadPct: 0, profitPct: 0, taxPct: 0 }}
+            />
+          )}
+          {restoration !== null && can(user.role, "prices.view") && stage !== "lost" && (
+            <AuthorizationPanel
+              jobId={job.id}
+              signedOn={loaded.snapshot.signedOn}
+              priceCents={job.basePriceCents ?? null}
+              suggestedCents={(() => {
+                const parsed = parseRooms({
+                  rooms: rooms.map((r) => ({
+                    id: r.clientId,
+                    name: r.name,
+                    type: r.type,
+                    measurements: r.measurements,
+                    scopes: r.scopes,
+                  })),
+                });
+                if (!parsed.ok || parsed.rooms.length === 0) return null;
+                return insuranceTotals(estimateRooms(parsed.rooms, restoration.book), restoration.estimateSettings)
+                  .totalCents;
+              })()}
+              canEdit={
+                can(user.role, "quotes.create") && !["invoiced", "depreciation_release", "closed"].includes(stage)
+              }
+              saved={query.m === "authorization_saved"}
+              problems={parse<string[]>(query.rp_authorization, [])}
               today={today}
             />
-            <AccessPanel
+          )}
+
+          {quote !== null && beforeSale && editable && can(user.role, "prices.view") && (
+            <ChoicePanel
               jobId={job.id}
-              access={restoration.access}
-              canEdit={editable}
-              saved={query.m === "access_saved"}
+              quote={quote}
+              colors={colors}
+              selectedKey={choice?.selected_option_key ?? null}
+              selections={choice?.selections ?? {}}
+              signedOn={choice?.contract_signed_on ?? null}
+              today={today}
+              problems={selectionProblems}
+              soldPriceCents={job.priceCents}
+              canApproveBelowFloor={rules.belowFloorRoles.includes(user.role)}
+              repDiscount={{ mode: rules.repDiscount, maxPct: rules.repDiscountMaxPct }}
             />
-          </>
-        )}
+          )}
 
-        {insurance !== null && (
-          <ClaimPanel
-            jobId={job.id}
-            claim={insurance.claim}
-            money={
-              insurance.claim?.scopeTotalCents != null && job.priceCents !== null
-                ? claimMoney({
-                    scopeCents: insurance.claim.scopeTotalCents,
-                    supplementsCents: insurance.claim.supplementCents ?? 0,
-                    depreciationCents: insurance.claim.depreciationCents ?? 0,
-                    deductibleCents: insurance.claim.deductibleCents ?? 0,
-                    contractCents: job.priceCents,
-                    payments: payments.filter((p) => !p.voided),
-                  })
-                : null
-            }
-            carriers={insurance.carriers}
-            certificate={insurance.certificate}
-            certificateProblems={insurance.certificateProblems}
-            canEdit={editable}
-            problems={parse<string[]>(query.cp_claim, [])}
-            saved={
-              query.m === "claim_saved"
-                ? "Claim saved."
-                : query.m === "coc_sent"
-                  ? "Certificate queued in the Outbox to the carrier."
-                  : null
-            }
-          />
-        )}
-
-        <PhotosPanel
-          jobId={job.id}
-          photos={photos}
-          canAdd={can(user.role, "photos.add")}
-          canDelete={can(user.role, "jobs.edit")}
-          timeZone={loaded.timeZone}
-          report={
-            <PhotoReportBar
+          {can(user.role, "prices.view") &&
+            quote !== null &&
+            (beforeSale || agreement !== null) &&
+            stage !== "lost" && (
+              <AgreementPanel
+                jobId={job.id}
+                agreement={agreement}
+                canPrepare={beforeSale && editable && can(user.role, "quotes.create")}
+                canVoid={beforeSale && rules.creditRoles.includes(user.role)}
+                ready={
+                  choice?.selected_option_key != null && job.priceCents !== null && Boolean(choice?.selections?.field)
+                }
+                required={rules.requireAgreement}
+                problems={parse<string[]>(query.agp, [])}
+                timeZone={loaded.timeZone}
+                email={
+                  agreement && !agreement.voidedAt ? (
+                    <EmailHomeowner
+                      jobId={job.id}
+                      what="contract"
+                      to={job.customerEmail ?? ""}
+                      subject={contractDraft && "subject" in contractDraft ? contractDraft.subject : ""}
+                      body={contractDraft && "body" in contractDraft ? contractDraft.body : ""}
+                      connected={mailbox !== null || ownSender !== null}
+                      canConnect={can(user.role, "settings.manage")}
+                      attachmentName={agreement.signedAt ? "Signed agreement (PDF)" : "Agreement (PDF)"}
+                    />
+                  ) : null
+                }
+              />
+            )}
+          {can(user.role, "prices.view") && quote !== null && stage !== "lost" && (
+            <PortalPanel
               jobId={job.id}
-              canShare={can(user.role, "photos.add") && !user.readOnly}
-              photos={photos.map((p) => ({
-                id: p.id,
-                tag: p.tag,
-                tagName: PHOTO_TAGS[p.tag] ?? p.tag,
-                thumb: `/api/photos/${p.id}?size=thumb${p.markedAt ? `&v=${Date.parse(p.markedAt)}` : ""}`,
-              }))}
-              links={reportLinks.map((l) => {
-                const live = !l.revokedAt && l.expiresAt > new Date();
-                const day = (d: Date) =>
-                  new Intl.DateTimeFormat("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    timeZone: loaded.timeZone,
-                  }).format(d);
+              homeownerEmail={job.customerEmail ?? ""}
+              canEmail={mailbox !== null || ownSender !== null}
+              canEdit={can(user.role, "jobs.edit")}
+              message={query.pm && query.pm.length < 250 ? query.pm : null}
+              problem={query.pe && query.pe.length < 250 ? query.pe : null}
+              links={portalLinks.map((l) => {
+                const live = l.revokedAt === null && l.expiresAt > new Date();
+                const made = l.createdAt.toLocaleDateString("en-US", {
+                  timeZone: loaded.timeZone,
+                  month: "short",
+                  day: "numeric",
+                });
                 return {
                   id: l.id,
-                  title: l.title,
                   live,
-                  label: l.revokedAt
-                    ? `Turned off ${day(l.revokedAt)}`
-                    : live
-                      ? `Works until ${day(l.expiresAt)}${l.createdBy ? ` · sent by ${l.createdBy}` : ""}`
-                      : `Expired ${day(l.expiresAt)}`,
-                  opened:
-                    l.openedCount === 0
+                  label: `Made ${made}${l.createdBy ? ` by ${l.createdBy}` : ""}`,
+                  opened: !live
+                    ? l.revokedAt
+                      ? "turned off"
+                      : "expired"
+                    : l.openedCount === 0
                       ? "not opened yet"
-                      : `opened ${l.openedCount} ${l.openedCount === 1 ? "time" : "times"}`,
+                      : `opened ${l.openedCount} time${l.openedCount === 1 ? "" : "s"}`,
                 };
               })}
             />
-          }
-          upload={
-            <FieldCamUpload
-              jobId={job.id}
-              defaultTag={photos.some((p) => p.isCover || p.tag === "front") ? "progress" : "front"}
-            />
-          }
-        />
-
-        {(field.steps.length > 0 || field.notes.length > 0) && (
-          <FieldPanel
+          )}
+          <ChecklistPanel
             jobId={job.id}
-            field={field}
+            kind="inspection"
+            title="Inspection checklist"
+            lines={inspection}
+            canTick={editable && can(user.role, "jobs.edit")}
+            problem={query.ckp && query.ckp.length < 200 ? query.ckp : null}
             timeZone={loaded.timeZone}
-            canClear={can(user.role, "jobs.progress")}
           />
-        )}
-
-        {invoice !== null && can(user.role, "prices.view") && (
-          <InvoicePanel
-            invoice={invoice}
-            link={`${origin}/invoice/${invoice.token}`}
-            paidCents={payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0)}
-          />
-        )}
-
-        {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
-          <ChangeOrdersPanel
-            jobId={job.id}
-            changeOrders={changeOrders}
-            basePriceCents={job.basePriceCents}
-            canAdd={
-              (can(user.role, "quotes.create") || rules.creditRoles.includes(user.role)) &&
-              CHANGE_ORDER_STAGES.includes(stage)
-            }
-            canCredit={rules.creditRoles.includes(user.role) && CHANGE_ORDER_STAGES.includes(stage)}
-            problems={parse<string[]>(query.cop, [])}
-            today={today}
-          />
-        )}
-
-        {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
-          <PaymentsPanel
-            jobId={job.id}
-            payments={payments}
-            priceCents={job.priceCents}
-            depositNeededCents={
-              job.track === "retail" && job.priceCents !== null && ["sold"].includes(stage)
-                ? requiredDepositCents({ priceCents: job.priceCents }, loaded.settings)
-                : null
-            }
-            canRecord={can(user.role, "books.edit")}
-            canRefund={can(user.role, "books.edit") && rules.refundRoles.includes(user.role)}
-            overpayment={rules.overpayment}
-            problems={parse<string[]>(query.pp, [])}
-            today={today}
-            openForm={
-              (stage === "invoiced" || stage === "depreciation_release") &&
-              job.priceCents !== null &&
-              payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0) < job.priceCents
-            }
-          />
-        )}
-
-        {costing !== null && !beforeSale && stage !== "lost" && (
-          <CostingPanel
-            jobId={job.id}
-            costing={costing}
-            canRecord={can(user.role, "books.edit")}
-            problems={parse<string[]>(query.kp, [])}
-            today={today}
-          />
-        )}
-
-        {orders.length > 0 && (
-          <PurchaseOrderPanel
-            jobId={job.id}
-            orders={orders}
-            showCosts={can(user.role, "costs.view")}
-            canEdit={can(user.role, "orders.edit") && job.stage !== "closed" && job.stage !== "lost"}
-            problems={parse<string[]>(query.pop, [])}
-          />
-        )}
-
-        {outbox.length > 0 && (
-          <section className="panel span-all" id="outbox">
-            <h2 className="section-title">Messages for this job</h2>
-            <OutboxList
-              items={outbox}
-              canDecide={can(user.role, "outbox.approve")}
-              back={`/jobs/${job.id}#outbox`}
-              showJob={false}
+          {!beforeSale && stage !== "lost" && (
+            <ChecklistPanel
+              jobId={job.id}
+              kind="install"
+              title="Install checklist"
+              lines={install}
+              canTick={editable && can(user.role, "jobs.edit")}
+              problem={null}
+              timeZone={loaded.timeZone}
             />
-          </section>
-        )}
+          )}
+          {can(user.role, "jobs.edit") && (
+            <JobFilesPanel
+              jobId={job.id}
+              files={jobFiles.filter((f) => !f.removedAt).map(fileRow)}
+              removed={jobFiles.filter((f) => f.removedAt).map(fileRow)}
+              categories={FILE_CATEGORIES.map((k) => [k, FILE_CATEGORY_LABELS[k]])}
+              canAdd={editable && !user.readOnly}
+              message={
+                query.fm === "update"
+                  ? "File saved."
+                  : query.fm === "remove"
+                    ? "File removed. It's kept under Removed files."
+                    : query.fm === "restore"
+                      ? "File put back."
+                      : null
+              }
+              problem={query.fe ? String(query.fe).slice(0, 200) : null}
+            />
+          )}
+          {(jobDocs.length > 0 || docTemplates.length > 0 || can(user.role, "settings.manage")) && (
+            <DocumentsPanel
+              jobId={job.id}
+              docs={jobDocs}
+              templates={docTemplates}
+              canPrepare={editable && can(user.role, "jobs.edit")}
+              canVoid={can(user.role, "settings.manage") || user.role === "manager"}
+              problems={parse<string[]>(query.dcp, [])}
+              timeZone={loaded.timeZone}
+            />
+          )}
+          {restoration !== null && stage !== "lost" && (
+            <WorkSchedulePanel
+              jobId={job.id}
+              days={restoration.workDays}
+              crews={crews.map((c) => ({ id: c.id, name: c.name }))}
+              canEdit={can(user.role, "schedule.manage") && stage !== "closed"}
+              problems={parse<string[]>(query.rp_schedule, [])}
+              saved={
+                query.m === "days_added"
+                  ? "Added to the schedule."
+                  : query.m === "day_done"
+                    ? "Marked done."
+                    : query.m === "day_removed"
+                      ? "Taken off the schedule."
+                      : null
+              }
+              today={today}
+            />
+          )}
+          {restoration === null && !beforeSale && stage !== "lost" && (
+            <InstallPanel
+              jobId={job.id}
+              installDate={job.installDate}
+              offer={offer}
+              link={offer ? `${origin}/pick/${offer.token}` : null}
+              canOffer={can(user.role, "schedule.manage") && stage !== "closed"}
+              problem={query.dp ?? null}
+            >
+              {can(user.role, "schedule.manage") ? (
+                <CrewPicker
+                  jobId={job.id}
+                  crews={crews.map((c) => ({ id: c.id, name: c.name, coi: c.coi }))}
+                  crewId={crewRow?.crew_id ?? null}
+                  problem={query.cp ?? null}
+                />
+              ) : (
+                <p className="small">Crew: {crewRow?.crew_name ?? "not assigned yet"}</p>
+              )}
+            </InstallPanel>
+          )}
 
-        <section className="panel span-all" id="activity" data-jump="History">
-          <h2 className="section-title">Activity</h2>
-          <ul className="activity">
-            {history.map((e, i) => (
-              <li key={`${e.at.toISOString()}-${i}`}>
-                <span className="dot" aria-hidden="true" />
-                <div>
-                  <span>
-                    {e.from === null
-                      ? "Lead created"
-                      : `${STAGE_LABELS[e.from as Stage] ?? e.from} → ${STAGE_LABELS[e.to as Stage] ?? e.to}`}
-                  </span>
-                  <span className="muted small">
-                    {" "}
-                    · {when(e.at, loaded.timeZone)}
-                    {e.actorName ? ` · ${e.actorName}` : ""}
-                  </span>
-                  {e.warnings.length > 0 && <p className="warn small">Moved with warnings: {e.warnings.join(" ")}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+          {restoration !== null && (
+            <>
+              <MitigationPanel
+                jobId={job.id}
+                mitigation={restoration.mitigation}
+                canEdit={editable}
+                problems={parse<string[]>(query.rp_mitigation, [])}
+                saved={query.m === "mitigation_saved"}
+                today={today}
+              />
+              <AccessPanel
+                jobId={job.id}
+                access={restoration.access}
+                canEdit={editable}
+                saved={query.m === "access_saved"}
+              />
+            </>
+          )}
+
+          {insurance !== null && (
+            <ClaimPanel
+              jobId={job.id}
+              claim={insurance.claim}
+              money={
+                insurance.claim?.scopeTotalCents != null && job.priceCents !== null
+                  ? claimMoney({
+                      scopeCents: insurance.claim.scopeTotalCents,
+                      supplementsCents: insurance.claim.supplementCents ?? 0,
+                      depreciationCents: insurance.claim.depreciationCents ?? 0,
+                      deductibleCents: insurance.claim.deductibleCents ?? 0,
+                      contractCents: job.priceCents,
+                      payments: payments.filter((p) => !p.voided),
+                    })
+                  : null
+              }
+              carriers={insurance.carriers}
+              certificate={insurance.certificate}
+              certificateProblems={insurance.certificateProblems}
+              canEdit={editable}
+              problems={parse<string[]>(query.cp_claim, [])}
+              saved={
+                query.m === "claim_saved"
+                  ? "Claim saved."
+                  : query.m === "coc_sent"
+                    ? "Certificate queued in the Outbox to the carrier."
+                    : null
+              }
+            />
+          )}
+
+          <PhotosPanel
+            jobId={job.id}
+            photos={photos}
+            canAdd={can(user.role, "photos.add")}
+            canDelete={can(user.role, "jobs.edit")}
+            timeZone={loaded.timeZone}
+            report={
+              <PhotoReportBar
+                jobId={job.id}
+                canShare={can(user.role, "photos.add") && !user.readOnly}
+                photos={photos.map((p) => ({
+                  id: p.id,
+                  tag: p.tag,
+                  tagName: PHOTO_TAGS[p.tag] ?? p.tag,
+                  thumb: `/api/photos/${p.id}?size=thumb${p.markedAt ? `&v=${Date.parse(p.markedAt)}` : ""}`,
+                }))}
+                links={reportLinks.map((l) => {
+                  const live = !l.revokedAt && l.expiresAt > new Date();
+                  const day = (d: Date) =>
+                    new Intl.DateTimeFormat("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      timeZone: loaded.timeZone,
+                    }).format(d);
+                  return {
+                    id: l.id,
+                    title: l.title,
+                    live,
+                    label: l.revokedAt
+                      ? `Turned off ${day(l.revokedAt)}`
+                      : live
+                        ? `Works until ${day(l.expiresAt)}${l.createdBy ? ` · sent by ${l.createdBy}` : ""}`
+                        : `Expired ${day(l.expiresAt)}`,
+                    opened:
+                      l.openedCount === 0
+                        ? "not opened yet"
+                        : `opened ${l.openedCount} ${l.openedCount === 1 ? "time" : "times"}`,
+                  };
+                })}
+              />
+            }
+            upload={
+              <FieldCamUpload
+                jobId={job.id}
+                defaultTag={photos.some((p) => p.isCover || p.tag === "front") ? "progress" : "front"}
+              />
+            }
+          />
+
+          {(field.steps.length > 0 || field.notes.length > 0) && (
+            <FieldPanel
+              jobId={job.id}
+              field={field}
+              timeZone={loaded.timeZone}
+              canClear={can(user.role, "jobs.progress")}
+            />
+          )}
+
+          {invoice !== null && can(user.role, "prices.view") && (
+            <InvoicePanel
+              invoice={invoice}
+              link={`${origin}/invoice/${invoice.token}`}
+              paidCents={payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0)}
+            />
+          )}
+
+          {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
+            <ChangeOrdersPanel
+              jobId={job.id}
+              changeOrders={changeOrders}
+              basePriceCents={job.basePriceCents}
+              canAdd={
+                (can(user.role, "quotes.create") || rules.creditRoles.includes(user.role)) &&
+                CHANGE_ORDER_STAGES.includes(stage)
+              }
+              canCredit={rules.creditRoles.includes(user.role) && CHANGE_ORDER_STAGES.includes(stage)}
+              problems={parse<string[]>(query.cop, [])}
+              today={today}
+            />
+          )}
+
+          {!beforeSale && stage !== "lost" && can(user.role, "prices.view") && (
+            <PaymentsPanel
+              jobId={job.id}
+              payments={payments}
+              priceCents={job.priceCents}
+              depositNeededCents={
+                job.track === "retail" && job.priceCents !== null && ["sold"].includes(stage)
+                  ? requiredDepositCents({ priceCents: job.priceCents }, loaded.settings)
+                  : null
+              }
+              canRecord={can(user.role, "books.edit")}
+              canRefund={can(user.role, "books.edit") && rules.refundRoles.includes(user.role)}
+              overpayment={rules.overpayment}
+              problems={parse<string[]>(query.pp, [])}
+              today={today}
+              openForm={
+                (stage === "invoiced" || stage === "depreciation_release") &&
+                job.priceCents !== null &&
+                payments.filter((p) => !p.voided).reduce((s, p) => s + p.amountCents, 0) < job.priceCents
+              }
+            />
+          )}
+
+          {costing !== null && !beforeSale && stage !== "lost" && (
+            <CostingPanel
+              jobId={job.id}
+              costing={costing}
+              canRecord={can(user.role, "books.edit")}
+              problems={parse<string[]>(query.kp, [])}
+              today={today}
+            />
+          )}
+
+          {orders.length > 0 && (
+            <PurchaseOrderPanel
+              jobId={job.id}
+              orders={orders}
+              showCosts={can(user.role, "costs.view")}
+              canEdit={can(user.role, "orders.edit") && job.stage !== "closed" && job.stage !== "lost"}
+              problems={parse<string[]>(query.pop, [])}
+            />
+          )}
+
+          {outbox.length > 0 && (
+            <section className="panel span-all" id="outbox">
+              <h2 className="section-title">Messages for this job</h2>
+              <OutboxList
+                items={outbox}
+                canDecide={can(user.role, "outbox.approve")}
+                back={`/jobs/${job.id}#outbox`}
+                showJob={false}
+              />
+            </section>
+          )}
+
+          <section className="panel span-all" id="activity" data-jump="History">
+            <h2 className="section-title">Activity</h2>
+            <ul className="activity">
+              {history.map((e, i) => (
+                <li key={`${e.at.toISOString()}-${i}`}>
+                  <span className="dot" aria-hidden="true" />
+                  <div>
+                    <span>
+                      {e.from === null
+                        ? "Lead created"
+                        : `${STAGE_LABELS[e.from as Stage] ?? e.from} → ${STAGE_LABELS[e.to as Stage] ?? e.to}`}
+                    </span>
+                    <span className="muted small">
+                      {" "}
+                      · {when(e.at, loaded.timeZone)}
+                      {e.actorName ? ` · ${e.actorName}` : ""}
+                    </span>
+                    {e.warnings.length > 0 && <p className="warn small">Moved with warnings: {e.warnings.join(" ")}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
       </div>
     </Shell>
   );

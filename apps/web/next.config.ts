@@ -50,6 +50,15 @@ const config: NextConfig = {
             : h,
         ),
       },
+      // The Weather map reads USGS map squares directly too.
+      {
+        source: "/weather",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy"
+            ? { ...h, value: `${h.value}; connect-src 'self' https://basemap.nationalmap.gov` }
+            : h,
+        ),
+      },
       // Asked for by version, so a phone can keep it.
       { source: "/map-worker.js", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/api/files/:path*", headers: securityHeaders.filter((h) => h.key !== "Content-Security-Policy") },
