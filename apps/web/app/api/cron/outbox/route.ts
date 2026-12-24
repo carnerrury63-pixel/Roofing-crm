@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { companiesWithEmailToSend } from "@reroof/db";
 import { checkLinkedAccounts } from "@/lib/identity-check";
+import { fillMapPoints } from "@/lib/map-points";
 import { sendCompanyEmail } from "@/lib/mail-send";
 import { db } from "@/lib/server";
 
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
   }
   // People who sign in with their work email and are still signed in: is that account still on?
   const accounts = await checkLinkedAccounts({ limit: 150 }).catch(() => ({ checked: 0, locked: 0, trouble: 0 }));
+  // Job addresses still missing a map point (for Weather and maps).
+  const mapPoints = await fillMapPoints({ limit: 150 }).catch(() => ({ tried: 0, found: 0 }));
   const list = await db().platform((tx) => companiesWithEmailToSend(tx));
   let sent = 0;
   let failed = 0;
@@ -31,5 +34,5 @@ export async function GET(request: Request) {
     sent += r.sent;
     failed += r.failed;
   }
-  return NextResponse.json({ companies: list.length, sent, failed, accounts });
+  return NextResponse.json({ companies: list.length, sent, failed, accounts, mapPoints });
 }

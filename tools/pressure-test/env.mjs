@@ -21,7 +21,7 @@ const web = new URL('../../apps/web', import.meta.url).pathname;
 const env = { ...process.env, DATABASE_URL: OWNER_URL, APP_URL: `http://localhost:${PORT_WEB}`, NODE_ENV: 'production', STRIPE_SECRET_KEY: 'sk_test_sim_only', STRIPE_WEBHOOK_SECRET: 'whsec_sim_only', CRON_SECRET: 'sim-cron-secret',
   // Email through a stand-in for Google and Microsoft (mail-sim.mjs runs it on 3199); nothing real is ever sent.
   GOOGLE_CLIENT_ID: 'sim-google-id', GOOGLE_CLIENT_SECRET: 'sim-google-secret', MICROSOFT_CLIENT_ID: 'sim-ms-id', MICROSOFT_CLIENT_SECRET: 'sim-ms-secret',
-  MAIL_TOKEN_KEY: 'c2ltLW9ubHktbWFpbC1rZXktMzItYnl0ZXMtbG9uZyE=', MAIL_PROVIDER_BASE: 'http://127.0.0.1:3199', WEATHER_SPC_BASE: 'http://127.0.0.1:3198/spc', WEATHER_NWS_BASE: 'http://127.0.0.1:3198/nws' };
+  MAIL_TOKEN_KEY: 'c2ltLW9ubHktbWFpbC1rZXktMzItYnl0ZXMtbG9uZyE=', MAIL_PROVIDER_BASE: 'http://127.0.0.1:3199', WEATHER_SPC_BASE: 'http://127.0.0.1:3198/spc', WEATHER_NWS_BASE: 'http://127.0.0.1:3198/nws', GEOCODE_BASE: 'http://127.0.0.1:3198/census' };
 let adminLink = null;
 if (fresh) {
   const c = pg.getPgClient(); await c.connect();

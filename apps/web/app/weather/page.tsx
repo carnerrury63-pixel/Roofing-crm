@@ -1,4 +1,7 @@
+import { after } from "next/server";
 import { getProfile } from "@reroof/db";
+import { fillMapPoints } from "@/lib/map-points";
+import { addressesWaiting } from "@/lib/weather-data";
 import { Shell } from "@/components/shell";
 import { WeatherMap, type MapDot } from "@/components/weather-map";
 import { todayIn } from "@/lib/jobs";
@@ -89,15 +92,19 @@ export default async function WeatherPage({
         ORDER BY j.install_date, c.name LIMIT 200`,
       [todayIn(tz)],
     );
+    const waiting = await addressesWaiting(tx);
     return {
       tz,
       profile,
+      waiting,
       center: center?.lat != null && center.lon != null ? { lat: center.lat, lon: center.lon } : null,
       jobs,
       installs,
     };
   });
   const today = todayIn(data.tz);
+  // Job addresses still missing a map point get looked up once this page is on its way.
+  if (data.waiting > 0) after(() => fillMapPoints({ tenantId: user.tenantId, limit: 60 }).catch(() => undefined));
   const spots: JobSpot[] = data.jobs.map((j) => ({
     id: j.id,
     name: j.name,
@@ -252,8 +259,15 @@ export default async function WeatherPage({
                 {jobsHit.size > 0 && ` ${jobsHit.size} of your jobs are within ${JOB_MILES} miles of a report.`}
               </p>
             )}
-            {!data.center && (
-              <p className="small muted">Add addresses to jobs to see storms by distance from where you work.</p>
+            {data.waiting > 0 ? (
+              <p className="small muted">
+                Putting {data.waiting} job address{data.waiting === 1 ? "" : "es"} on the map so storms show by distance
+                from your jobs. Check back in a minute.
+              </p>
+            ) : (
+              !data.center && (
+                <p className="small muted">Add addresses to jobs to see storms by distance from where you work.</p>
+              )
             )}
             <WeatherMap dots={dots} center={data.center} radiusMiles={near} />
             <p className="small muted wx-key">
