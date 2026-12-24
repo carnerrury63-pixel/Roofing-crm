@@ -1165,6 +1165,17 @@ a.division-chip:hover {
     font-size: 11px;
     font-weight: 500;
     color: var(--muted);
+    min-width: 0;
+    white-space: nowrap;
+  }
+  /* Eight buttons on a small phone: a bit tighter so every label fits. */
+  .tabbar:has(> a:nth-child(8)) {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .tabbar:has(> a:nth-child(8)) a {
+    font-size: 10px;
+    letter-spacing: -0.01em;
   }
   .tabbar a:hover {
     text-decoration: none;

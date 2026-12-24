@@ -61,8 +61,7 @@ try {
   await o.post('/api/division', { division: 'roofing', next: '/' });
   let r = await o.get('/home');
   check('Weather is in the menu', /href="\/weather"/.test(r.text));
-  r = await o.get('/more');
-  check('Weather is in More on phones', /href="\/weather"/.test(r.text));
+  check('Weather is on the phone bottom bar', /<nav class="tabbar"[\s\S]*?href="\/weather"/.test(r.text));
 
   r = await o.get('/weather?days=1&near=50&kind=hail');
   check('Weather opens', r.status === 200, r.status);

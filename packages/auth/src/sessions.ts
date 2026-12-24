@@ -29,6 +29,8 @@ export type SessionUser = {
   billingStatus: string | null;
   /** True when the company can only look and export (unpaid past the grace period, or cancelled). */
   readOnly: boolean;
+  /** How this session was signed in (a work-email sign-in gets the regular "is the account still on" check). */
+  method?: string;
   /** Features still in testing that platform staff turned on for this company. */
   features: string[];
 };
@@ -96,8 +98,9 @@ export async function readSession(
       can_search_all_divisions: boolean | null;
       billing_status: string | null;
       features: string[];
+      method: string;
     }>(
-      `SELECT s.id, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin,
+      `SELECT s.id, s.method, s.user_id, s.tenant_id, s.expires_at, s.last_seen_at, m.role, u.name, u.locale, u.is_platform_admin,
               s.division, m.can_search_all_divisions,
               (SELECT ts.status FROM tenant_subscriptions ts WHERE ts.tenant_id = s.tenant_id) AS billing_status,
               ARRAY(SELECT f.feature FROM tenant_features f WHERE f.tenant_id = s.tenant_id) AS features
@@ -150,6 +153,7 @@ export async function readSession(
       // Platform staff helping a company are never locked out.
       readOnly: (row.billing_status === "restricted" || row.billing_status === "cancelled") && !row.is_platform_admin,
       features: row.features,
+      method: row.method,
     };
   });
 }

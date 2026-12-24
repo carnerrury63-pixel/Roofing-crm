@@ -55,27 +55,35 @@ export type InstallDay = {
   risk: string | null;
 };
 
-/** Installs in the next 7 days with the forecast at each one (one forecast per ~7-mile area, at most 25). */
-export async function installForecasts(
-  tx: TenantTx,
-  center: { lat: number; lon: number } | null,
-  today: string,
-): Promise<InstallDay[]> {
-  const rows = await tx.query<{
-    id: string;
-    name: string;
-    street: string;
-    city: string;
-    lat: number | null;
-    lon: number | null;
-    install_date: string;
-  }>(
+type InstallRow = {
+  id: string;
+  name: string;
+  street: string;
+  city: string;
+  lat: number | null;
+  lon: number | null;
+  install_date: string;
+};
+
+/** Installs in the next 7 days (database only). */
+export async function upcomingInstalls(tx: TenantTx, today: string): Promise<InstallRow[]> {
+  return tx.query<InstallRow>(
     `SELECT j.id, c.name, p.street, p.city, p.latitude AS lat, p.longitude AS lon, j.install_date::text AS install_date
        FROM jobs j JOIN properties p ON p.id = j.property_id JOIN customers c ON c.id = j.customer_id
       WHERE j.stage <> 'lost' AND j.install_date BETWEEN $1::date AND $1::date + 6
       ORDER BY j.install_date, c.name LIMIT 200`,
     [today],
   );
+}
+
+/**
+ * The forecast at each install (one forecast per ~7-mile area, at most 25). Called after the database work is
+ * done, so no database connection waits on the weather service.
+ */
+export async function installForecasts(
+  rows: InstallRow[],
+  center: { lat: number; lon: number } | null,
+): Promise<InstallDay[]> {
   const where = (lat: number | null, lon: number | null) => (lat !== null && lon !== null ? { lat, lon } : center);
   const keyOf = (p: { lat: number; lon: number }) => `${p.lat.toFixed(1)},${p.lon.toFixed(1)}`;
   const areas = new Map<string, { lat: number; lon: number }>();
