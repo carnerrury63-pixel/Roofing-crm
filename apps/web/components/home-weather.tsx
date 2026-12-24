@@ -41,8 +41,9 @@ export async function HomeWeather({ user }: { user: WorkingUser }) {
       </div>
       {now ? (
         <div className="home-wx-now">
-          <strong>{now.high !== null ? `${now.high}°` : "—"}</strong>
+          <strong>{now.high !== null ? `${now.high}°` : now.low !== null ? `${now.low}°` : "—"}</strong>
           <span>
+            {now.high === null && now.low !== null ? "Tonight: " : ""}
             {now.short}
             <span className="muted small">
               {" "}
