@@ -39,7 +39,7 @@ export class RoofDataError extends Error {
 
 export type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
 
-async function get(fetcher: Fetch, url: string, what: string, tries = 3): Promise<Response> {
+export async function get(fetcher: Fetch, url: string, what: string, tries = 3): Promise<Response> {
   let last = "";
   for (let n = 0; n < tries; n++) {
     if (n > 0) await new Promise((r) => setTimeout(r, 400 * 3 ** (n - 1)));

@@ -5,6 +5,8 @@ import {
   currentTerms,
   listAcceptances,
   describePromotion,
+  FEATURES,
+  featuresByCompany,
   divisionEnabled,
   listCompanies,
   listPlans,
@@ -75,6 +77,7 @@ const DONE: Record<string, string> = {
   promo: "Promotion saved.",
   seats: "User number saved.",
   report: "Report reviewed.",
+  feature: "Feature saved. They see the change on their next click.",
 };
 
 const money = (c: number) =>
@@ -92,7 +95,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const tab = TABS.find((t) => t.key === query.tab)?.key ?? "overview";
   const billing = billingConfig(process.env);
-  const [metrics, plans, promos, companies, branding, terms, signed] = await Promise.all([
+  const [metrics, plans, promos, companies, branding, terms, signed, features] = await Promise.all([
     platformMetrics(db()),
     listPlans(db()),
     listPromotions(db()),
@@ -100,6 +103,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     tenantBranding(user.tenantId),
     currentTerms(db()),
     listAcceptances(db()),
+    featuresByCompany(db()),
   ]);
   const errors = (() => {
     try {
@@ -314,6 +318,22 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                           </button>
                         </div>
                       </form>
+                      {Object.entries(FEATURES).map(([key, label]) => {
+                        const on = features[r.tenantId]?.includes(key) ?? false;
+                        return (
+                          <form key={key} className="admin-open" method="post" action="/api/admin/features">
+                            <input type="hidden" name="tenant" value={r.tenantId} />
+                            <input type="hidden" name="feature" value={key} />
+                            <input type="hidden" name="on" value={on ? "0" : "1"} />
+                            <span className="small">
+                              {label}, in testing: <strong>{on ? "on" : "off"}</strong>
+                            </span>
+                            <button className="btn btn-sm" type="submit">
+                              {on ? "Turn off" : "Turn on"}
+                            </button>
+                          </form>
+                        );
+                      })}
                       {r.tenantId === user.tenantId ? (
                         <p className="muted small">You&apos;re in this one.</p>
                       ) : (

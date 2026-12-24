@@ -24,6 +24,7 @@
     "@reroof/roof": "0.1.0",
     "@reroof/theme": "0.1.0",
     "@reroof/workflow": "0.1.0",
+    "maplibre-gl": "^6.23.1",
     "next": "15.5.31",
     "pdf-lib": "^1.17.1",
     "react": "19.3.1",
