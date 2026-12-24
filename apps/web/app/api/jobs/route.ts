@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { fillMapPoints } from "@/lib/map-points";
 import { can } from "@reroof/auth";
 import { createLead, parseLeadForm, type LeadFields } from "@reroof/db";
 import { currentWorkingUser, inDivision, readOnlyBlock, salesPeople, sameOrigin } from "@/lib/server";
@@ -48,5 +49,7 @@ export async function POST(request: Request) {
     if (origin === "self") await tx.query("UPDATE jobs SET lead_origin = 'self' WHERE id = $1", [made.jobId]);
     return made;
   });
+  // Look up the new address's map point (for Weather and maps) once the page is on its way.
+  after(() => fillMapPoints({ tenantId: user.tenantId, limit: 3 }).catch(() => undefined));
   return NextResponse.redirect(new URL(`/jobs/${jobId}?created=1`, request.url), 303);
 }

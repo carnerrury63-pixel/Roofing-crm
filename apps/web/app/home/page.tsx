@@ -1,3 +1,7 @@
+import { Suspense } from "react";
+import { after } from "next/server";
+import { HomeWeather, HomeWeatherLoading } from "@/components/home-weather";
+import { fillMapPoints } from "@/lib/map-points";
 import { redirect } from "next/navigation";
 import { can } from "@reroof/auth";
 import { dashboardSummary, getSalesGoals, goalProgress, homeOverview, type Leader } from "@reroof/db";
@@ -79,6 +83,9 @@ export default async function HomePage({ searchParams }: Props) {
   const goalCents = company ? data.goals.companyCents : (data.goals.reps[user.userId] ?? null);
   const goal = goalCents ? goalProgress(r.monthCents, goalCents, today) : null;
 
+  // Job addresses still missing a map point get looked up once this page is on its way.
+  after(() => fillMapPoints({ tenantId: user.tenantId, limit: 60 }).catch(() => undefined));
+
   return (
     <Shell user={user} branding={branding} section="home" title={`${hello}, ${first}`}>
       <p className="home-sub">
@@ -109,6 +116,10 @@ export default async function HomePage({ searchParams }: Props) {
           <span className="home-delta">{money(dash.receivables.totalCents)} still owed by homeowners</span>
         </div>
       </div>
+
+      <Suspense fallback={<HomeWeatherLoading />}>
+        <HomeWeather user={user} />
+      </Suspense>
 
       {goal && goalCents && (
         <section className="panel home-goal">

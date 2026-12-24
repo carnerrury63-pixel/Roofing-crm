@@ -595,3 +595,4 @@ export {
 export type { PortalLink } from "./portal.js";
 
 export * from "./identities.js";
+export * from "./map-points.js";

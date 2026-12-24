@@ -7784,3 +7784,59 @@ button.job-check:hover {
     grid-template-columns: 1fr;
   }
 }
+/* Weather on Home */
+.home-wx {
+  margin-bottom: 12px;
+}
+.home-wx-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.home-wx-now {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 4px 0 10px;
+}
+.home-wx-now strong {
+  font-size: 32px;
+  line-height: 1;
+  color: var(--text-strong);
+}
+.home-wx-days {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.home-wx-days li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.home-wx-wet {
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+.home-wx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.home-wx-warn {
+  color: var(--danger, #dc2626);
+}
+.home-wx-warn a {
+  color: inherit;
+  font-weight: 600;
+}
