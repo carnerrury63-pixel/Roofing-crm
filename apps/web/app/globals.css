@@ -4367,35 +4367,102 @@ input.color {
   letter-spacing: 0.04em;
   margin-right: 4px;
 }
+/* The job's sections, top to bottom: a list down the left on wide screens, a "Sections" button on phones. */
+.job-wrap {
+  display: block;
+}
 .job-jump {
   position: sticky;
   top: 0;
-  z-index: 5;
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 8px 0;
+  z-index: 6;
   margin: 0 0 8px;
+  padding: 8px 0;
   background: var(--bg);
-  scrollbar-width: none;
 }
-.job-jump::-webkit-scrollbar {
-  display: none;
-}
-.job-jump a {
-  flex: none;
-  padding: 6px 12px;
+.job-jump-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--text);
-  text-decoration: none;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.job-jump-toggle span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.job-jump a[aria-current="true"] {
-  border-color: var(--brand-primary);
+.job-jump-list {
+  display: none;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+}
+.job-jump.is-open .job-jump-list {
+  display: block;
+}
+.job-jump-list a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+}
+.job-jump-list a[aria-current="true"] {
   background: var(--brand-tint);
   color: var(--text-strong);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+@media (min-width: 1100px) {
+  .job-wrap {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .job-jump {
+    top: 12px;
+    padding: 0;
+    background: none;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+  .job-jump-toggle {
+    display: none;
+  }
+  .job-jump-list,
+  .job-jump.is-open .job-jump-list {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    max-height: none;
+    overflow: visible;
+  }
+  .job-jump-list a {
+    padding: 8px 12px;
+    font-size: 14px;
+  }
 }
 .job-grid > section[id] {
   scroll-margin-top: 56px;
@@ -7610,4 +7677,110 @@ button.job-check:hover {
 .team-blocked {
   color: var(--danger, #c62828);
   font-weight: 600;
+}
+/* Weather */
+.wx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wx-summary {
+  margin: 0 0 10px;
+}
+.wx-map {
+  width: 100%;
+  height: min(60vh, 460px);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1f2d45;
+}
+.wx-pop {
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.wx-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+.wx-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: -6px;
+  border: 1px solid #111827;
+}
+.wx-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.wx-item {
+  margin: 0;
+}
+.wx-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wx-place {
+  margin: 4px 0;
+}
+.wx-jobs summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brand-primary);
+}
+.wx-jobs ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.wx-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.wx-installs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.wx-installs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.wx-installs li.is-risky {
+  border-color: var(--danger, #dc2626);
+}
+.wx-installs p {
+  margin: 2px 0 0;
+}
+.wx-fc {
+  display: grid;
+  gap: 2px;
+}
+.wx-risk {
+  color: var(--danger, #dc2626);
+  font-weight: 600;
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .wx-installs li {
+    grid-template-columns: 1fr;
+  }
 }

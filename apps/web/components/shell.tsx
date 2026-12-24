@@ -12,6 +12,7 @@ import {
 } from "@/lib/product";
 
 type Section =
+  | "weather"
   | "email"
   | "files"
   | "home"
@@ -200,6 +201,9 @@ export function Shell({
         )}
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           FieldCam
+        </a>
+        <a href="/weather" aria-current={section === "weather" ? "page" : undefined}>
+          Weather
         </a>
         {can(user.role, "jobs.edit") && (
           <a href="/files" aria-current={section === "files" ? "page" : undefined}>
