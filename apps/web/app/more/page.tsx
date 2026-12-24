@@ -24,12 +24,6 @@ export default async function MorePage() {
           </li>
         )}
         <li>
-          <a href="/weather">
-            Weather
-            <span className="muted">Hail maps and install-day forecasts</span>
-          </a>
-        </li>
-        <li>
           <a href="/appointments">{can(user.role, "jobs.view_all") ? "Appointments" : "My appointments"}</a>
         </li>
         {user.canSearchAllDivisions && (

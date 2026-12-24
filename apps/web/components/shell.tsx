@@ -68,6 +68,12 @@ const icon = {
       <circle cx="12" cy="13.5" r="3.5" />
     </>
   ),
+  cloud: (
+    <>
+      <path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 7.3 9.6 4.2 4.2 0 0 0 7 18z" />
+      <path d="M9 21l1-1.5M13 21l1-1.5" />
+    </>
+  ),
   more: (
     <>
       <circle cx="5.5" cy="12" r="1.4" />
@@ -400,6 +406,10 @@ export function Shell({
         <a href="/photos" aria-current={section === "photos" ? "page" : undefined}>
           <Icon name="camera" />
           FieldCam
+        </a>
+        <a href="/weather" aria-current={section === "weather" ? "page" : undefined}>
+          <Icon name="cloud" />
+          Weather
         </a>
         {canOutbox && (
           <a href="/outbox" aria-current={section === "outbox" ? "page" : undefined}>

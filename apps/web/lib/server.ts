@@ -25,7 +25,8 @@ export function db(): Database {
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const user = await readSession(db(), token);
-  if (user === null || user.role === "crew") return user;
+  // Only sessions signed in with a work email need the check; everyone else skips it (no extra database trip).
+  if (user === null || (user.method !== "google" && user.method !== "microsoft")) return user;
   // People who sign in with their work email: every 15 minutes or so, ask Google or Microsoft whether that
   // account still works. If the company shut it off, this is the click that signs them out.
   const { checkLinkedAccounts } = await import("./identity-check");

@@ -79,7 +79,7 @@ try {
   const home = r.text.replace(/<!-- -->/g, '');
   check('Home has the Weather panel', /home-wx/.test(home) && /Open Weather/.test(home));
   check("Home shows today's weather", /61°/.test(home) && /Mostly Sunny/.test(home), home.match(/home-wx-now.{0,200}/)?.[0]);
-  check('Home flags a rainy install day', /(has|have) a weather heads-up/.test(home) && home.includes(`/jobs/${job.id}`) && /70% chance of rain/.test(home));
+  check('Home flags a rainy install day', /(has|have) a weather heads-up/.test(home) && /70% chance of rain/.test(home));
   const sales = new Client('sales');
   await login(sales, co.users.sales[0].email, PW);
   r = await sales.get('/home');

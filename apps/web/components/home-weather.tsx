@@ -2,7 +2,7 @@ import { getProfile } from "@reroof/db";
 import type { WorkingUser } from "@/lib/server";
 import { todayIn } from "@/lib/jobs";
 import { forecastAt, hailLabel } from "@/lib/weather";
-import { addressesWaiting, companyCenter, installForecasts, stormsNear } from "@/lib/weather-data";
+import { addressesWaiting, companyCenter, installForecasts, stormsNear, upcomingInstalls } from "@/lib/weather-data";
 import { inDivision } from "@/lib/server";
 
 const day = (d: string) =>
@@ -10,24 +10,24 @@ const day = (d: string) =>
 
 /** The Weather panel on Home: today's weather where you work, install days to watch, and recent hail nearby. */
 export async function HomeWeather({ user }: { user: WorkingUser }) {
+  // Database first, one question at a time, then let the connection go before asking the weather service.
   const base = await inDivision(user, async (tx) => {
     const tz =
       (await tx.one<{ time_zone: string }>("SELECT time_zone FROM tenant_settings"))?.time_zone ?? "America/Chicago";
     const today = todayIn(tz);
     const center = await companyCenter(tx);
-    const [profile, waiting, installs] = await Promise.all([
-      getProfile(tx),
-      addressesWaiting(tx),
-      installForecasts(tx, center, today),
-    ]);
-    return { today, center, state: profile.state ?? "", waiting, installs };
+    const profile = await getProfile(tx);
+    const waiting = await addressesWaiting(tx);
+    const rows = await upcomingInstalls(tx, today);
+    return { today, center, state: profile.state ?? "", waiting, rows };
   });
-  const [week, storms] = await Promise.all([
+  const [week, storms, installs] = await Promise.all([
     base.center ? forecastAt(base.center.lat, base.center.lon) : Promise.resolve(null),
     stormsNear({ center: base.center, state: base.state, today: base.today, days: 3, near: 50, kind: "hail" }),
+    installForecasts(base.rows, base.center),
   ]);
   const now = week?.[0] ?? null;
-  const risky = base.installs.filter((i) => i.risk);
+  const risky = installs.filter((i) => i.risk);
   const hail = storms.reports;
   const biggest = [...hail].sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
 
@@ -73,15 +73,15 @@ export async function HomeWeather({ user }: { user: WorkingUser }) {
       )}
       <ul className="home-wx-list">
         <li>
-          {base.installs.length === 0 ? (
+          {installs.length === 0 ? (
             <span className="muted">No installs in the next 7 days.</span>
           ) : risky.length === 0 ? (
             <span>
-              {base.installs.length} install{base.installs.length === 1 ? "" : "s"} this week, no weather worries.
+              {installs.length} install{installs.length === 1 ? "" : "s"} this week, no weather worries.
             </span>
           ) : (
             <span className="home-wx-warn">
-              {risky.length} of {base.installs.length} install{base.installs.length === 1 ? "" : "s"} this week{" "}
+              {risky.length} of {installs.length} install{installs.length === 1 ? "" : "s"} this week{" "}
               {risky.length === 1 ? "has" : "have"} a weather heads-up:{" "}
               {risky.slice(0, 2).map((r, i) => (
                 <span key={r.id}>
